@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spellscape — MTG Arena Deck Viewer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-name">Spellscape</span>
+        <span class="brand-tagline">See your Arena deck laid out</span>
+      </div>
+      <div class="deck-info" id="deckInfo"></div>
+      <button class="btn-ghost" id="editBtn" hidden>Edit Deck</button>
+    </header>
+
+    <div class="import-panel" id="importPanel">
+      <div class="import-inner">
+        <label class="import-label" for="decklistInput">
+          Paste an MTG Arena decklist
+        </label>
+        <textarea
+          id="decklistInput"
+          class="deck-input"
+          rows="10"
+          placeholder="Deck&#10;4 Lightning Strike&#10;16 Mountain&#10;&#10;Sideboard&#10;2 Negate"
+          spellcheck="false"
+          autocorrect="off"
+          autocapitalize="off"
+        ></textarea>
+        <div class="import-actions">
+          <button class="btn-primary" id="loadBtn">Load Deck</button>
+          <span class="import-hint">or paste — the deck loads automatically</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="errorBar"    class="status-bar error"   hidden></div>
+    <div id="loadingBar"  class="status-bar loading"  hidden>Loading cards from Scryfall…</div>
+    <div id="notFoundBar" class="status-bar warning"  hidden></div>
+
+    <div class="deck-layout" id="deckLayout" hidden>
+      <div class="columns-scroll-area" id="columnsArea"></div>
+      <aside class="sideboard-aside collapsed" id="sideboardAside" hidden>
+        <div class="sideboard-toggle" id="sideboardToggle">
+          <span class="sb-label">Sideboard</span>
+          <span id="sideboardCountLabel"></span>
+          <span class="toggle-arrow" id="toggleArrow">▶</span>
+        </div>
+        <div class="sideboard-cards" id="sideboardCards"></div>
+      </aside>
+    </div>
+
+    <div class="preview-overlay" id="previewOverlay" hidden>
+      <img class="preview-img" id="previewImg" src="" alt="" />
+    </div>
+
+    <footer class="site-footer">
+      <p>Spellscape is unofficial Fan Content permitted under the Fan Content
+      Policy. Not approved/endorsed by Wizards. Portions of the materials used
+      are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
+      <p>Card data and images from
+        <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a>
+        ·
+        <a href="https://github.com/prmichaelsen/spellscape" target="_blank"
+           rel="noopener">GitHub</a>
+      </p>
+    </footer>
+
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
