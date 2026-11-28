@@ -447,6 +447,79 @@ a:hover { text-decoration: underline; }
 }
 .site-footer a { color: var(--dim); }
 
+/* ── Settings button & panel ────────────────────────────────── */
+.settings-wrapper {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.btn-icon {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--dim);
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--radius);
+  font-size: 1.1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color .15s, color .15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn-icon:hover { border-color: var(--accent); color: var(--accent2); }
+.btn-icon.active { border-color: var(--accent); color: var(--accent2); }
+
+.settings-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  min-width: 150px;
+  z-index: 20;
+  box-shadow: 0 8px 24px rgba(0,0,0,.5);
+}
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.settings-label {
+  font-size: .72rem;
+  color: var(--dim);
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.settings-options {
+  display: flex;
+  gap: 6px;
+}
+.settings-opt {
+  flex: 1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--dim);
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  font-size: .78rem;
+  font-weight: 500;
+  cursor: pointer;
+  min-height: 36px;
+  transition: border-color .15s, color .15s, background .15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.settings-opt:hover { border-color: var(--accent); color: var(--accent2); }
+.settings-opt.active {
+  border-color: var(--accent);
+  color: var(--accent2);
+  background: rgba(155,93,229,.12);
+}
+
 /* ── Mobile ─────────────────────────────────────────────────── */
 @media (max-width: 600px) {
   .deck-layout {
@@ -478,5 +551,30 @@ a:hover { text-decoration: underline; }
   .sideboard-aside.collapsed #sideboardCountLabel {
     opacity: 1;
     width: auto;
+  }
+
+  /* ── Grid layout: 2-column wrap, mana order, lands last ─── */
+  .columns-scroll-area.layout-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    overflow-x: hidden;
+    gap: 8px;
+    padding: 12px 12px 48px;
+    align-items: start;
+    align-content: start;
+  }
+  .columns-scroll-area.layout-grid .mana-column {
+    width: 100%;
+  }
+  .columns-scroll-area.layout-grid .card-stack {
+    width: 100%;
+  }
+  .columns-scroll-area.layout-grid .card-entry {
+    width: 100%;
+  }
+  .columns-scroll-area.layout-grid .card-img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 488 / 680;
   }
 }

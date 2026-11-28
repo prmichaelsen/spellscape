@@ -16,6 +16,19 @@
       </div>
       <div class="deck-info" id="deckInfo"></div>
       <button class="btn-ghost" id="editBtn" hidden>Edit Deck</button>
+      <div class="settings-wrapper" id="settingsWrapper">
+        <button class="btn-icon" id="settingsBtn"
+                title="Deck settings" aria-label="Deck settings">⚙</button>
+        <div class="settings-panel" id="settingsPanel" hidden>
+          <div class="settings-section">
+            <span class="settings-label">Deck layout</span>
+            <div class="settings-options">
+              <button class="settings-opt" data-layout="grid">Grid</button>
+              <button class="settings-opt" data-layout="row">Row</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </header>
 
     <div class="import-panel" id="importPanel">

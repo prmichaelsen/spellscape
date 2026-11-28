@@ -24,6 +24,29 @@ Sideboard
 2 Sunspine Lynx
 1 Nova Hellkite`;
 
+// ── Layout preference ────────────────────────────────────────────────────────
+const LAYOUT_KEY = 'spellscape-deck-layout';
+
+function getDefaultLayout() {
+  try {
+    const saved = localStorage.getItem(LAYOUT_KEY);
+    if (saved === 'grid' || saved === 'row') return saved;
+  } catch (e) { /* private browsing or quota */ }
+  return window.matchMedia('(max-width: 600px)').matches ? 'grid' : 'row';
+}
+
+let currentLayout = getDefaultLayout();
+
+function applyLayout(layout) {
+  currentLayout = layout;
+  const area = document.getElementById('columnsArea');
+  if (area) area.classList.toggle('layout-grid', layout === 'grid');
+  document.querySelectorAll('.settings-opt').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.layout === layout);
+  });
+  try { localStorage.setItem(LAYOUT_KEY, layout); } catch (e) { /* ignore */ }
+}
+
 // ── Scryfall ─────────────────────────────────────────────────────────────────
 const SCRYFALL_COLLECTION = 'https://api.scryfall.com/cards/collection';
 
@@ -452,6 +475,37 @@ function initApp() {
   sbToggle.addEventListener('click', () => {
     sbAside.classList.toggle('collapsed');
   });
+
+  // ── Settings panel ──────────────────────────────────────────
+  const settingsBtn   = document.getElementById('settingsBtn');
+  const settingsPanel = document.getElementById('settingsPanel');
+
+  settingsBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    const opening = settingsPanel.hidden;
+    settingsPanel.hidden = !opening;
+    settingsBtn.classList.toggle('active', opening);
+  });
+
+  document.querySelectorAll('.settings-opt').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      applyLayout(btn.dataset.layout);
+      settingsPanel.hidden = true;
+      settingsBtn.classList.remove('active');
+    });
+  });
+
+  // Close panel when clicking outside
+  document.addEventListener('click', () => {
+    if (!settingsPanel.hidden) {
+      settingsPanel.hidden = true;
+      settingsBtn.classList.remove('active');
+    }
+  });
+
+  // Apply saved/default layout
+  applyLayout(currentLayout);
 }
 
 document.addEventListener('DOMContentLoaded', initApp);
