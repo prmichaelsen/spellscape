@@ -64,6 +64,18 @@
     <div id="loadingBar"  class="status-bar loading"  hidden>Loading cards from Scryfall…</div>
     <div id="notFoundBar" class="status-bar warning"  hidden></div>
 
+    <!-- P1: deck stats strip (curve + color distribution) -->
+    <div class="stats-strip" id="statsStrip" hidden>
+      <div class="stats-block">
+        <span class="stats-label">Curve</span>
+        <div class="curve-bars" id="curveBars" aria-label="Mana curve"></div>
+      </div>
+      <div class="stats-block">
+        <span class="stats-label">Colors</span>
+        <div class="color-pips" id="colorPips" aria-label="Color distribution"></div>
+      </div>
+    </div>
+
     <div class="deck-layout" id="deckLayout" hidden>
       <div class="columns-scroll-area" id="columnsArea"></div>
       <aside class="sideboard-aside collapsed" id="sideboardAside" hidden>
@@ -89,10 +101,48 @@
         ·
         <a href="https://github.com/prmichaelsen/spellscape" target="_blank"
            rel="noopener">GitHub</a>
+        ·
+        <a id="bmcLink" class="bmc-footer-link"
+           href="https://buymeacoffee.com/prmichaelsen"
+           target="_blank" rel="noopener">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true" style="vertical-align:-.15em">
+            <path d="M17 8h1a4 4 0 1 1 0 8h-1"/>
+            <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
+            <line x1="6" x2="6" y1="2" y2="4"/>
+            <line x1="10" x2="10" y1="2" y2="4"/>
+            <line x1="14" x2="14" y1="2" y2="4"/>
+          </svg>
+          Buy me a coffee
+        </a>
       </p>
     </footer>
 
   </div>
+
+  <!-- Buy Me a Coffee modal -->
+  <dialog class="bmc-dialog" id="bmcDialog" aria-label="Buy me a coffee">
+    <div class="bmc-head">
+      <span>Buy me a coffee</span>
+      <button type="button" class="bmc-close" id="bmcClose" aria-label="Close">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <iframe id="bmcFrame" title="Buy me a coffee" loading="lazy"></iframe>
+    <div class="bmc-alt">Not loading?
+      <a href="https://buymeacoffee.com/prmichaelsen"
+         target="_blank" rel="noopener">Open Buy Me a Coffee in a new tab</a>.
+    </div>
+  </dialog>
+
   <script src="app.js"></script>
 </body>
 </html>

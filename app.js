@@ -1,5 +1,21 @@
 'use strict';
 
+// ── Phase detection ──────────────────────────────────────────────────────────
+// ?p=N enables all features from P0 through PN.
+// No parameter → P0 (public default). One constant to raise the default later.
+const DEFAULT_PHASE = 0;
+const PHASE = (() => {
+  try {
+    const raw = new URLSearchParams(location.search).get('p');
+    const n = raw !== null ? parseInt(raw, 10) : DEFAULT_PHASE;
+    return isNaN(n) ? DEFAULT_PHASE : Math.max(0, Math.min(n, 5));
+  } catch (e) { return DEFAULT_PHASE; }
+})();
+// Add html.phase-N for every N from 1 to PHASE so CSS gates work cumulatively.
+for (let i = 1; i <= PHASE; i++) {
+  document.documentElement.classList.add('phase-' + i);
+}
+
 // ── Sample deck (shown on first visit) ──────────────────────────────────────
 const SAMPLE_DECK = `Deck
 16 Mountain
@@ -336,6 +352,88 @@ function updateDeckInfo(decklist) {
   info.appendChild(countEl);
 }
 
+// ── P1: Deck stats (curve + color distribution) ──────────────────────────────
+const COLOR_META = {
+  W: { name: 'White',    hex: '#f5f0e0' },
+  U: { name: 'Blue',     hex: '#3b82f6' },
+  B: { name: 'Black',    hex: '#6d6875' },
+  R: { name: 'Red',      hex: '#ef4444' },
+  G: { name: 'Green',    hex: '#22c55e' },
+  C: { name: 'Colorless', hex: '#94a3b8' },
+};
+
+function computeCurve(mainEntries, cardMap) {
+  const keys = ['1','2','3','4','5','6+'];
+  const curve = Object.fromEntries(keys.map(k => [k, 0]));
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    if (!card || isLand(card)) continue;
+    const cmc = Math.floor(card.cmc ?? 0);
+    const key = cmc <= 1 ? '1' : cmc >= 6 ? '6+' : String(cmc);
+    curve[key] += entry.qty;
+  }
+  return curve;
+}
+
+function computeColors(mainEntries, cardMap) {
+  const counts = {};
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    if (!card || isLand(card)) continue;
+    const colors = card.colors || [];
+    if (colors.length === 0) {
+      counts['C'] = (counts['C'] || 0) + entry.qty;
+    } else {
+      for (const c of colors) {
+        counts[c] = (counts[c] || 0) + entry.qty;
+      }
+    }
+  }
+  return counts;
+}
+
+function renderStats(mainEntries, cardMap) {
+  const strip = document.getElementById('statsStrip');
+  if (!strip) return;
+
+  // Curve bars
+  const curve = computeCurve(mainEntries, cardMap);
+  const maxCount = Math.max(1, ...Object.values(curve));
+  const curveBars = document.getElementById('curveBars');
+  curveBars.innerHTML = '';
+  for (const [key, count] of Object.entries(curve)) {
+    const pct = Math.round((count / maxCount) * 100);
+    const bar = document.createElement('div');
+    bar.className = 'curve-bar';
+    bar.setAttribute('title', `${key} drop: ${count} card${count === 1 ? '' : 's'}`);
+    const fill = document.createElement('div');
+    fill.className = 'curve-bar-fill';
+    fill.style.height = pct + '%';
+    const label = document.createElement('div');
+    label.className = 'curve-bar-label';
+    label.textContent = key;
+    bar.append(fill, label);
+    curveBars.appendChild(bar);
+  }
+
+  // Color pips
+  const colorCounts = computeColors(mainEntries, cardMap);
+  const colorPips = document.getElementById('colorPips');
+  colorPips.innerHTML = '';
+  for (const [key, meta] of Object.entries(COLOR_META)) {
+    const count = colorCounts[key] || 0;
+    if (count === 0) continue;
+    const pip = document.createElement('div');
+    pip.className = 'color-pip';
+    pip.setAttribute('title', `${meta.name}: ${count} card${count === 1 ? '' : 's'}`);
+    pip.style.setProperty('--pip-color', meta.hex);
+    pip.textContent = key;
+    colorPips.appendChild(pip);
+  }
+
+  strip.hidden = false;
+}
+
 // ── URL hash ─────────────────────────────────────────────────────────────────
 function encodeHash(text) {
   try { return '#' + btoa(encodeURIComponent(text)); }
@@ -403,6 +501,7 @@ async function loadDeck(text) {
     renderMainDeck(mainEntries, cardMap);
     renderSideboard(sbEntries, cardMap);
     updateDeckInfo({ ...decklist, main: mainEntries });
+    if (PHASE >= 1) renderStats(mainEntries, cardMap);
 
     deckLayout.hidden = false;
     importPanel.classList.add('import-hidden');
@@ -506,6 +605,40 @@ function initApp() {
 
   // Apply saved/default layout
   applyLayout(currentLayout);
+
+  // Buy Me a Coffee modal
+  initBmc();
+}
+
+// ── Buy Me a Coffee modal ────────────────────────────────────────────────────
+function initBmc() {
+  const dlg  = document.getElementById('bmcDialog');
+  const link = document.getElementById('bmcLink');
+  if (!dlg || !dlg.showModal || !link) return;
+
+  // Modal only on github.io (widget allows cross-origin framing there)
+  const canFrame =
+    /github\.io$/.test(location.hostname) || location.protocol === 'file:';
+
+  if (canFrame) {
+    link.addEventListener('click', e => {
+      e.preventDefault();
+      const frame = document.getElementById('bmcFrame');
+      if (!frame.src) {
+        const desc  = encodeURIComponent('Support Spellscape');
+        const color = encodeURIComponent('#9b5de5');
+        frame.src =
+          `https://www.buymeacoffee.com/widget/page/prmichaelsen` +
+          `?description=${desc}&color=${color}`;
+      }
+      dlg.showModal();
+    });
+  }
+  // On non-github.io origins the link opens a new tab (default href behavior).
+
+  document.getElementById('bmcClose').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+  // Escape is handled natively by <dialog>.
 }
 
 document.addEventListener('DOMContentLoaded', initApp);

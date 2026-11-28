@@ -1,5 +1,7 @@
 # Spellscape
 
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-prmichaelsen-9b5de5?logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/prmichaelsen)
+
 MTG Arena deck viewer for the web. Paste an Arena decklist and see it
 laid out like Arena's deck builder — columns by mana value, stacked
 cards, quantity badges, sideboard panel.
@@ -29,6 +31,11 @@ Sideboard
 ```
 
 Commander, Companion, About/Name sections are also handled.
+
+## Support
+
+If Spellscape is useful to you, consider buying me a coffee:
+[buymeacoffee.com/prmichaelsen](https://buymeacoffee.com/prmichaelsen)
 
 ## Notes
 
