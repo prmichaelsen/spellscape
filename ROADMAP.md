@@ -177,6 +177,65 @@ Backend: `spellscape-api.michaelsenpatrick.workers.dev` (Cloudflare Workers + D1
 
 ---
 
+## P8 — Passkey accounts
+
+**Goal:** sign-in without passwords; named decks synced across devices.
+
+Backend: `spellscape-api` Worker with better-auth + D1 + @simplewebauthn.
+
+| Feature                                                           | Backend? |
+|-------------------------------------------------------------------|----------|
+| Passkey registration: prompt on first visit, optional name       | **yes**  |
+| Passkey sign-in: Face ID / Touch ID / platform authenticator     | **yes**  |
+| Username + password as optional fallback (no email)              | **yes**  |
+| "No email recovery" disclosure shown clearly in UI               | no       |
+| Saved decks synced to account (replaces device_id local only)    | **yes**  |
+| Manage passkeys: list, add more, remove one                      | **yes**  |
+| Account-aware collection sync                                    | **yes**  |
+| Community sharing: vanity URLs (`/u/<username>/<deck-slug>`)     | **yes**  |
+| Likes on shared decks                                            | **yes**  |
+
+---
+
+## P9 — AI features
+
+**Goal:** Claude-powered deck intelligence (key pending at account
+creation; all AI shows "coming soon" until `agent/secrets/anthropic.api_key`
+is provided by the originator).
+
+Model: `claude-opus-5-5`, `@anthropic-ai/sdk`, structured outputs,
+`output_config: {effort: "low"}`, prompt caching, server-side fallback.
+Backend: `spellscape-ai` route on `spellscape-api` Worker.
+
+| Feature                                                           | Backend? |
+|-------------------------------------------------------------------|----------|
+| AI card search: describe a card → Scryfall query + explanation   | **yes**  |
+| Turnstile + per-IP rate limit + daily KV cap (500/day global)    | **yes**  |
+| Archetype detection (auto on deck load, cached by deck hash)     | **yes**  |
+| Card recommendations (sign-in; 10/day limit)                     | **yes**  |
+| Deck generation from prompt (sign-in; 3/day limit)               | **yes**  |
+| "Explain this card / interaction" overlay                        | **yes**  |
+| Sideboard guide vs. pasted opponent list                         | **yes**  |
+| Upgrade path ranked by price impact                              | **yes**  |
+
+---
+
+## P10 — Meta
+
+**Goal:** weekly Standard meta snapshot + "Popular on Spellscape" view.
+
+Backend: `spellscape-meta` Worker (Cron, Sundays 03:00 UTC).
+
+| Feature                                                           | Backend? |
+|-------------------------------------------------------------------|----------|
+| magic.gg weekly snapshot (Cron; polite; respects 429/robots.txt) | **yes**  |
+| Archetypes clustered by shared cards + AI labeling               | **yes**  |
+| Meta view: share % per archetype, sample list load-to-builder    | **yes**  |
+| "data from magic.gg published decklists, week of <date>" credit  | no       |
+| "Popular on Spellscape": most-built archetypes from shared decks | **yes**  |
+
+---
+
 ## Phase gate implementation
 
 ```js
@@ -197,3 +256,6 @@ Links:
 - P5: https://prmichaelsen.github.io/spellscape/?p=5
 - P6: https://prmichaelsen.github.io/spellscape/?p=6
 - P7: https://prmichaelsen.github.io/spellscape/?p=7
+- P8: https://prmichaelsen.github.io/spellscape/?p=8
+- P9: https://prmichaelsen.github.io/spellscape/?p=9
+- P10: https://prmichaelsen.github.io/spellscape/?p=10
