@@ -293,6 +293,40 @@ function renderManaText(text, container) {
   }
 }
 
+// ── Mana symbol image helper ──────────────────────────────────────────────────
+// Returns an <img> element backed by a Scryfall SVG committed to assets/mana/.
+// sym: 'W', 'U', 'B', 'R', 'G', 'C', 'M' (multicolor), 'Land',
+//      or a digit string '0'..'7' / '7+'.
+// size: 'sm' | 'md' (default) | 'lg'
+function manaSymbol(sym, size) {
+  const upper = String(sym).toUpperCase();
+  const filename = {
+    W: 'W', U: 'U', B: 'B', R: 'R', G: 'G',
+    C: 'C', M: 'M', LAND: 'Land',
+    '0':'0','1':'1','2':'2','3':'3','4':'4','5':'5','6':'6',
+    '7':'7','7+':'7','8':'8','T':'T',
+  }[upper === '7+' ? '7+' : upper] || null;
+
+  const img = document.createElement('img');
+  if (filename) {
+    img.src = `assets/mana/${filename}.svg`;
+  } else {
+    // Generic: try numeric or fallback to colored circle via CSS
+    img.src = `assets/mana/${upper}.svg`;
+  }
+  const names = {
+    W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green',
+    C: 'Colorless', M: 'Multicolor', LAND: 'Land',
+  };
+  img.alt = names[upper] || upper;
+  img.setAttribute('aria-label', names[upper] || upper);
+  img.className = size === 'sm' ? 'mana-sym-img-sm' :
+                  size === 'lg' ? 'mana-sym-img-lg' :
+                  'mana-sym-img';
+  img.setAttribute('draggable', 'false');
+  return img;
+}
+
 // ── Preview ──────────────────────────────────────────────────────────────────
 let previewOpen = false;
 let _previewTrigger = null; // element that opened the preview (for focus return)
@@ -320,6 +354,7 @@ function showPreview(url, name, card) {
 
   overlay.hidden = false;
   previewOpen = true;
+  document.body.classList.add('modal-open');
 
   // P5: move focus into the overlay so keyboard users can read and Tab/Escape
   if (PHASE >= 5) {
@@ -333,6 +368,7 @@ function hidePreview() {
   const details = document.getElementById('previewDetails');
   if (details) { details.innerHTML = ''; details.hidden = true; }
   previewOpen = false;
+  document.body.classList.remove('modal-open');
 
   // P5: return focus to the element that opened the preview
   if (PHASE >= 5 && _previewTrigger && _previewTrigger.isConnected) {
@@ -389,6 +425,115 @@ function renderPreviewDetails(card, panel) {
   }
 }
 
+// ── P7: Global card selection state ──────────────────────────────────────────
+// Only one card selected at a time. Click elsewhere deselects.
+let _selectedCardWrapper = null;
+
+function _deselectCard() {
+  if (!_selectedCardWrapper) return;
+  _selectedCardWrapper.classList.remove('card-selected');
+  const ctrl = _selectedCardWrapper.querySelector('.deck-ctrl-overlay');
+  if (ctrl) ctrl.remove();
+  _selectedCardWrapper = null;
+}
+
+function _selectCard(wrapper, entry, card, isSb) {
+  // Deselect any previous selection
+  if (_selectedCardWrapper && _selectedCardWrapper !== wrapper) _deselectCard();
+  if (_selectedCardWrapper === wrapper) {
+    // Second tap on same card — deselect
+    _deselectCard();
+    return;
+  }
+
+  _selectedCardWrapper = wrapper;
+  wrapper.classList.add('card-selected');
+
+  // Build the inline control overlay
+  const overlay = document.createElement('div');
+  overlay.className = 'deck-ctrl-overlay';
+
+  const ctrlRow = document.createElement('div');
+  ctrlRow.className = 'deck-ctrl-row';
+
+  const minusBtn = document.createElement('button');
+  minusBtn.className = 'deck-ctrl-btn deck-ctrl-minus';
+  minusBtn.setAttribute('aria-label', `Remove ${entry.name}`);
+  minusBtn.textContent = '−'; // minus sign
+  minusBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    _deselectCard();
+    deckRemoveCard(entry.name, isSb);
+    // After rerender, re-select if card still exists
+    requestAnimationFrame(() => _reSelectAfterRender(entry.name, isSb));
+  });
+
+  const qtyDisplay = document.createElement('div');
+  qtyDisplay.className = 'deck-ctrl-qty';
+  qtyDisplay.textContent = `x${entry.qty}`;
+  qtyDisplay.setAttribute('aria-label', `${entry.qty} copies`);
+
+  const plusBtn = document.createElement('button');
+  plusBtn.className = 'deck-ctrl-btn deck-ctrl-plus';
+  plusBtn.setAttribute('aria-label', `Add ${entry.name}`);
+  plusBtn.textContent = '+';
+  plusBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    _deselectCard();
+    deckAddCard(entry.name, card, isSb);
+    requestAnimationFrame(() => _reSelectAfterRender(entry.name, isSb));
+  });
+
+  ctrlRow.append(minusBtn, qtyDisplay, plusBtn);
+  overlay.appendChild(ctrlRow);
+
+  // Move-to button
+  const moveBtn = document.createElement('button');
+  moveBtn.className = 'deck-ctrl-move';
+  if (isSb) {
+    moveBtn.textContent = 'Move to Main';
+    moveBtn.setAttribute('aria-label', `Move ${entry.name} to main deck`);
+    moveBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      _deselectCard();
+      deckRemoveCard(entry.name, true);
+      deckAddCard(entry.name, card, false);
+    });
+  } else {
+    moveBtn.textContent = 'To SB';
+    moveBtn.setAttribute('aria-label', `Move ${entry.name} to sideboard`);
+    moveBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      _deselectCard();
+      deckRemoveCard(entry.name, false);
+      deckAddCard(entry.name, card, true);
+    });
+  }
+  overlay.appendChild(moveBtn);
+
+  wrapper.appendChild(overlay);
+}
+
+function _reSelectAfterRender(name, isSb) {
+  // After rerenderDeck(), find the new wrapper by data-name and re-select it
+  const container = isSb ? document.getElementById('sideboardCards') : document.getElementById('columnsArea');
+  if (!container) return;
+  const esc = name.replace(/"/g, '\\"');
+  const newWrapper = container.querySelector(`.card-entry[data-name="${esc}"]`);
+  if (!newWrapper) return; // card was removed (qty hit 0)
+  const dl = parseDecklist(document.getElementById('decklistInput')?.value || '');
+  const entries = isSb ? (dl.sideboard || []) : [...(dl.commander || []), ...dl.main];
+  const newEntry = entries.find(e => e.name === name);
+  const newCard = _liveCardMap.get(name.toLowerCase());
+  if (newEntry && newCard) _selectCard(newWrapper, newEntry, newCard, isSb);
+}
+
+// Global click → deselect any selected card
+document.addEventListener('click', (e) => {
+  if (!_selectedCardWrapper) return;
+  if (!e.target.closest('.card-entry.card-selected')) _deselectCard();
+}, { passive: true });
+
 // ── DOM builders ─────────────────────────────────────────────────────────────
 function makeCardEntry(entry, card) {
   const url = getImageUrl(card);
@@ -420,60 +565,68 @@ function makeCardEntry(entry, card) {
   badge.textContent = `x${entry.qty}`;
 
   wrapper.append(img, nameLabel, badge);
+  // Store card name on wrapper for _reSelectAfterRender()
+  wrapper.dataset.name = entry.name;
 
-  // P7: tap opens inline +/- overlay; existing preview opens from within overlay
   if (PHASE >= 7) {
-    let _dismissTimer = null;
-    wrapper.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const existing = wrapper.querySelector('.deck-ctrl-overlay');
-      if (existing) {
-        clearTimeout(_dismissTimer);
-        existing.remove();
-        return;
-      }
-      const overlay = document.createElement('div');
-      overlay.className = 'deck-ctrl-overlay';
+    // Arena-style tap controls:
+    //   tap   → select card (glow + inline -/qty/+ row)
+    //   hold  → open full preview (400ms, cancel if pointer moves >8px)
+    //   tap selected again → deselect
 
-      const minusBtn = document.createElement('button');
-      minusBtn.className = 'deck-ctrl-btn deck-ctrl-minus';
-      minusBtn.setAttribute('aria-label', `Remove ${entry.name}`);
-      minusBtn.textContent = '−';
-      minusBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        const isSb = wrapper.closest('#sideboardCards') !== null;
-        deckRemoveCard(entry.name, isSb);
-        overlay.remove();
-        clearTimeout(_dismissTimer);
-      });
+    let _holdTimer = null;
+    let _holdFired = false;
+    let _holdStartX = 0, _holdStartY = 0;
 
-      const plusBtn = document.createElement('button');
-      plusBtn.className = 'deck-ctrl-btn deck-ctrl-plus';
-      plusBtn.setAttribute('aria-label', `Add ${entry.name}`);
-      plusBtn.textContent = '+';
-      plusBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        const isSb = wrapper.closest('#sideboardCards') !== null;
-        deckAddCard(entry.name, card, isSb);
-        overlay.remove();
-        clearTimeout(_dismissTimer);
-      });
-
-      const previewBtn = document.createElement('button');
-      previewBtn.className = 'deck-ctrl-btn deck-ctrl-eye';
-      previewBtn.setAttribute('aria-label', `Preview ${entry.name}`);
-      previewBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
-      previewBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        overlay.remove();
-        clearTimeout(_dismissTimer);
+    wrapper.addEventListener('pointerdown', (e) => {
+      _holdStartX = e.clientX;
+      _holdStartY = e.clientY;
+      _holdFired = false;
+      _holdTimer = setTimeout(() => {
+        _holdTimer = null;
+        _holdFired = true;
+        _deselectCard();
         showPreview(url, entry.name, card);
-      });
+      }, 450);
+    }, { passive: true });
 
-      overlay.append(minusBtn, plusBtn, previewBtn);
-      wrapper.appendChild(overlay);
+    wrapper.addEventListener('pointermove', (e) => {
+      if (!_holdTimer) return;
+      const dx = Math.abs(e.clientX - _holdStartX);
+      const dy = Math.abs(e.clientY - _holdStartY);
+      if (dx > 8 || dy > 8) { clearTimeout(_holdTimer); _holdTimer = null; }
+    }, { passive: true });
 
-      _dismissTimer = setTimeout(() => { overlay.remove(); }, 3000);
+    const _cancelHold = () => { clearTimeout(_holdTimer); _holdTimer = null; };
+    wrapper.addEventListener('pointerup', _cancelHold, { passive: true });
+    wrapper.addEventListener('pointercancel', _cancelHold, { passive: true });
+
+    wrapper.addEventListener('click', (e) => {
+      if (_holdFired) { _holdFired = false; return; }
+      e.stopPropagation();
+      const isSb = wrapper.closest('#sideboardCards') !== null;
+      _selectCard(wrapper, entry, card, isSb);
+    });
+
+    // Keyboard: Enter/Space to select, +/- to adjust, p to preview, Esc to deselect
+    wrapper.setAttribute('tabindex', '0');
+    wrapper.addEventListener('keydown', (e) => {
+      const isSb = wrapper.closest('#sideboardCards') !== null;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        _selectCard(wrapper, entry, card, isSb);
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        deckAddCard(entry.name, card, isSb);
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        deckRemoveCard(entry.name, isSb);
+      } else if (e.key === 'p' || e.key === 'P') {
+        e.preventDefault();
+        showPreview(url, entry.name, card);
+      } else if (e.key === 'Escape') {
+        _deselectCard();
+      }
     });
   } else {
     wrapper.addEventListener('click', () => showPreview(url, entry.name, card));
@@ -770,8 +923,8 @@ function makeColorBlock(mainEntries, cardMap) {
     const pip = document.createElement('div');
     pip.className = 'color-pip';
     pip.setAttribute('title', `${meta.name}: ${count} card${count === 1 ? '' : 's'}`);
-    pip.style.setProperty('--pip-color', meta.hex);
-    pip.textContent = key;
+    // Use real mana symbol SVG
+    pip.appendChild(manaSymbol(key, 'sm'));
     pips.appendChild(pip);
   }
   block.appendChild(pips);
@@ -835,7 +988,7 @@ function makeLegalityBlock(mainEntries, cardMap) {
   return block;
 }
 
-// P1: Average CMC
+// P1: Average mana value
 function makeAvgCmcBlock(mainEntries, cardMap) {
   let totalCmc = 0, spellCount = 0;
   for (const entry of mainEntries) {
@@ -845,7 +998,7 @@ function makeAvgCmcBlock(mainEntries, cardMap) {
     spellCount += entry.qty;
   }
   const avg = spellCount > 0 ? (totalCmc / spellCount).toFixed(2) : '—';
-  const block = makeBlock('Avg CMC');
+  const block = makeBlock('Avg MV');
   const val = document.createElement('div');
   val.className = 'stats-avg-cmc';
   val.textContent = avg;
@@ -879,7 +1032,7 @@ function makeManaBaseBlock(mainEntries, cardMap) {
   const val = document.createElement('div');
   val.className = 'stats-mana-base';
   val.setAttribute('title',
-    `Recommended ${lo}–${hi} lands for avg CMC ${avg.toFixed(1)} (non-lands)`);
+    `Recommended ${lo}–${hi} lands for avg MV ${avg.toFixed(1)} (non-lands)`);
 
   if (landCount < lo) {
     val.textContent = `${landCount} · need ~${lo}`;
@@ -1464,6 +1617,8 @@ const _modalStore = (() => {
     const el = document.getElementById(id);
     if (!el) return;
     _doShow(el);
+    // Lock body scroll while any modal is open
+    document.body.classList.add('modal-open');
     if (typeof initFn === 'function') initFn();
   }
 
@@ -1472,6 +1627,8 @@ const _modalStore = (() => {
     const el = document.getElementById(_currentId);
     if (el) _doHide(el);
     _currentId = null;
+    // Unlock body scroll
+    document.body.classList.remove('modal-open');
   }
 
   function getCurrentId() { return _currentId; }
@@ -1919,45 +2076,88 @@ function updateIllegalWarning(mainEntries) {
 
 // ── P7: Browser search ────────────────────────────────────────────────────────
 
-// Get active color filter string from toggled buttons
-function getBrowserColorFilter() {
-  const active = [];
-  document.querySelectorAll('.color-filter-btn.active').forEach(btn => {
-    active.push(btn.dataset.color.toUpperCase());
-  });
-  return active.join('');
+// Shared filter state — single source of truth for all filter UI
+// Colors: 'w','u','b','r','g','c','m','land'
+// MV chips: '0','1','2','3','4','5','6','7+'
+// Rarity: 'c','u','r','m'
+// Types: 'creature','instant','sorcery','enchantment','artifact','planeswalker','land','battle'
+const _filterState = {
+  colors:  new Set(),
+  mv:      new Set(),
+  rarity:  new Set(),
+  types:   new Set(),
+  subtype: '',
+  set:     '',
+};
+
+function _filterStateActiveCount() {
+  return _filterState.colors.size + _filterState.mv.size +
+         _filterState.rarity.size + _filterState.types.size +
+         (_filterState.subtype ? 1 : 0) + (_filterState.set ? 1 : 0);
 }
 
-// Build an augmented Scryfall query from the main input + advanced filters
+function _syncFilterBadge() {
+  const btn = document.getElementById('browserFilterToggle');
+  if (!btn) return;
+  let badge = btn.querySelector('.filter-badge');
+  const count = _filterStateActiveCount();
+  if (count > 0) {
+    if (!badge) { badge = document.createElement('span'); badge.className = 'filter-badge'; btn.appendChild(badge); }
+    badge.textContent = count;
+  } else {
+    if (badge) badge.remove();
+  }
+}
+
+// Build a Scryfall query from the main input + _filterState
 function buildBrowserQuery() {
   const base = (document.getElementById('browserQuery')?.value || '').trim();
   const parts = base ? [base] : [];
 
-  // Color filter: if any colors active, add c:WUBRG
-  const colors = getBrowserColorFilter();
-  if (colors) parts.push('c:' + colors);
+  // Color filter: WUBRG → c:WUBRG, colorless → c:c, multicolor → c:m, land → t:land
+  const normalColors = [..._filterState.colors].filter(c => !['c','m','land'].includes(c));
+  if (normalColors.length > 0) parts.push('c:' + normalColors.map(c => c.toUpperCase()).join(''));
+  if (_filterState.colors.has('c')) parts.push('c:c');
+  if (_filterState.colors.has('m')) parts.push('c:m');
+  if (_filterState.colors.has('land')) parts.push('t:land');
 
-  // Format filter
+  // Mana value chips
+  const mvList = [..._filterState.mv];
+  if (mvList.length > 0) {
+    if (mvList.includes('7+')) {
+      const others = mvList.filter(v => v !== '7+');
+      const mvParts = others.map(v => `mv=${v}`);
+      mvParts.push('mv>=7');
+      parts.push('(' + mvParts.join(' OR ') + ')');
+    } else {
+      parts.push('(' + mvList.map(v => `mv=${v}`).join(' OR ') + ')');
+    }
+  }
+
+  // Rarity
+  if (_filterState.rarity.size > 0) {
+    parts.push('(' + [..._filterState.rarity].map(r => `r:${r}`).join(' OR ') + ')');
+  }
+
+  // Types (match ANY)
+  const types = [..._filterState.types];
+  if (types.length > 0) {
+    parts.push('(' + types.map(t => `t:${t}`).join(' OR ') + ')');
+  }
+
+  // Subtype
+  if (_filterState.subtype) parts.push('t:' + _filterState.subtype);
+
+  // Format
   if (_selectedFormat) parts.push('f:' + _selectedFormat);
 
-  // Advanced filter fields
-  const cmcMin = document.getElementById('advCmcMin')?.value?.trim();
-  const cmcMax = document.getElementById('advCmcMax')?.value?.trim();
-  const advType = document.getElementById('advType')?.value?.trim();
-  const advRarity = document.getElementById('advRarity')?.value?.trim();
-  const advSet = document.getElementById('advSet')?.value?.trim();
+  // Set
+  if (_filterState.set) parts.push('s:' + _filterState.set);
 
-  if (cmcMin) parts.push('cmc>=' + cmcMin);
-  if (cmcMax) parts.push('cmc<=' + cmcMax);
-  if (advType) parts.push('t:' + advType);
-  if (advRarity) parts.push('r:' + advRarity);
-  if (advSet) parts.push('s:' + advSet);
-
-  // Show the generated query in the preview span
-  const preview = document.getElementById('advQueryPreview');
-  if (preview) preview.textContent = parts.join(' ');
-
-  return parts.join(' ');
+  // Show the built query in the browser search input so user can see/edit
+  const q = parts.join(' ');
+  _syncFilterBadge();
+  return q;
 }
 
 let _browserSearchTimer = null;
@@ -2218,6 +2418,11 @@ function renderFullStats() {
 
     const bar = document.createElement('div');
     bar.className = 'stats-curve-bar';
+    // Set explicit height so % fills resolve correctly on iOS
+    // (parent .stats-curve-bar has no height by default → fills = 0px)
+    const pctTotal = Math.max(total > 0 ? 2 : 0, Math.round((total / maxBar) * 100));
+    bar.style.height = pctTotal + '%';
+
     const pctCr = Math.round((curveCreatures[k] / maxBar) * 100);
     const pctNcr = Math.round((curveNonCreatures[k] / maxBar) * 100);
 
@@ -2234,15 +2439,18 @@ function renderFullStats() {
       bar.appendChild(fillCr);
     }
 
-    const lbl = document.createElement('div');
-    lbl.className = 'stats-curve-label';
-    lbl.textContent = k;
-
     const cnt = document.createElement('div');
     cnt.className = 'stats-curve-count';
     cnt.textContent = total || '';
 
-    col.append(bar, lbl, cnt);
+    const lbl = document.createElement('div');
+    lbl.className = 'stats-curve-label';
+    lbl.textContent = k;
+
+    // DOM order: cnt (above bar), bar, lbl (below bar)
+    // col is column-direction + justify-content:flex-end → pushes to bottom
+    // so layout bottom-to-top: lbl → bar → cnt
+    col.append(cnt, bar, lbl);
     barsWrap.appendChild(col);
   }
   curveSection.appendChild(barsWrap);
@@ -2272,18 +2480,16 @@ function renderFullStats() {
     if (count === 0) continue;
     const chip = document.createElement('div');
     chip.className = 'stats-color-chip';
-    chip.style.setProperty('--pip-color', meta.hex);
     chip.setAttribute('title', `${meta.name}: ${count} cards (${Math.round(count / totalColorCards * 100)}%)`);
-    const sym = document.createElement('span');
-    sym.className = 'color-sym';
-    sym.textContent = key;
+    // Use real mana symbol SVG
+    chip.appendChild(manaSymbol(key, 'md'));
     const cnt = document.createElement('span');
     cnt.className = 'color-cnt';
     cnt.textContent = `${count}`;
     const pct = document.createElement('span');
     pct.className = 'color-pct';
     pct.textContent = `${Math.round(count / totalColorCards * 100)}%`;
-    chip.append(sym, cnt, pct);
+    chip.append(cnt, pct);
     colorRow.appendChild(chip);
   }
   colorSection.appendChild(colorRow);
@@ -2457,6 +2663,91 @@ function renderFullStats() {
 }
 
 // ── P7: main init ─────────────────────────────────────────────────────────────
+
+// Build the 8-option color filter strip in a container element.
+// Every button syncs to _filterState.colors and re-runs the query.
+function _buildColorStrip(container, btnClass, imgSize) {
+  const COLOR_OPTS = [
+    { key: 'w', label: 'White' },
+    { key: 'u', label: 'Blue' },
+    { key: 'b', label: 'Black' },
+    { key: 'r', label: 'Red' },
+    { key: 'g', label: 'Green' },
+    { key: 'c', label: 'Colorless' },
+    { key: 'm', label: 'Multicolor' },
+    { key: 'land', label: 'Land' },
+  ];
+  const buttons = [];
+  for (const opt of COLOR_OPTS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = btnClass;
+    btn.setAttribute('aria-label', opt.label);
+    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('title', opt.label);
+    // Map to SVG filename
+    const svgKey = { w:'W', u:'U', b:'B', r:'R', g:'G', c:'C', m:'M', land:'Land' }[opt.key];
+    btn.appendChild(manaSymbol(svgKey, imgSize));
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (_filterState.colors.has(opt.key)) {
+        _filterState.colors.delete(opt.key);
+        btn.setAttribute('aria-pressed', 'false');
+      } else {
+        _filterState.colors.add(opt.key);
+        btn.setAttribute('aria-pressed', 'true');
+      }
+      // Sync all other color buttons with same key (strip ↔ advanced panel)
+      document.querySelectorAll(`[data-color-key="${opt.key}"]`).forEach(el => {
+        el.setAttribute('aria-pressed', String(_filterState.colors.has(opt.key)));
+      });
+      triggerBrowserSearch();
+    });
+    btn.dataset.colorKey = opt.key;
+    buttons.push(btn);
+    container.appendChild(btn);
+  }
+  return buttons;
+}
+
+// Build an accordion section inside a parent element.
+function _makeAccordionSection(title, buildBody) {
+  const section = document.createElement('div');
+  section.className = 'adv-section';
+
+  const header = document.createElement('button');
+  header.type = 'button';
+  header.className = 'adv-section-header';
+  header.setAttribute('aria-expanded', 'false');
+  const titleSpan = document.createElement('span');
+  titleSpan.textContent = title;
+  const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  chevron.setAttribute('width', '14'); chevron.setAttribute('height', '14');
+  chevron.setAttribute('viewBox', '0 0 24 24');
+  chevron.setAttribute('fill', 'none'); chevron.setAttribute('stroke', 'currentColor');
+  chevron.setAttribute('stroke-width', '2.5');
+  chevron.setAttribute('stroke-linecap', 'round'); chevron.setAttribute('stroke-linejoin', 'round');
+  chevron.setAttribute('aria-hidden', 'true');
+  const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+  poly.setAttribute('points', '6 9 12 15 18 9');
+  chevron.appendChild(poly);
+  header.append(titleSpan, chevron);
+
+  const body = document.createElement('div');
+  body.className = 'adv-section-body';
+  body.hidden = true;
+
+  header.addEventListener('click', () => {
+    const open = body.hidden;
+    body.hidden = !open;
+    header.setAttribute('aria-expanded', String(open));
+  });
+
+  buildBody(body);
+  section.append(header, body);
+  return section;
+}
+
 function initP7() {
   // Show P7 feature elements
   document.querySelectorAll('.p7-feature').forEach(el => {
@@ -2491,14 +2782,31 @@ function initP7() {
   const browserPanel = document.getElementById('browserPanel');
   if (browserPanel) browserPanel.hidden = false;
 
-  // Format selector
+  // ── 8-option base color filter strip ──────────────────────────────────────
+  const colorRow = document.getElementById('browserColorRow');
+  if (colorRow) {
+    // Clear old 5 hard-coded buttons; keep formatSelect if it exists
+    const fmtSel = document.getElementById('formatSelect');
+    colorRow.innerHTML = '';
+    const strip = document.createElement('div');
+    strip.className = 'color-strip';
+    _buildColorStrip(strip, 'color-strip-btn', 'sm');
+    colorRow.appendChild(strip);
+    // Re-attach formatSelect after the strip
+    if (fmtSel) {
+      const sep = document.createElement('div');
+      sep.className = 'color-filter-sep-narrow';
+      colorRow.append(sep, fmtSel);
+    }
+  }
+
+  // ── Format selector ────────────────────────────────────────────────────────
   const formatSelect = document.getElementById('formatSelect');
   if (formatSelect) {
     formatSelect.value = _selectedFormat;
     formatSelect.addEventListener('change', () => {
       _selectedFormat = formatSelect.value;
       try { localStorage.setItem('spellscape-format', _selectedFormat); } catch (e) { /* ignore */ }
-      // Re-filter any active search
       const q = buildBrowserQuery();
       if (q) {
         clearTimeout(_browserSearchTimer);
@@ -2506,7 +2814,6 @@ function initP7() {
         const url = 'https://api.scryfall.com/cards/search?q=' + encodeURIComponent(q) + '&order=name';
         runBrowserSearch(url);
       }
-      // Re-apply deck highlighting
       const text = document.getElementById('decklistInput')?.value || '';
       const dl = parseDecklist(text);
       const mainEntries = [...(dl.commander || []), ...dl.main];
@@ -2515,25 +2822,217 @@ function initP7() {
     });
   }
 
-  // Color filter buttons
-  document.querySelectorAll('.color-filter-btn').forEach(btn => {
-    btn.addEventListener('click', e => {
-      e.stopPropagation();
-      btn.classList.toggle('active');
-      // Auto-search if there's a query or colors selected
+  // ── Arena advanced filter panel ───────────────────────────────────────────
+  const browserAdvanced = document.getElementById('browserAdvanced');
+  if (browserAdvanced) {
+    browserAdvanced.innerHTML = '';
+
+    // Top section: color toggles (large, shared state with base strip)
+    const advTop = document.createElement('div');
+    advTop.className = 'adv-top';
+
+    const advColorRow = document.createElement('div');
+    advColorRow.className = 'adv-color-row';
+    _buildColorStrip(advColorRow, 'adv-chip adv-color-chip', 'md');
+    advTop.appendChild(advColorRow);
+
+    // Mana value chips: 0 1 2 3 4 5 6 7+
+    const advMvRow = document.createElement('div');
+    advMvRow.className = 'adv-mv-row';
+    for (const mv of ['0','1','2','3','4','5','6','7+']) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'adv-chip adv-mv-chip';
+      chip.setAttribute('aria-label', `Mana value ${mv}`);
+      chip.setAttribute('aria-pressed', 'false');
+      chip.textContent = mv;
+      chip.addEventListener('click', () => {
+        if (_filterState.mv.has(mv)) {
+          _filterState.mv.delete(mv);
+          chip.setAttribute('aria-pressed', 'false');
+        } else {
+          _filterState.mv.add(mv);
+          chip.setAttribute('aria-pressed', 'true');
+        }
+        triggerBrowserSearch();
+      });
+      advMvRow.appendChild(chip);
+    }
+    advTop.appendChild(advMvRow);
+    browserAdvanced.appendChild(advTop);
+
+    // Accordion
+    const accordion = document.createElement('div');
+    accordion.className = 'adv-accordion';
+
+    // Rarity section
+    accordion.appendChild(_makeAccordionSection('Rarity', (body) => {
+      const grid = document.createElement('div');
+      grid.className = 'adv-chip-grid';
+      for (const [key, label] of [['c','Common'],['u','Uncommon'],['r','Rare'],['m','Mythic']]) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'adv-chip';
+        chip.textContent = label;
+        chip.setAttribute('aria-pressed', 'false');
+        chip.addEventListener('click', () => {
+          if (_filterState.rarity.has(key)) {
+            _filterState.rarity.delete(key);
+            chip.setAttribute('aria-pressed', 'false');
+          } else {
+            _filterState.rarity.add(key);
+            chip.setAttribute('aria-pressed', 'true');
+          }
+          triggerBrowserSearch();
+        });
+        grid.appendChild(chip);
+      }
+      body.appendChild(grid);
+    }));
+
+    // Type section
+    const TYPE_OPTS = [
+      'Creature','Instant','Sorcery','Enchantment',
+      'Artifact','Planeswalker','Land','Battle',
+    ];
+    accordion.appendChild(_makeAccordionSection('Type', (body) => {
+      const typeGrid = document.createElement('div');
+      typeGrid.className = 'adv-type-grid';
+      for (const t of TYPE_OPTS) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'adv-type-row';
+        row.setAttribute('aria-pressed', 'false');
+        const lbl = document.createElement('span');
+        lbl.className = 'adv-type-label';
+        lbl.textContent = t;
+        const check = document.createElement('span');
+        check.className = 'adv-type-check';
+        check.setAttribute('aria-hidden', 'true');
+        const checkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        checkSvg.setAttribute('width', '10'); checkSvg.setAttribute('height', '10');
+        checkSvg.setAttribute('viewBox', '0 0 24 24');
+        checkSvg.setAttribute('fill', 'none'); checkSvg.setAttribute('stroke', 'white');
+        checkSvg.setAttribute('stroke-width', '3');
+        checkSvg.setAttribute('stroke-linecap', 'round'); checkSvg.setAttribute('stroke-linejoin', 'round');
+        const pl = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        pl.setAttribute('points', '20 6 9 17 4 12');
+        checkSvg.appendChild(pl);
+        check.appendChild(checkSvg);
+        row.append(lbl, check);
+        const tKey = t.toLowerCase();
+        row.addEventListener('click', () => {
+          if (_filterState.types.has(tKey)) {
+            _filterState.types.delete(tKey);
+            row.setAttribute('aria-pressed', 'false');
+          } else {
+            _filterState.types.add(tKey);
+            row.setAttribute('aria-pressed', 'true');
+          }
+          triggerBrowserSearch();
+        });
+        typeGrid.appendChild(row);
+      }
+      // Subtype input
+      const sub = document.createElement('div');
+      sub.className = 'adv-subtype-row';
+      const subLbl = document.createElement('label');
+      subLbl.className = 'adv-subtype-label';
+      subLbl.textContent = 'Subtype';
+      subLbl.setAttribute('for', 'advSubtype');
+      const subInput = document.createElement('input');
+      subInput.type = 'text';
+      subInput.id = 'advSubtype';
+      subInput.className = 'adv-subtype-input';
+      subInput.placeholder = 'goblin, zombie…';
+      subInput.autocomplete = 'off';
+      subInput.spellcheck = false;
+      subInput.addEventListener('input', () => {
+        _filterState.subtype = subInput.value.trim();
+        clearTimeout(_browserSearchTimer);
+        _browserSearchTimer = setTimeout(triggerBrowserSearch, 400);
+      });
+      sub.append(subLbl, subInput);
+      body.append(typeGrid, sub);
+    }));
+
+    // Set section
+    accordion.appendChild(_makeAccordionSection('Set', (body) => {
+      const row = document.createElement('div');
+      row.className = 'adv-subtype-row';
+      const lbl = document.createElement('label');
+      lbl.className = 'adv-subtype-label';
+      lbl.textContent = 'Set code';
+      lbl.setAttribute('for', 'advSet2');
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.id = 'advSet2';
+      inp.className = 'adv-subtype-input';
+      inp.placeholder = 'fdn, otj…';
+      inp.maxLength = 10;
+      inp.autocomplete = 'off';
+      inp.spellcheck = false;
+      inp.addEventListener('input', () => {
+        _filterState.set = inp.value.trim();
+        clearTimeout(_browserSearchTimer);
+        _browserSearchTimer = setTimeout(triggerBrowserSearch, 400);
+      });
+      row.append(lbl, inp);
+      body.appendChild(row);
+    }));
+
+    browserAdvanced.appendChild(accordion);
+
+    // Footer: Reset + Apply
+    const footer = document.createElement('div');
+    footer.className = 'adv-footer';
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'btn-ghost adv-reset';
+    resetBtn.textContent = 'Reset';
+    resetBtn.addEventListener('click', () => {
+      _filterState.colors.clear();
+      _filterState.mv.clear();
+      _filterState.rarity.clear();
+      _filterState.types.clear();
+      _filterState.subtype = '';
+      _filterState.set = '';
+      // Clear all aria-pressed in advanced panel
+      browserAdvanced.querySelectorAll('[aria-pressed]')
+        .forEach(el => el.setAttribute('aria-pressed', 'false'));
+      // Clear base strip buttons too
+      document.querySelectorAll('.color-strip-btn')
+        .forEach(el => el.setAttribute('aria-pressed', 'false'));
+      triggerBrowserSearch();
+      _syncFilterBadge();
+    });
+    const applyBtn = document.createElement('button');
+    applyBtn.type = 'button';
+    applyBtn.className = 'btn-primary adv-apply';
+    applyBtn.textContent = 'Apply';
+    applyBtn.addEventListener('click', () => {
+      browserAdvanced.hidden = true;
+      const ftBtn = document.getElementById('browserFilterToggle');
+      if (ftBtn) { ftBtn.classList.remove('active'); ftBtn.setAttribute('aria-expanded', 'false'); }
       triggerBrowserSearch();
     });
-  });
+    footer.append(resetBtn, applyBtn);
+    browserAdvanced.appendChild(footer);
+  }
 
-  // Search input: debounced trigger
+  // ── Search input ───────────────────────────────────────────────────────────
   const browserQuery = document.getElementById('browserQuery');
   if (browserQuery) {
     browserQuery.addEventListener('input', () => {
       clearTimeout(_browserSearchTimer);
       const q = browserQuery.value.trim();
-      if (!q && !getBrowserColorFilter() && !_selectedFormat) {
-        document.getElementById('browserResults').innerHTML = '';
-        document.getElementById('browserStatus').hidden = true;
+      if (!q && _filterStateActiveCount() === 0 && !_selectedFormat) {
+        const resultsEl = document.getElementById('browserResults');
+        const statusEl  = document.getElementById('browserStatus');
+        if (resultsEl) resultsEl.innerHTML = '';
+        if (statusEl)  statusEl.hidden = true;
+        const wrap = document.getElementById('browserResultsWrap');
+        if (wrap) wrap.classList.remove('has-results');
         return;
       }
       _browserSearchTimer = setTimeout(triggerBrowserSearch, 400);
@@ -2544,7 +3043,7 @@ function initP7() {
     });
   }
 
-  // Search button
+  // ── Search button ──────────────────────────────────────────────────────────
   const browserSearchBtn = document.getElementById('browserSearchBtn');
   if (browserSearchBtn) {
     browserSearchBtn.addEventListener('click', () => {
@@ -2553,9 +3052,8 @@ function initP7() {
     });
   }
 
-  // Advanced filter toggle
+  // ── Advanced filter toggle ─────────────────────────────────────────────────
   const filterToggle = document.getElementById('browserFilterToggle');
-  const browserAdvanced = document.getElementById('browserAdvanced');
   if (filterToggle && browserAdvanced) {
     filterToggle.addEventListener('click', e => {
       e.stopPropagation();
@@ -2564,16 +3062,9 @@ function initP7() {
       filterToggle.classList.toggle('active', open);
       filterToggle.setAttribute('aria-expanded', String(open));
     });
-    // Advanced inputs trigger re-search on change
-    browserAdvanced.querySelectorAll('input, select').forEach(el => {
-      el.addEventListener('change', () => {
-        clearTimeout(_browserSearchTimer);
-        _browserSearchTimer = setTimeout(triggerBrowserSearch, 300);
-      });
-    });
   }
 
-  // "Load more" button
+  // ── Load more button ───────────────────────────────────────────────────────
   const nextPageBtn = document.getElementById('browserNextPageBtn');
   if (nextPageBtn) {
     nextPageBtn.addEventListener('click', async () => {
@@ -2586,12 +3077,8 @@ function initP7() {
     });
   }
 
-  // Keep browser panel visible when deck layout shown/hidden
-  const deckLayout = document.getElementById('deckLayout');
-  if (deckLayout && browserPanel) {
-    // The browserPanel sits in the DOM above deckLayout; just show it always
-    browserPanel.hidden = false;
-  }
+  // Keep browser panel visible
+  if (browserPanel) browserPanel.hidden = false;
 }
 
 async function fetchNextBrowserPage(url) {
@@ -2617,12 +3104,15 @@ async function fetchNextBrowserPage(url) {
 
 function triggerBrowserSearch() {
   const q = buildBrowserQuery();
+  const wrap = document.getElementById('browserResultsWrap');
   if (!q) {
     document.getElementById('browserResults').innerHTML = '';
     document.getElementById('browserStatus').hidden = true;
     document.getElementById('browserNextPageBtn').hidden = true;
+    if (wrap) wrap.classList.remove('has-results');
     return;
   }
+  if (wrap) wrap.classList.add('has-results');
   const url = 'https://api.scryfall.com/cards/search?q=' + encodeURIComponent(q) + '&order=name&unique=cards';
   runBrowserSearch(url);
 }

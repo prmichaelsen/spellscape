@@ -234,38 +234,10 @@
           <option value="timeless">Timeless</option>
         </select>
       </div>
-      <!-- Advanced filters (collapsed by default) -->
-      <div class="browser-advanced" id="browserAdvanced" hidden>
-        <div class="adv-row">
-          <label class="adv-label" for="advCmcMin">CMC min</label>
-          <input type="number" id="advCmcMin" min="0" max="20" placeholder="0"
-                 class="adv-input" />
-          <label class="adv-label" for="advCmcMax">max</label>
-          <input type="number" id="advCmcMax" min="0" max="20" placeholder="any"
-                 class="adv-input" />
-        </div>
-        <div class="adv-row">
-          <label class="adv-label" for="advType">Type</label>
-          <input type="text" id="advType" placeholder="creature"
-                 class="adv-input adv-input-wide" />
-          <label class="adv-label" for="advRarity">Rarity</label>
-          <select id="advRarity" class="adv-select">
-            <option value="">Any</option>
-            <option value="c">Common</option>
-            <option value="u">Uncommon</option>
-            <option value="r">Rare</option>
-            <option value="m">Mythic</option>
-          </select>
-        </div>
-        <div class="adv-row">
-          <label class="adv-label" for="advSet">Set</label>
-          <input type="text" id="advSet" placeholder="fdn"
-                 class="adv-input" maxlength="10" />
-          <span class="adv-query-preview" id="advQueryPreview"></span>
-        </div>
-      </div>
+      <!-- Advanced filters (collapsed by default; JS builds contents in initP7) -->
+      <div class="browser-advanced" id="browserAdvanced" hidden></div>
       <!-- Browser results: horizontally scrolling card row -->
-      <div class="browser-results-wrap">
+      <div class="browser-results-wrap" id="browserResultsWrap">
         <div class="browser-status" id="browserStatus" hidden></div>
         <div class="browser-results" id="browserResults" aria-live="polite" aria-label="Search results"></div>
         <button class="btn-ghost browser-more-btn" id="browserNextPageBtn" hidden>
@@ -314,7 +286,9 @@
       <p>Spellscape is unofficial Fan Content permitted under the Fan Content
       Policy. Not approved/endorsed by Wizards. Portions of the materials used
       are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
-      <p>Card data and images from
+      <p>Mana symbols from
+        <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a>
+        (permitted under the Wizards Fan Content Policy). Card data and images from
         <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a>
         ·
         <a href="https://github.com/prmichaelsen/spellscape" target="_blank"

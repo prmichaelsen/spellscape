@@ -319,23 +319,26 @@ a:hover { text-decoration: underline; }
   pointer-events: none;
 }
 
-/* Quantity badge — Arena-style: right edge, in the art strip below
-   the title bar. White with dark outline so it reads on any art.
-   top ~26px places it just below the name/mana title bar. */
+/* Quantity badge — Arena-style: fully inside the art strip below
+   the title bar, inset ~9% from the right so it never overflows.
+   Font scales with card width so it stays readable at all sizes. */
 .qty-badge {
   position: absolute;
-  top: 26px;      /* below title bar, in art strip */
-  right: 5px;     /* right-aligned, keeps name fully readable */
+  /* vertically centred in the art strip: title-bar ≈ 20px; badge sits
+     at ~60% of rev height so it lands mid-art-strip */
+  top: calc(var(--rev, 48px) * 0.6);
+  right: calc(var(--cw, 130px) * 0.09);  /* ~9% inset from right edge */
   left: auto;
+  transform: translateY(-50%);
   background: none;
   color: #fff;
-  font-size: 1rem;
+  font-size: calc(var(--cw, 130px) * 0.095);
   font-weight: 800;
   padding: 0;
   border-radius: 0;
   border: none;
   pointer-events: none;
-  line-height: 1.2;
+  line-height: 1;
   letter-spacing: .02em;
   z-index: 1;
   /* dark outline so text reads on light or dark art */
@@ -844,14 +847,13 @@ dialog.bmc-dialog iframe {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--pip-color, var(--dim));
-  color: rgba(0,0,0,.75);
-  font-size: .6rem;
-  font-weight: 800;
-  letter-spacing: .02em;
   cursor: default;
   flex-shrink: 0;
-  border: 1px solid rgba(255,255,255,.12);
+}
+/* SVG image inside pip fills the circle */
+.color-pip .mana-sym-img-sm {
+  width: 22px;
+  height: 22px;
 }
 
 /* ── P1: Avg CMC stat ────────────────────────────────────────── */
@@ -1461,7 +1463,8 @@ html.phase-6 .p6-feature { display: revert !important; }
 .stats-modal-body {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 12px 16px 24px;
+  overscroll-behavior: contain;
+  padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -1501,15 +1504,17 @@ html.phase-6 .p6-feature { display: revert !important; }
   color: #fff;
 }
 
-/* Counts row */
+/* Counts row — 2×2 grid on mobile, single row on wider screens */
 .stats-counts-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 10px;
-  flex-wrap: wrap;
+}
+@media (min-width: 480px) {
+  .stats-counts-row { grid-template-columns: repeat(4, 1fr); }
 }
 .stats-count-block {
-  flex: 1;
-  min-width: 60px;
+  min-width: 0;
   background: var(--elevated);
   border-radius: var(--radius);
   padding: 8px 10px;
@@ -1557,6 +1562,8 @@ html.phase-6 .p6-feature { display: revert !important; }
   border-radius: 3px 3px 0 0;
   overflow: hidden;
   flex-shrink: 0;
+  /* height is set via inline style in JS (pct% of 90px container)
+     so % fills inside always have a resolved parent height on iOS */
 }
 .bar-fill {
   width: 100%;
@@ -2098,4 +2105,434 @@ html.phase-6 .p6-feature { display: revert !important; }
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* ── Body scroll lock (applied when any modal is open) ─────────────── */
+body.modal-open {
+  overflow: hidden;
+}
+
+/* ── Mana symbol images (Scryfall SVGs in assets/mana/) ──────────────── */
+.mana-sym-img {
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.mana-sym-img-sm {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.mana-sym-img-lg {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: block;
+}
+
+/* ── Arena-style card selection (P7 tap controls) ────────────────────── */
+/* Suppress iOS long-press callout on deck cards */
+.card-entry, .sb-card-entry {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+/* Glow when selected */
+.card-entry.card-selected {
+  outline: 2px solid var(--accent, #f97316);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.35), 0 0 14px 5px rgba(249, 115, 22, 0.25);
+  z-index: 2;
+}
+/* Inline +/− overlay row — sits in the art strip */
+.deck-ctrl-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--rev, 48px) * 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+  pointer-events: none; /* children handle their own events */
+  z-index: 3;
+}
+.deck-ctrl-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  pointer-events: auto;
+}
+.deck-ctrl-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 6px;
+  border: none;
+  background: rgba(0,0,0,.72);
+  color: #fff;
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition: background .1s;
+}
+.deck-ctrl-btn:active { background: rgba(249,115,22,.85); }
+.deck-ctrl-qty {
+  min-width: 28px;
+  text-align: center;
+  font-size: .9rem;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0,0,0,.9);
+  pointer-events: none;
+}
+.deck-ctrl-move {
+  pointer-events: auto;
+  background: rgba(0,0,0,.62);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  font-size: .68rem;
+  font-weight: 600;
+  padding: 3px 7px;
+  cursor: pointer;
+  touch-action: manipulation;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  min-height: 28px;
+  line-height: 1;
+}
+.deck-ctrl-move:active { background: rgba(249,115,22,.75); }
+
+/* ── 8-option color filter strip ────────────────────────────────────── */
+.browser-color-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 0;
+  position: relative;
+}
+.color-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+.color-strip-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--elevated);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.55;
+  transition: opacity .15s, border-color .15s, box-shadow .15s;
+  touch-action: manipulation;
+  padding: 4px;
+}
+.color-strip-btn img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: block;
+}
+.color-strip-btn[aria-pressed="true"] {
+  opacity: 1;
+  border-color: var(--accent, #f97316);
+  box-shadow: 0 0 0 2px rgba(249,115,22,.35);
+}
+.color-strip-btn:hover { opacity: 0.85; }
+
+/* Color popover — appears below the strip */
+.color-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 50;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.5);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.color-popover-btn {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--elevated);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  opacity: 0.5;
+  transition: opacity .15s, border-color .15s, box-shadow .15s;
+  touch-action: manipulation;
+  padding: 6px;
+}
+.color-popover-btn img {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: block;
+}
+.color-popover-btn span {
+  font-size: .6rem;
+  color: var(--muted);
+  line-height: 1;
+}
+.color-popover-btn[aria-pressed="true"] {
+  opacity: 1;
+  border-color: var(--accent, #f97316);
+  box-shadow: 0 0 0 2px rgba(249,115,22,.35);
+}
+.color-popover-btn:hover { opacity: 0.75; }
+
+.color-filter-sep { flex: 1; }
+.color-filter-sep-narrow { width: 0; }
+
+/* ── Advanced filter accordion (Arena-style) ─────────────────────────── */
+.adv-top {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0 4px;
+}
+.adv-color-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.adv-mv-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.adv-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--elevated);
+  color: var(--dim);
+  font-size: .8rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  min-height: 36px;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.adv-chip[aria-pressed="true"] {
+  background: var(--accent, #f97316);
+  border-color: var(--accent, #f97316);
+  color: #fff;
+}
+.adv-mv-chip {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 50%;
+  padding: 0;
+  font-weight: 700;
+}
+.adv-color-chip {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  border-radius: 50%;
+  padding: 4px;
+}
+.adv-color-chip img { width: 100%; height: 100%; border-radius: 50%; display: block; }
+.adv-accordion { display: flex; flex-direction: column; }
+.adv-section {
+  border-top: 1px solid var(--border);
+}
+.adv-section-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  background: none;
+  border: none;
+  color: var(--text);
+  font-size: .88rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  min-height: 44px;
+}
+.adv-section-header svg {
+  transition: transform .2s;
+  flex-shrink: 0;
+}
+.adv-section-header[aria-expanded="true"] svg { transform: rotate(180deg); }
+.adv-section-body {
+  padding: 4px 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.adv-chip-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.adv-type-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.adv-type-row {
+  display: flex;
+  align-items: center;
+  padding: 8px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  min-height: 44px;
+  gap: 10px;
+  touch-action: manipulation;
+}
+.adv-type-row:hover { background: var(--elevated); }
+.adv-type-row[aria-pressed="true"] { background: rgba(249,115,22,.12); }
+.adv-type-label {
+  flex: 1;
+  font-size: .88rem;
+  color: var(--text);
+}
+.adv-type-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1.5px solid var(--border);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.adv-type-row[aria-pressed="true"] .adv-type-check {
+  background: var(--accent, #f97316);
+  border-color: var(--accent, #f97316);
+}
+.adv-subtype-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.adv-subtype-label {
+  font-size: .78rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.adv-subtype-input {
+  flex: 1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 16px;
+  padding: 7px 10px;
+  min-height: 36px;
+}
+.adv-footer {
+  display: flex;
+  gap: 8px;
+  padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+.adv-reset {
+  flex: 1;
+  min-height: 44px;
+}
+.adv-apply {
+  flex: 2;
+  min-height: 44px;
+}
+/* Active filter count badge on filter toggle button */
+.filter-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  background: var(--accent, #f97316);
+  color: #fff;
+  font-size: .58rem;
+  font-weight: 800;
+  border-radius: 50%;
+  width: 14px;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  line-height: 1;
+}
+.browser-filter-toggle {
+  position: relative;
+}
+
+/* Hide browser results wrapper when empty */
+.browser-results-wrap:not(.has-results) {
+  display: none;
+}
+
+/* Header deck count — allow wrapping on very small screens */
+@media (max-width: 420px) {
+  .top-bar {
+    flex-wrap: wrap;
+  }
+  .brand {
+    order: 0;
+    flex: 1;
+  }
+  .deck-info {
+    order: 2;
+    width: 100%;
+    padding: 2px 4px;
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+  }
+  /* Keep icon buttons on same row as brand */
+  .btn-ghost, .btn-icon, .settings-wrapper {
+    order: 1;
+  }
+}
+
+/* Stats color chip — with mana symbol image */
+.stats-color-chip .mana-sym-img {
+  width: 22px;
+  height: 22px;
 }
