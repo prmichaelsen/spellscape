@@ -8,7 +8,7 @@ const PHASE = (() => {
   try {
     const raw = new URLSearchParams(location.search).get('p');
     const n = raw !== null ? parseInt(raw, 10) : DEFAULT_PHASE;
-    return isNaN(n) ? DEFAULT_PHASE : Math.max(0, Math.min(n, 7));
+    return isNaN(n) ? DEFAULT_PHASE : Math.max(0, Math.min(n, 10));
   } catch (e) { return DEFAULT_PHASE; }
 })();
 // Add html.phase-N for every N from 1 to PHASE so CSS gates work cumulatively.
@@ -1151,6 +1151,12 @@ function initApp() {
 
   // P7 features
   if (PHASE >= 7) initP7();
+
+  // P8 features
+  if (PHASE >= 8) initP8();
+
+  // P9 features
+  if (PHASE >= 9) initP9();
 }
 
 // ── P2: Copy deck button + recent decks init ─────────────────────────────────
@@ -2648,6 +2654,317 @@ function triggerBrowserSearch() {
   }
   const url = 'https://api.scryfall.com/cards/search?q=' + encodeURIComponent(q) + '&order=name&unique=cards';
   runBrowserSearch(url);
+}
+
+// ── Toast utility ────────────────────────────────────────────────────────────
+let _toastTimer = null;
+function showToast(msg) {
+  let el = document.getElementById('appToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'appToast';
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.remove('hiding');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => {
+    el.classList.add('hiding');
+    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 300);
+  }, 2200);
+}
+
+// ── P8: Passkey accounts ──────────────────────────────────────────────────────
+// (API_BASE is shared with P6, declared there)
+
+// Current session state (populated after sign-in / restored from session cookie)
+let _p8User = null; // { id, username } or null
+
+// Helper: call API, return { ok, data, error }
+async function apiCall(path, opts = {}) {
+  try {
+    const res = await fetch(API_BASE + path, {
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+      ...opts,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* text body — ignore */ }
+    if (res.ok) return { ok: true, data };
+    return { ok: false, error: data?.error || data?.message || res.statusText };
+  } catch (e) {
+    return { ok: false, error: e.message || 'Network error' };
+  }
+}
+
+// Show/hide the three account views
+function showAccountView(view) {
+  const views = ['accountViewSignedIn', 'accountViewSignIn', 'accountViewRegister'];
+  for (const id of views) {
+    const el = document.getElementById(id);
+    if (el) el.hidden = (id !== view);
+  }
+  const titleEl = document.getElementById('accountModalTitle');
+  if (titleEl) {
+    titleEl.textContent =
+      view === 'accountViewSignedIn' ? 'Account' :
+      view === 'accountViewRegister' ? 'Create account' : 'Sign in';
+  }
+}
+
+function setAccountMsg(id, msg, ok = false) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = msg;
+  el.className = 'account-msg' + (ok ? ' ok' : '');
+}
+
+// Update the top-bar account button to reflect sign-in state
+function updateAccountBtn() {
+  const btn = document.getElementById('accountBtn');
+  if (!btn) return;
+  btn.setAttribute('title', _p8User ? `Account (${_p8User.username})` : 'Account');
+  btn.setAttribute('aria-label', _p8User ? `Account (${_p8User.username})` : 'Account');
+  // Fill icon when signed in
+  const svg = btn.querySelector('svg');
+  if (svg) svg.style.fill = _p8User ? 'currentColor' : 'none';
+}
+
+// Try to restore session on page load (session cookie may already be set)
+async function maybeRestoreSession() {
+  const r = await apiCall('/api/auth/get-session');
+  if (r.ok && r.data?.user) {
+    _p8User = { id: r.data.user.id, username: r.data.user.username || r.data.user.name };
+    updateAccountBtn();
+  }
+}
+
+// Sign out
+async function signOut() {
+  await apiCall('/api/auth/sign-out', { method: 'POST' });
+  _p8User = null;
+  updateAccountBtn();
+}
+
+// Username + password sign-in via better-auth
+async function signInWithPassword(username, password) {
+  const r = await apiCall('/api/auth/sign-in/username', {
+    method: 'POST',
+    body: { username, password },
+  });
+  if (!r.ok) return { ok: false, error: r.error };
+  _p8User = { id: r.data?.user?.id, username: r.data?.user?.username || username };
+  updateAccountBtn();
+  return { ok: true };
+}
+
+// Register new account (better-auth username plugin)
+async function registerAccount(username, password) {
+  const body = { username, name: username };
+  if (password) body.password = password;
+  const r = await apiCall('/api/auth/sign-up/username', {
+    method: 'POST',
+    body,
+  });
+  if (!r.ok) return { ok: false, error: r.error };
+  _p8User = { id: r.data?.user?.id, username: r.data?.user?.username || username };
+  updateAccountBtn();
+  return { ok: true };
+}
+
+// Passkey: register a new credential for the signed-in user
+async function registerPasskey() {
+  if (!_p8User) return { ok: false, error: 'Sign in first' };
+  await window._simpleWebAuthnReady;
+  if (!window.startRegistration) return { ok: false, error: 'Passkey library not loaded' };
+
+  // Get options from server
+  const optsRes = await apiCall('/api/passkey/register-options', { method: 'POST' });
+  if (!optsRes.ok) return { ok: false, error: optsRes.error };
+
+  // Browser prompt
+  let cred;
+  try {
+    cred = await window.startRegistration({ optionsJSON: optsRes.data });
+  } catch (e) {
+    if (e.name === 'NotAllowedError') return { ok: false, error: 'Cancelled' };
+    return { ok: false, error: e.message };
+  }
+
+  // Send to server
+  const verifyRes = await apiCall('/api/passkey/register', {
+    method: 'POST',
+    body: cred,
+  });
+  if (!verifyRes.ok) return { ok: false, error: verifyRes.error };
+  return { ok: true };
+}
+
+// Passkey: sign in
+async function authenticateWithPasskey() {
+  await window._simpleWebAuthnReady;
+  if (!window.startAuthentication) return { ok: false, error: 'Passkey library not loaded' };
+
+  // Get options (no credentials — resident key / discoverable)
+  const optsRes = await apiCall('/api/passkey/auth-options', { method: 'POST' });
+  if (!optsRes.ok) return { ok: false, error: optsRes.error };
+
+  let cred;
+  try {
+    cred = await window.startAuthentication({ optionsJSON: optsRes.data });
+  } catch (e) {
+    if (e.name === 'NotAllowedError') return { ok: false, error: 'Cancelled' };
+    return { ok: false, error: e.message };
+  }
+
+  const verifyRes = await apiCall('/api/passkey/authenticate', {
+    method: 'POST',
+    body: cred,
+  });
+  if (!verifyRes.ok) return { ok: false, error: verifyRes.error };
+
+  // Server set a session cookie; refresh session state
+  const sessRes = await apiCall('/api/auth/get-session');
+  if (sessRes.ok && sessRes.data?.user) {
+    _p8User = { id: sessRes.data.user.id, username: sessRes.data.user.username || sessRes.data.user.name };
+  } else if (verifyRes.data?.userId) {
+    _p8User = { id: verifyRes.data.userId, username: 'You' };
+  }
+  updateAccountBtn();
+  return { ok: true };
+}
+
+function initP8() {
+  // Show all P8 feature elements
+  document.querySelectorAll('.p8-feature').forEach(el => {
+    if (el.tagName !== 'SCRIPT') el.removeAttribute('hidden');
+  });
+
+  const modal    = document.getElementById('accountModal');
+  const closeBtn = document.getElementById('accountModalClose');
+  const accountBtn = document.getElementById('accountBtn');
+  if (!modal) return;
+
+  // Open modal
+  if (accountBtn) {
+    accountBtn.addEventListener('click', () => {
+      if (_p8User) {
+        document.getElementById('accountUsername').textContent = _p8User.username;
+        showAccountView('accountViewSignedIn');
+      } else {
+        showAccountView('accountViewSignIn');
+      }
+      modal.hidden = false;
+    });
+  }
+
+  // Close modal
+  function closeModal() { modal.hidden = true; }
+  if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !modal.hidden) { e.stopPropagation(); closeModal(); }
+  });
+
+  // Switch views
+  document.getElementById('accountShowRegisterBtn')?.addEventListener('click', () => {
+    showAccountView('accountViewRegister');
+    setAccountMsg('registerMsg', '');
+  });
+  document.getElementById('accountShowSignInBtn')?.addEventListener('click', () => {
+    showAccountView('accountViewSignIn');
+    setAccountMsg('signInMsg', '');
+  });
+
+  // Sign out
+  document.getElementById('accountSignOutBtn')?.addEventListener('click', async () => {
+    await signOut();
+    closeModal();
+  });
+
+  // Add passkey (while signed in)
+  document.getElementById('accountAddPasskeyBtn')?.addEventListener('click', async () => {
+    setAccountMsg('signInMsg', '');
+    const r = await registerPasskey();
+    if (r.ok) {
+      closeModal();
+      showToast('Passkey added');
+    } else if (r.error !== 'Cancelled') {
+      setAccountMsg('signInMsg', r.error);
+    }
+  });
+
+  // Passkey sign-in
+  document.getElementById('accountPasskeySignInBtn')?.addEventListener('click', async () => {
+    setAccountMsg('signInMsg', '');
+    const r = await authenticateWithPasskey();
+    if (r.ok) {
+      closeModal();
+      showToast(`Signed in as ${_p8User?.username || 'you'}`);
+    } else if (r.error !== 'Cancelled') {
+      setAccountMsg('signInMsg', r.error);
+    }
+  });
+
+  // Password sign-in
+  document.getElementById('accountPasswordSignInBtn')?.addEventListener('click', async () => {
+    setAccountMsg('signInMsg', '');
+    const username = document.getElementById('signInUsername')?.value.trim();
+    const password = document.getElementById('signInPassword')?.value;
+    if (!username) { setAccountMsg('signInMsg', 'Enter a username'); return; }
+    if (!password) { setAccountMsg('signInMsg', 'Enter a password'); return; }
+    const r = await signInWithPassword(username, password);
+    if (r.ok) {
+      closeModal();
+      showToast(`Signed in as ${_p8User?.username || username}`);
+    } else {
+      setAccountMsg('signInMsg', r.error || 'Sign-in failed');
+    }
+  });
+
+  // Register
+  document.getElementById('accountRegisterBtn')?.addEventListener('click', async () => {
+    setAccountMsg('registerMsg', '');
+    const username = document.getElementById('registerUsername')?.value.trim();
+    const password = document.getElementById('registerPassword')?.value || '';
+    if (!username) { setAccountMsg('registerMsg', 'Choose a username'); return; }
+    if (username.length < 2) { setAccountMsg('registerMsg', 'Username too short'); return; }
+
+    // Create account first (better-auth username plugin)
+    const r = await registerAccount(username, password || undefined);
+    if (!r.ok) { setAccountMsg('registerMsg', r.error || 'Registration failed'); return; }
+
+    // Offer passkey registration (non-blocking — user may cancel)
+    setAccountMsg('registerMsg', 'Account created! Adding passkey…', true);
+    const pk = await registerPasskey();
+    if (!pk.ok && pk.error !== 'Cancelled') {
+      // Passkey failed but account was created — still success
+      setAccountMsg('registerMsg', 'Account created (passkey skipped)', true);
+    }
+    setTimeout(() => closeModal(), 800);
+    showToast(`Welcome, ${username}`);
+  });
+
+  // Restore session on load
+  maybeRestoreSession();
+}
+
+// ── P9: AI search (coming soon) ───────────────────────────────────────────────
+function initP9() {
+  document.querySelectorAll('.p9-feature').forEach(el => {
+    if (el.tagName !== 'SCRIPT') el.removeAttribute('hidden');
+  });
+
+  const aiBtn = document.getElementById('browserAiBtn');
+  if (!aiBtn) return;
+
+  aiBtn.addEventListener('click', () => {
+    showToast('AI search is coming soon');
+  });
 }
 
 document.addEventListener('DOMContentLoaded', initApp);

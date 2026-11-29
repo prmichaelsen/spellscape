@@ -53,6 +53,17 @@
           <path d="m21 21-4.35-4.35"/>
         </svg>
       </button>
+      <!-- P8: account / sign-in button -->
+      <button class="btn-icon p8-feature" id="accountBtn" hidden
+              title="Account" aria-label="Account">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+          <circle cx="12" cy="7" r="4"/>
+        </svg>
+      </button>
       <!-- P7: deck stats button (shown by initP7) -->
       <button class="btn-icon p7-feature" id="statsBtn" hidden
               title="Deck stats" aria-label="Deck stats">
@@ -196,6 +207,17 @@
           </svg>
         </button>
       </div>
+      <!-- P9: AI search coming soon button -->
+      <button class="btn-ghost browser-ai-btn p9-feature" id="browserAiBtn" hidden
+              title="AI card search (coming soon)" aria-label="AI card search">
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>
+        </svg>
+        <span>AI Search</span>
+      </button>
       <div class="browser-color-row" id="browserColorRow">
         <button class="color-filter-btn color-w" data-color="w" aria-label="White" title="White">W</button>
         <button class="color-filter-btn color-u" data-color="u" aria-label="Blue"  title="Blue">U</button>
@@ -412,6 +434,98 @@
     </div>
   </div>
 
+  <!-- P8: account modal (passkey sign-in / register) -->
+  <div class="account-modal p8-feature" id="accountModal" hidden
+       role="dialog" aria-modal="true" aria-label="Account">
+    <div class="account-modal-inner">
+      <div class="account-modal-header">
+        <span id="accountModalTitle">Sign in</span>
+        <button class="bmc-close" id="accountModalClose" aria-label="Close">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Signed-in view -->
+      <div id="accountViewSignedIn" hidden>
+        <p class="account-welcome">Signed in as <strong id="accountUsername"></strong></p>
+        <button class="btn-primary account-btn" id="accountSignOutBtn">Sign out</button>
+        <div class="account-passkeys-section">
+          <p class="account-hint">Your passkeys</p>
+          <div id="accountPasskeyList"></div>
+          <button class="btn-ghost account-btn" id="accountAddPasskeyBtn">
+            Add a passkey for this device
+          </button>
+        </div>
+      </div>
+
+      <!-- Sign-in view -->
+      <div id="accountViewSignIn">
+        <button class="btn-primary account-btn account-passkey-btn" id="accountPasskeySignInBtn">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true" style="vertical-align:-.2em;margin-right:6px">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/>
+          </svg>
+          Sign in with passkey
+        </button>
+        <div class="account-divider"><span>or</span></div>
+        <div class="account-field">
+          <label class="account-label" for="signInUsername">Username</label>
+          <input type="text" id="signInUsername" class="account-input"
+                 autocomplete="username" spellcheck="false" autocorrect="off"
+                 autocapitalize="off" placeholder="your-username" />
+        </div>
+        <div class="account-field">
+          <label class="account-label" for="signInPassword">Password</label>
+          <input type="password" id="signInPassword" class="account-input"
+                 autocomplete="current-password" placeholder="••••••••" />
+        </div>
+        <button class="btn-ghost account-btn" id="accountPasswordSignInBtn">Sign in</button>
+        <p class="account-hint">
+          No account?
+          <button class="account-link" id="accountShowRegisterBtn">Create one</button>
+        </p>
+        <p class="account-msg" id="signInMsg" aria-live="polite"></p>
+      </div>
+
+      <!-- Register view -->
+      <div id="accountViewRegister" hidden>
+        <p class="account-hint">Create an account with a passkey (Face ID / Touch ID).</p>
+        <div class="account-field">
+          <label class="account-label" for="registerUsername">Username</label>
+          <input type="text" id="registerUsername" class="account-input"
+                 autocomplete="username" spellcheck="false" autocorrect="off"
+                 autocapitalize="off" placeholder="your-username"
+                 maxlength="32" />
+        </div>
+        <div class="account-field">
+          <label class="account-label" for="registerPassword">
+            Password <span class="account-optional">(optional)</span>
+          </label>
+          <input type="password" id="registerPassword" class="account-input"
+                 autocomplete="new-password" placeholder="••••••••" />
+        </div>
+        <button class="btn-primary account-btn" id="accountRegisterBtn">Create account</button>
+        <p class="account-hint account-no-email-note">
+          No email recovery. If you lose your passkey device and forget your
+          password, your account cannot be recovered.
+        </p>
+        <p class="account-hint">
+          Have an account?
+          <button class="account-link" id="accountShowSignInBtn">Sign in</button>
+        </p>
+        <p class="account-msg" id="registerMsg" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+
   <!-- Buy Me a Coffee modal -->
   <dialog class="bmc-dialog" id="bmcDialog" aria-label="Buy me a coffee">
     <div class="bmc-head">
@@ -432,6 +546,16 @@
          target="_blank" rel="noopener">Open Buy Me a Coffee in a new tab</a>.
     </div>
   </dialog>
+
+  <!-- P8: simplewebauthn browser library (loaded as ES module, assigned to window) -->
+  <script type="module">
+    window._simpleWebAuthnReady = import(
+      'https://esm.sh/@simplewebauthn/browser@14'
+    ).then(m => {
+      window.startRegistration    = m.startRegistration;
+      window.startAuthentication  = m.startAuthentication;
+    }).catch(() => { /* non-fatal — passkeys will show an error if unavailable */ });
+  </script>
 
   <script src="app.js?v=c8ae0d8"></script>
 </body>

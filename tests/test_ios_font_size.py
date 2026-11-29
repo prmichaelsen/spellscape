@@ -101,7 +101,7 @@ def _new_page(pw, base_url, phase=None):
 # Tests — one per phase / UI state
 # ---------------------------------------------------------------------------
 
-PHASES = [None, 1, 2, 3, 4, 5, 6, 7]
+PHASES = [None, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 
 @pytest.mark.parametrize("phase", PHASES, ids=[f"p{p if p else 0}" for p in PHASES])
@@ -189,4 +189,34 @@ def test_p7_stats_modal_open(base_url):
         }""")
         page.wait_for_selector("#statsModal", state="visible", timeout=2000)
         check_no_small_inputs(page, "P7 stats modal open")
+        browser.close()
+
+
+def test_p8_account_modal_signin_view(base_url):
+    """P8 account modal (sign-in view): all inputs must be >= 16px."""
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url, phase=8)
+        page.evaluate("""() => {
+            document.getElementById('accountModal').removeAttribute('hidden');
+            document.getElementById('accountViewSignIn').removeAttribute('hidden');
+            document.getElementById('accountViewRegister').setAttribute('hidden', '');
+            document.getElementById('accountViewSignedIn').setAttribute('hidden', '');
+        }""")
+        page.wait_for_selector("#accountModal", state="visible", timeout=3000)
+        check_no_small_inputs(page, "P8 account modal sign-in view")
+        browser.close()
+
+
+def test_p8_account_modal_register_view(base_url):
+    """P8 account modal (register view): all inputs must be >= 16px."""
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url, phase=8)
+        page.evaluate("""() => {
+            document.getElementById('accountModal').removeAttribute('hidden');
+            document.getElementById('accountViewRegister').removeAttribute('hidden');
+            document.getElementById('accountViewSignIn').setAttribute('hidden', '');
+            document.getElementById('accountViewSignedIn').setAttribute('hidden', '');
+        }""")
+        page.wait_for_selector("#accountModal", state="visible", timeout=3000)
+        check_no_small_inputs(page, "P8 account modal register view")
         browser.close()

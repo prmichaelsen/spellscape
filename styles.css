@@ -1772,3 +1772,189 @@ html.phase-6 .p6-feature { display: revert !important; }
   font-weight: 600;
   flex-shrink: 0;
 }
+
+/* ── P8: Account modal ────────────────────────────────────────────── */
+.account-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+}
+.account-modal[hidden] { display: none; }
+.account-modal-inner {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  width: 100%;
+  max-width: 340px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.account-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  font-size: .95rem;
+  color: var(--text);
+}
+.account-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.account-label {
+  font-size: .78rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+.account-optional {
+  font-weight: 400;
+  color: var(--dim);
+  font-size: .75rem;
+}
+.account-input {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 16px; /* 16px minimum — prevents iOS Safari autozoom */
+  padding: 9px 11px;
+  outline: none;
+  width: 100%;
+  box-sizing: border-box;
+  transition: border-color .15s;
+}
+.account-input:focus {
+  border-color: var(--accent);
+}
+.account-btn {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: .88rem;
+  min-height: 44px; /* 44px tap target */
+  border-radius: 8px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  transition: all .15s;
+  font-weight: 500;
+}
+.account-passkey-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-primary.account-btn {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.btn-primary.account-btn:hover {
+  filter: brightness(1.1);
+}
+.btn-ghost.account-btn {
+  background: none;
+  color: var(--text);
+}
+.btn-ghost.account-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent2);
+}
+.account-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--dim);
+  font-size: .75rem;
+}
+.account-divider::before,
+.account-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.account-hint {
+  font-size: .78rem;
+  color: var(--muted);
+  margin: 0;
+  line-height: 1.5;
+}
+.account-no-email-note {
+  color: var(--dim);
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.account-link {
+  background: none;
+  border: none;
+  color: var(--accent2);
+  cursor: pointer;
+  font-size: inherit;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.account-link:hover { color: var(--accent); }
+.account-msg {
+  font-size: .78rem;
+  min-height: 1.2em;
+  margin: 0;
+  color: var(--danger);
+}
+.account-msg.ok { color: #4ade80; }
+.account-welcome {
+  font-size: .88rem;
+  color: var(--dim);
+  margin: 0;
+}
+.account-welcome strong { color: var(--text); }
+.account-passkeys-section {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* Toast notification */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(0);
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: .84rem;
+  padding: 9px 18px;
+  border-radius: 20px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.4);
+  z-index: 2000;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity .3s, transform .3s;
+  white-space: nowrap;
+}
+.toast.hiding {
+  opacity: 0;
+  transform: translateX(-50%) translateY(8px);
+}
+
+/* P9: AI search button in browser panel */
+.browser-ai-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: .82rem;
+  padding: 6px 10px;
+  border-radius: 6px;
+  min-height: 36px;
+  min-width: 44px; /* 44px tap target */
+  white-space: nowrap;
+}
