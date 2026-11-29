@@ -1074,3 +1074,123 @@ html.phase-5 .p5-feature { display: revert !important; }
 .search-result-item.search-status {
   color: var(--muted); font-style: italic; cursor: default;
 }
+
+/* ── P6 feature gate ───────────────────────────────────────────────────────── */
+.p6-feature { display: none !important; }
+html.phase-6 .p6-feature { display: revert !important; }
+
+/* ── P6: cloud deck list (extends .recent-decks) ──────────────────────────── */
+.cloud-deck-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cloud-deck-row .recent-deck-btn { flex: 1; min-width: 0; }
+.cloud-deck-del {
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  transition: color .15s;
+}
+.cloud-deck-del:hover { color: var(--text); }
+
+/* ── P6: device pairing modal ─────────────────────────────────────────────── */
+.pair-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+}
+.pair-modal[hidden] { display: none; }
+.pair-modal-inner {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  width: 100%;
+  max-width: 340px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pair-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  font-size: .95rem;
+}
+.pair-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+.pair-tab {
+  flex: 1;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: .82rem;
+  padding: 5px 8px;
+  cursor: pointer;
+  transition: all .15s;
+}
+.pair-tab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.pair-code {
+  font-size: 2.2rem;
+  font-weight: 700;
+  letter-spacing: .18em;
+  text-align: center;
+  color: var(--text);
+  padding: 12px 0;
+  font-family: monospace;
+  background: var(--surface);
+  border-radius: 8px;
+}
+.pair-hint {
+  font-size: .78rem;
+  color: var(--muted);
+  margin: 0;
+  line-height: 1.4;
+}
+#pairCodeInput {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 1.5rem;
+  font-family: monospace;
+  font-weight: 700;
+  letter-spacing: .15em;
+  text-align: center;
+  padding: 10px;
+  text-transform: uppercase;
+  outline: none;
+  box-sizing: border-box;
+}
+#pairCodeInput:focus { border-color: var(--accent); }
+.pair-join-btn { width: 100%; margin-top: 4px; }
+.pair-msg {
+  font-size: .8rem;
+  color: var(--accent);
+  min-height: 1.2em;
+  margin: 0;
+  text-align: center;
+}

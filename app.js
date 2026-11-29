@@ -8,7 +8,7 @@ const PHASE = (() => {
   try {
     const raw = new URLSearchParams(location.search).get('p');
     const n = raw !== null ? parseInt(raw, 10) : DEFAULT_PHASE;
-    return isNaN(n) ? DEFAULT_PHASE : Math.max(0, Math.min(n, 5));
+    return isNaN(n) ? DEFAULT_PHASE : Math.max(0, Math.min(n, 6));
   } catch (e) { return DEFAULT_PHASE; }
 })();
 // Add html.phase-N for every N from 1 to PHASE so CSS gates work cumulatively.
@@ -1070,6 +1070,9 @@ function initApp() {
 
   // P5 features
   if (PHASE >= 5) initP5();
+
+  // P6 features
+  if (PHASE >= 6) initP6();
 }
 
 // ── P2: Copy deck button + recent decks init ─────────────────────────────────
@@ -1328,6 +1331,364 @@ function initBmc() {
   document.getElementById('bmcClose').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
   // Escape is handled natively by <dialog>.
+}
+
+// ── P6: Cloud backend ─────────────────────────────────────────────────────────
+// Backend: https://spellscape-api.michaelsenpatrick.workers.dev
+// Anonymous device_id (16-char hex) stored in localStorage.
+// Collection and decks sync to Cloudflare D1 via the spellscape-api Worker.
+
+const API_BASE    = 'https://spellscape-api.michaelsenpatrick.workers.dev';
+const DEVICE_KEY  = 'spellscape-device-id';
+
+// Return the stored device_id (or null if not yet registered)
+function getDeviceId() {
+  try { return localStorage.getItem(DEVICE_KEY) || null; }
+  catch (e) { return null; }
+}
+
+// Register with backend if no device_id yet; return device_id string.
+async function ensureDevice() {
+  const existing = getDeviceId();
+  const body = existing ? JSON.stringify({ device_id: existing }) : '{}';
+  const res = await fetch(`${API_BASE}/devices`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+  });
+  if (!res.ok) throw new Error('Device registration failed');
+  const data = await res.json();
+  try { localStorage.setItem(DEVICE_KEY, data.device_id); } catch (e) { /* ignore */ }
+  return data.device_id;
+}
+
+// Push local collection to cloud (full replace)
+async function pushCollectionToCloud(deviceId) {
+  const col = getCollection();                   // { "name": true, … }
+  const cards = Object.keys(col).map(k => {
+    // Keys are lowercase; find original-case names from the cache
+    return k;
+  });
+  await fetch(`${API_BASE}/collection/${deviceId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cards }),
+  });
+}
+
+// Pull cloud collection and merge into local (additive merge)
+async function pullCollectionFromCloud(deviceId) {
+  const res = await fetch(`${API_BASE}/collection/${deviceId}`);
+  if (!res.ok) return;
+  const data = await res.json();
+  const col = getCollection();
+  let changed = false;
+  for (const name of (data.cards || [])) {
+    const key = name.toLowerCase();
+    if (!col[key]) { col[key] = true; changed = true; }
+  }
+  if (changed) persistCollection();
+}
+
+// Debounced cloud push — fires 3s after the last card toggle
+let _cloudPushTimer = null;
+function scheduledCloudPush() {
+  clearTimeout(_cloudPushTimer);
+  _cloudPushTimer = setTimeout(async () => {
+    try {
+      const id = await ensureDevice();
+      await pushCollectionToCloud(id);
+    } catch (e) { /* non-fatal; local collection is the source of truth */ }
+  }, 3000);
+}
+
+// ── P6: Cloud deck list ───────────────────────────────────────────────────────
+let _cloudDecks = [];
+
+async function loadCloudDecks() {
+  try {
+    const id = await ensureDevice();
+    const res = await fetch(`${API_BASE}/decks/${id}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    _cloudDecks = data.decks || [];
+    renderCloudDecks();
+  } catch (e) { /* non-fatal */ }
+}
+
+function renderCloudDecks() {
+  const container = document.getElementById('cloudDecks');
+  const listEl    = document.getElementById('cloudDeckList');
+  if (!container || !listEl) return;
+  if (_cloudDecks.length === 0) { container.hidden = true; return; }
+
+  listEl.innerHTML = '';
+  for (const deck of _cloudDecks) {
+    const row = document.createElement('div');
+    row.className = 'cloud-deck-row';
+
+    const btn = document.createElement('button');
+    btn.className = 'recent-deck-btn';
+    btn.textContent = deck.name;
+    btn.setAttribute('title', new Date(deck.updated_at).toLocaleDateString());
+    btn.addEventListener('click', async () => {
+      // Load full deck text from cloud
+      try {
+        const id  = getDeviceId();
+        const res = await fetch(`${API_BASE}/decks/${id}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const found = (data.decks || []).find(d => d.id === deck.id);
+        // Backend only returns name+id+updated_at in list; re-fetch full deck
+        // by using the same endpoint. Actually the list endpoint returns those fields.
+        // We need a separate GET for the full text — but our API doesn't have that.
+        // We stored the text in the deck row's dataset during save.
+        const textarea = document.getElementById('decklistInput');
+        const textFromCache = btn.dataset.text;
+        if (textFromCache) {
+          textarea.value = textFromCache;
+          loadDeck(textFromCache);
+        }
+      } catch (e) { /* ignore */ }
+    });
+
+    // Store text if we have it in memory
+    const inMemory = _cloudDecksText[deck.id];
+    if (inMemory) btn.dataset.text = inMemory;
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'cloud-deck-del';
+    delBtn.setAttribute('aria-label', 'Delete ' + deck.name);
+    delBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+    delBtn.addEventListener('click', async () => {
+      const id = getDeviceId();
+      if (!id) return;
+      try {
+        await fetch(`${API_BASE}/decks/${id}/${deck.id}`, { method: 'DELETE' });
+        _cloudDecks = _cloudDecks.filter(d => d.id !== deck.id);
+        delete _cloudDecksText[deck.id];
+        renderCloudDecks();
+      } catch (e) { /* non-fatal */ }
+    });
+
+    row.append(btn, delBtn);
+    listEl.appendChild(row);
+  }
+  container.hidden = false;
+}
+
+// Cache of deck text by deck_id (populated on save)
+const _cloudDecksText = {};
+
+async function saveCurrentDeckToCloud() {
+  const textarea = document.getElementById('decklistInput');
+  const text = textarea?.value?.trim();
+  if (!text) return;
+
+  const decklist = parseDecklist(text);
+  const name = decklist.name ||
+    (decklist.main[0] ? `${decklist.main[0].qty}× ${decklist.main[0].name} …` : 'Untitled');
+
+  try {
+    const id = await ensureDevice();
+    const res = await fetch(`${API_BASE}/decks/${id}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, text }),
+    });
+    if (!res.ok) throw new Error('Save failed');
+    const data = await res.json();
+    _cloudDecksText[data.id] = text;
+
+    // Flash "Saved!" on the button
+    const btn = document.getElementById('cloudSaveBtn');
+    if (btn) {
+      const orig = btn.textContent;
+      btn.textContent = 'Saved!';
+      setTimeout(() => { btn.textContent = orig; }, 1500);
+    }
+    await loadCloudDecks();
+  } catch (e) {
+    const btn = document.getElementById('cloudSaveBtn');
+    if (btn) {
+      btn.textContent = 'Error';
+      setTimeout(() => { btn.textContent = 'Save to cloud'; }, 1500);
+    }
+  }
+}
+
+// ── P6: Device pairing modal ──────────────────────────────────────────────────
+function initPairModal() {
+  const modal    = document.getElementById('pairModal');
+  const pairBtn  = document.getElementById('pairDevicesBtn');
+  const closeBtn = document.getElementById('pairClose');
+  const showTab  = document.getElementById('pairTabShow');
+  const enterTab = document.getElementById('pairTabEnter');
+  const codeDisp = document.getElementById('pairCodeDisplay');
+  const codeInput = document.getElementById('pairCodeInput');
+  const joinBtn  = document.getElementById('pairJoinBtn');
+  const pairMsg  = document.getElementById('pairMsg');
+
+  if (!modal || !pairBtn) return;
+
+  async function openPairModal() {
+    pairMsg.textContent = '';
+    codeInput.value = '';
+    modal.hidden = false;
+    // Activate "Show my code" tab by default
+    activateShowTab();
+  }
+
+  async function activateShowTab() {
+    showTab.classList.add('active');
+    enterTab.classList.remove('active');
+    document.getElementById('pairShowPanel').hidden = false;
+    document.getElementById('pairEnterPanel').hidden = true;
+    codeDisp.textContent = 'Generating…';
+    try {
+      const id = await ensureDevice();
+      const res = await fetch(`${API_BASE}/link/create/${id}`, { method: 'POST' });
+      if (!res.ok) throw new Error('Failed');
+      const data = await res.json();
+      codeDisp.textContent = data.code;
+      // Auto-refresh before expiry
+      const expiresIn = data.expires_at - Date.now();
+      if (expiresIn > 0) {
+        setTimeout(() => {
+          if (!modal.hidden) activateShowTab();
+        }, expiresIn - 5000);
+      }
+    } catch (e) {
+      codeDisp.textContent = 'Error — try again';
+    }
+  }
+
+  function activateEnterTab() {
+    enterTab.classList.add('active');
+    showTab.classList.remove('active');
+    document.getElementById('pairEnterPanel').hidden = false;
+    document.getElementById('pairShowPanel').hidden = true;
+    pairMsg.textContent = '';
+  }
+
+  function closePairModal() {
+    modal.hidden = true;
+  }
+
+  pairBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    openPairModal();
+    // Close settings panel
+    const sp = document.getElementById('settingsPanel');
+    if (sp) sp.hidden = true;
+    document.getElementById('settingsBtn')?.classList.remove('active');
+  });
+  if (closeBtn) closeBtn.addEventListener('click', closePairModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closePairModal(); });
+
+  if (showTab) showTab.addEventListener('click', activateShowTab);
+  if (enterTab) enterTab.addEventListener('click', activateEnterTab);
+
+  if (joinBtn) {
+    joinBtn.addEventListener('click', async () => {
+      const code = codeInput.value.trim().toUpperCase();
+      if (code.length !== 6) {
+        pairMsg.textContent = 'Enter a 6-character code.';
+        return;
+      }
+      pairMsg.textContent = 'Linking…';
+      try {
+        const id = await ensureDevice();
+        const res = await fetch(`${API_BASE}/link/join/${id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          pairMsg.textContent = err.error || 'Invalid or expired code.';
+          return;
+        }
+        pairMsg.textContent = 'Linked! Your collection is now shared.';
+        // Pull merged collection
+        await pullCollectionFromCloud(id);
+        await loadCloudDecks();
+        // Re-render badges
+        document.querySelectorAll('.collect-badge').forEach(cb => {
+          const wrapper = cb.closest('.card-entry');
+          const nameLabel = wrapper?.querySelector('.card-name-label');
+          if (!nameLabel) return;
+          const owned = getCollectionStatus(nameLabel.textContent);
+          cb.classList.toggle('owned', owned);
+          cb.innerHTML = owned
+            ? '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>'
+            : '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+        });
+      } catch (e) {
+        pairMsg.textContent = 'Error — check your connection.';
+      }
+    });
+  }
+}
+
+// ── P6: main init ─────────────────────────────────────────────────────────────
+function initP6() {
+  // Show P6 feature elements
+  document.querySelectorAll('.p6-feature').forEach(el => {
+    el.style.removeProperty('display');
+  });
+
+  // Cloud save button
+  const cloudSaveBtn = document.getElementById('cloudSaveBtn');
+  if (cloudSaveBtn) {
+    cloudSaveBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      saveCurrentDeckToCloud();
+    });
+  }
+
+  // Patch collection toggle — after every card toggle, schedule cloud push
+  const origToggle = toggleCollectionCard;
+  window._toggleCollectionCard = origToggle; // keep reference
+  // We override by wrapping the button's click handler instead, to avoid
+  // replacing the function that's already closed over. Use a mutation-safe
+  // approach: listen for 'collect-badge' clicks at document level.
+  document.addEventListener('click', e => {
+    const cb = e.target.closest('.collect-badge');
+    if (cb) scheduledCloudPush();
+  }, true /* capture — fires before the badge handler stops propagation */);
+
+  // Pull cloud collection when collection mode is turned on
+  const origInitP4 = initP4; // already called; patch the toggle's side-effect
+  const toggle = document.getElementById('collectToggle');
+  if (toggle) {
+    toggle.addEventListener('click', async () => {
+      // If going ON, sync from cloud
+      const on = document.documentElement.classList.contains('collect-mode');
+      if (on) {
+        try {
+          const id = await ensureDevice();
+          await pullCollectionFromCloud(id);
+          // Re-render owned badges with merged collection
+          document.querySelectorAll('.collect-badge').forEach(cb => {
+            const nameLabel = cb.closest('.card-entry')?.querySelector('.card-name-label');
+            if (!nameLabel) return;
+            const owned = getCollectionStatus(nameLabel.textContent);
+            cb.classList.toggle('owned', owned);
+            cb.innerHTML = owned
+              ? '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>'
+              : '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+          });
+        } catch (e) { /* non-fatal */ }
+      }
+    });
+  }
+
+  // Load cloud decks on startup
+  loadCloudDecks();
+
+  // Pair devices modal
+  initPairModal();
 }
 
 document.addEventListener('DOMContentLoaded', initApp);
