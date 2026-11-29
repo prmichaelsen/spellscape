@@ -1359,6 +1359,47 @@ html.phase-6 .p6-feature { display: revert !important; }
   color: var(--dim);
   padding: 4px;
 }
+
+/* ── Query display: "Searching: <query>" line ──────────────── */
+.browser-query-display {
+  font-size: .75rem;
+  color: var(--text-muted, var(--dim));
+  padding: 4px 2px 2px;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.browser-query-display:hover { opacity: .75; }
+.browser-query-display[hidden] { display: none; }
+.bqd-label { opacity: .6; }
+.bqd-query  { font-family: monospace; font-size: .72rem; word-break: break-all; }
+
+/* ── Zero-results panel ──────────────────────────────────────── */
+.browser-no-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 4px;
+}
+.browser-no-results-msg {
+  font-size: .84rem;
+  color: var(--dim);
+}
+.browser-no-results-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.browser-no-results-btn {
+  font-size: .82rem;
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  cursor: pointer;
+}
 .browser-results {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));

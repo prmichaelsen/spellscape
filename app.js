@@ -2136,11 +2136,187 @@ function _syncFilterBadge() {
   }
 }
 
-// Build a Scryfall query from the main input + _filterState
+// ── Query parser: expand bare words to Scryfall name + oracle text ───────────
+//
+// Rules (per originator directive):
+//  1. Tokens already in Scryfall key:value syntax pass through unchanged.
+//  2. Bare words expand to (name:w1 name:w2 … OR (o:w1 o:w2 …)).
+//  3. A synonym map converts common player slang before the expansion.
+//  4. The final Scryfall query is shown in a "Searching: …" line below the box.
+
+// Single-word synonym map.  Applied only to bare words, never inside key:"…".
+const _QUERY_SYNONYMS = {
+  'counterspell':  'o:"counter target"',
+  'counterspells': 'o:"counter target"',
+  'counter':       'o:"counter target"',
+  'counters':      'o:"counter target"',
+  'removal':       '(o:destroy OR o:exile OR o:"damage to target")',
+  'boardwipe':     '(o:"destroy all" OR o:"exile all" OR o:"damage to each creature")',
+  'wipe':          '(o:"destroy all" OR o:"exile all" OR o:"damage to each creature")',
+  'wrath':         '(o:"destroy all" OR o:"exile all" OR o:"damage to each creature")',
+  'ramp':          '(o:"add {" OR o:"search your library for a basic land")',
+  'draw':          'o:"draw a card"',
+  'carddraw':      'o:"draw a card"',
+  'burn':          'o:"damage to any target"',
+  'tutor':         'o:"search your library"',
+  'lifegain':      'o:"gain life"',
+  'mill':          'o:mill',
+  'flicker':       '(o:exile o:return)',
+  'blink':         '(o:exile o:return)',
+};
+
+// Multi-word synonym map.  Longer phrases are checked before shorter ones.
+const _QUERY_MULTI_SYNONYMS = {
+  'counter spell':  'o:"counter target"',
+  'counter spells': 'o:"counter target"',
+  'counter magic':  'o:"counter target"',
+  'board wipe':     '(o:"destroy all" OR o:"exile all" OR o:"damage to each creature")',
+  'board wipes':    '(o:"destroy all" OR o:"exile all" OR o:"damage to each creature")',
+  'card draw':      'o:"draw a card"',
+  'life gain':      'o:"gain life"',
+  'mana ramp':      '(o:"add {" OR o:"search your library for a basic land")',
+};
+
+/**
+ * Tokenize a Scryfall search string.
+ * Handles: quoted values attached to keys (o:"counter target"), bare quotes,
+ * parenthesised groups, and regular whitespace-delimited words.
+ */
+function _tokenizeScryfallInput(input) {
+  const tokens = [];
+  let i = 0;
+  while (i < input.length) {
+    while (i < input.length && input[i] === ' ') i++;
+    if (i >= input.length) break;
+    if (input[i] === '(') {
+      // Parenthesised group — scan to matching close paren
+      let depth = 0, j = i;
+      while (j < input.length) {
+        if      (input[j] === '(') depth++;
+        else if (input[j] === ')') { depth--; if (depth === 0) { j++; break; } }
+        j++;
+      }
+      tokens.push(input.slice(i, j));
+      i = j;
+    } else if (input[i] === '"') {
+      // Bare quoted phrase (not attached to a key) — scan to closing quote
+      let j = i + 1;
+      while (j < input.length && input[j] !== '"') j++;
+      tokens.push(input.slice(i, j + 1));
+      i = j + 1;
+    } else {
+      // Scan to next space; extend through a trailing quoted value
+      let j = i;
+      while (j < input.length && input[j] !== ' ') j++;
+      let token = input.slice(i, j);
+      // Handle key:"value with spaces" — extend to closing quote
+      if (/^-?[a-zA-Z_]+:"/.test(token) && !token.endsWith('"')) {
+        const q = input.indexOf('"', j);
+        if (q !== -1) { token = input.slice(i, q + 1); i = q + 1; }
+        else i = j;
+      } else {
+        i = j;
+      }
+      if (token) tokens.push(token);
+    }
+  }
+  return tokens;
+}
+
+/**
+ * Returns true if `token` is already valid Scryfall syntax and should pass
+ * through the expander unchanged.
+ */
+function _isScryfallToken(token) {
+  if (!token) return false;
+  if (token === 'OR' || token === 'NOT') return true;
+  if (token.startsWith('(') || token.endsWith(')')) return true;
+  // key:value  key<val  key>=val  key!=val  -key:val
+  if (/^-?[a-zA-Z_]+[:<>!=]/.test(token)) return true;
+  // !word or !"quoted" (name negation syntax)
+  if (token.startsWith('!')) return true;
+  return false;
+}
+
+function _findSubsequence(words, phrase) {
+  for (let i = 0; i <= words.length - phrase.length; i++) {
+    let ok = true;
+    for (let j = 0; j < phrase.length; j++) {
+      if (words[i + j] !== phrase[j]) { ok = false; break; }
+    }
+    if (ok) return i;
+  }
+  return -1;
+}
+
+function _expandBareTerms(bareWords, barePhrases) {
+  if (!bareWords.length && !barePhrases.length) return '';
+  const parts = [];
+  const rem   = [...bareWords];
+
+  // 1. Multi-word synonyms (longest first to avoid partial matches)
+  const multi = Object.entries(_QUERY_MULTI_SYNONYMS)
+    .sort((a, b) => b[0].split(' ').length - a[0].split(' ').length);
+  for (const [phrase, exp] of multi) {
+    const pw  = phrase.split(' ');
+    const idx = _findSubsequence(rem.map(w => w.toLowerCase()), pw);
+    if (idx !== -1) { parts.push(exp); rem.splice(idx, pw.length); }
+  }
+
+  // 2. Single-word synonyms
+  const left = [];
+  for (const w of rem) {
+    const syn = _QUERY_SYNONYMS[w.toLowerCase()];
+    if (syn) parts.push(syn); else left.push(w);
+  }
+
+  // 3. Bare quoted phrases → (name:"…" OR o:"…")
+  for (const p of barePhrases)
+    parts.push(`(name:"${p}" OR o:"${p}")`);
+
+  // 4. Remaining bare words → (name:w1 name:w2 … OR o:w1 o:w2 …)
+  if (left.length === 1) {
+    parts.push(`(name:${left[0]} OR o:${left[0]})`);
+  } else if (left.length > 1) {
+    const nms = left.map(w => `name:${w}`).join(' ');
+    const ors = left.map(w => `o:${w}`).join(' ');
+    parts.push(`(${nms} OR (${ors}))`);
+  }
+
+  return parts.join(' ');
+}
+
+/**
+ * Parse a raw user search input and expand bare words to Scryfall syntax.
+ * Returns { scryfallQuery, hasExpansion, originalBase }.
+ * Tokens already in Scryfall key:value syntax are left unchanged.
+ */
+function expandQueryForScryfall(rawInput) {
+  if (!rawInput) return { scryfallQuery: '', hasExpansion: false, originalBase: '' };
+  const tokens       = _tokenizeScryfallInput(rawInput.trim());
+  const scryfallParts = [], bareWords = [], barePhrases = [];
+  for (const tok of tokens) {
+    if (_isScryfallToken(tok)) {
+      scryfallParts.push(tok);
+    } else if (tok.startsWith('"') && tok.endsWith('"') && tok.length > 2) {
+      barePhrases.push(tok.slice(1, -1));
+    } else {
+      bareWords.push(tok);
+    }
+  }
+  const hasExpansion = bareWords.length > 0 || barePhrases.length > 0;
+  const expansion    = _expandBareTerms(bareWords, barePhrases);
+  const parts        = [...scryfallParts];
+  if (expansion) parts.unshift(expansion);
+  return { scryfallQuery: parts.join(' '), hasExpansion, originalBase: rawInput };
+}
+
+// ── Build a Scryfall query from the main input + _filterState ─────────────────
 function buildBrowserQuery() {
   // textarea may have newlines — treat them as spaces
-  const base = (document.getElementById('browserQuery')?.value || '').replace(/\n/g, ' ').trim();
-  const parts = base ? [base] : [];
+  const rawBase = (document.getElementById('browserQuery')?.value || '').replace(/\n/g, ' ').trim();
+  const { scryfallQuery: expandedBase } = expandQueryForScryfall(rawBase);
+  const parts = expandedBase ? [expandedBase] : [];
 
   // Color filter: WUBRG → c:WUBRG, colorless → c:c, multicolor → c:m, land → t:land
   const normalColors = [..._filterState.colors].filter(c => !['c','m','land'].includes(c));
@@ -2202,6 +2378,57 @@ function buildBrowserQuery() {
 
 let _browserSearchTimer = null;
 
+// Tracks last-built query state for zero-results UX (Try without Format, Ask AI)
+let _lastBuiltQuery           = '';
+let _lastBuiltQueryHasFormat  = false;
+let _lastRawSearchText        = '';
+
+/** Render a zero-results / error panel with one-tap recovery actions. */
+function _showZeroOrError(resultsEl, msg) {
+  resultsEl.innerHTML = '';
+  const panel = document.createElement('div');
+  panel.className = 'browser-no-results';
+
+  const msgEl = document.createElement('div');
+  msgEl.className = 'browser-no-results-msg';
+  msgEl.textContent = msg;
+  panel.appendChild(msgEl);
+
+  const actions = document.createElement('div');
+  actions.className = 'browser-no-results-actions';
+
+  if (_lastBuiltQueryHasFormat && _selectedFormat) {
+    const fmtLabel = _selectedFormat.charAt(0).toUpperCase() + _selectedFormat.slice(1);
+    const tryBtn   = document.createElement('button');
+    tryBtn.type    = 'button';
+    tryBtn.className = 'btn-ghost browser-no-results-btn';
+    tryBtn.textContent = `Try without ${fmtLabel}`;
+    tryBtn.addEventListener('click', () => {
+      _selectedFormat = '';
+      const fmtSel = document.getElementById('formatSelect');
+      if (fmtSel) fmtSel.value = '';
+      triggerBrowserSearch();
+    });
+    actions.appendChild(tryBtn);
+  }
+
+  if (_lastRawSearchText && PHASE >= 5) {
+    const aiBtn    = document.createElement('button');
+    aiBtn.type     = 'button';
+    aiBtn.className = 'btn-ghost browser-no-results-btn';
+    aiBtn.textContent = 'Ask AI instead';
+    aiBtn.addEventListener('click', () => {
+      const aiInputEl = document.getElementById('aiSearchInput');
+      if (aiInputEl) aiInputEl.value = _lastRawSearchText;
+      document.getElementById('browserAiBtn')?.click();
+    });
+    actions.appendChild(aiBtn);
+  }
+
+  if (actions.children.length > 0) panel.appendChild(actions);
+  resultsEl.appendChild(panel);
+}
+
 async function runBrowserSearch(url) {
   const statusEl  = document.getElementById('browserStatus');
   const resultsEl = document.getElementById('browserResults');
@@ -2218,11 +2445,7 @@ async function runBrowserSearch(url) {
     statusEl.hidden = true;
 
     if (!res.ok) {
-      // Scryfall error response has .details field
-      resultsEl.innerHTML =
-        '<div class="browser-status-msg">' +
-        (data.details || data.warnings?.[0] || 'No results') +
-        '</div>';
+      _showZeroOrError(resultsEl, 'No cards match — try different words or filters.');
       _browserNextPage = null;
       if (nextBtn) nextBtn.hidden = true;
       return;
@@ -2230,7 +2453,7 @@ async function runBrowserSearch(url) {
 
     const cards = data.data || [];
     if (cards.length === 0) {
-      resultsEl.innerHTML = '<div class="browser-status-msg">No results</div>';
+      _showZeroOrError(resultsEl, 'No cards match.');
       _browserNextPage = null;
       if (nextBtn) nextBtn.hidden = true;
       return;
@@ -3826,8 +4049,61 @@ async function fetchNextBrowserPage(url) {
   }
 }
 
+/** Update the "Searching: …" display line below the search box. */
+function _updateQueryDisplay(q) {
+  const el = document.getElementById('browserQueryDisplay');
+  if (!el) return;
+  if (!q) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = '';
+  const label = document.createElement('span');
+  label.className = 'bqd-label';
+  label.textContent = 'Searching: ';
+  const query = document.createElement('span');
+  query.className = 'bqd-query';
+  query.textContent = q;
+  el.appendChild(label);
+  el.appendChild(query);
+  el.title = 'Tap to edit as raw Scryfall syntax';
+  el.onclick = () => {
+    const textarea = document.getElementById('browserQuery');
+    if (!textarea) return;
+    // Load full query into textarea; clear filter chips so they don't double-apply
+    textarea.value = q;
+    _filterState.colors.clear();
+    _filterState.mv.clear();
+    _filterState.rarity.clear();
+    _filterState.types.clear();
+    _filterState.subtypes.clear();
+    _filterState.sets.clear();
+    _selectedFormat = '';
+    const fmtSel = document.getElementById('formatSelect');
+    if (fmtSel) fmtSel.value = '';
+    document.querySelectorAll('[data-color]').forEach(b => {
+      b.classList.remove('active');
+      b.setAttribute('aria-pressed', 'false');
+    });
+    document.querySelectorAll('.adv-chip').forEach(b => {
+      b.classList.remove('active');
+      b.setAttribute('aria-pressed', 'false');
+    });
+    _syncFilterBadge();
+    el.hidden = true;
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    textarea.focus();
+    textarea.select();
+  };
+}
+
 function triggerBrowserSearch() {
   const q = buildBrowserQuery();
+  // Track state for zero-results recovery UI
+  _lastBuiltQuery          = q;
+  _lastBuiltQueryHasFormat = !!_selectedFormat;
+  _lastRawSearchText       = (document.getElementById('browserQuery')?.value || '').replace(/\n/g, ' ').trim();
+
+  _updateQueryDisplay(q);
+
   const wrap = document.getElementById('browserResultsWrap');
   if (!q) {
     document.getElementById('browserResults').innerHTML = '';
