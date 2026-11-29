@@ -138,6 +138,45 @@ These features require a backend (suggested: Cloudflare Workers + D1).
 
 ---
 
+## P6 — Cloud backend (shipped)
+
+**Goal:** save decks and collection across devices without an account.
+
+| Feature                                                           | Backend? |
+|-------------------------------------------------------------------|----------|
+| Anonymous device_id (localStorage), registered to Cloudflare D1  | **yes**  |
+| Cloud deck save / load / delete                                   | **yes**  |
+| Collection sync across paired devices via 6-char link codes       | **yes**  |
+| Device pairing modal (show code / enter code)                     | **yes**  |
+
+Backend: `spellscape-api.michaelsenpatrick.workers.dev` (Cloudflare Workers + D1).
+
+---
+
+## P7 — Deck builder
+
+**Goal:** build and edit decks inside the app, without pasting text.
+
+| Feature                                                           | Backend? |
+|-------------------------------------------------------------------|----------|
+| Card browser panel (above deck, stacked on mobile)               | no       |
+| Scryfall full query syntax search (`t:creature c:r cmc<=2`, etc.)| no       |
+| Browser color filter row (W/U/B/R/G toggle buttons)              | no       |
+| Advanced filters UI: CMC range, type, rarity, set                | no       |
+| Arena-style diamond indicators (copies in deck, out of 4)        | no       |
+| Add card: tap browser card → +1 to main deck                     | no       |
+| Remove card: tap deck card → inline −/+ overlay (auto-dismiss)   | no       |
+| Move to/from sideboard via inline overlay                        | no       |
+| 4-copy limit (auto-enforced; basic lands exempt)                 | no       |
+| Format selector: Standard / Pioneer / Modern / Legacy / etc.     | no       |
+| Format-aware search: adds `f:<format>` chip to every query       | no       |
+| Illegal card glow: red tint + border on cards not legal in format| no       |
+| Deck stats modal: full type/subtype/curve/color/price breakdown  | no       |
+| Stats modal: Creatures vs Non-creatures, avg CMC, land advice    | no       |
+| Undo last add/remove action                                      | no       |
+
+---
+
 ## Phase gate implementation
 
 ```js
@@ -156,3 +195,5 @@ Links:
 - P3: https://prmichaelsen.github.io/spellscape/?p=3
 - P4: https://prmichaelsen.github.io/spellscape/?p=4
 - P5: https://prmichaelsen.github.io/spellscape/?p=5
+- P6: https://prmichaelsen.github.io/spellscape/?p=6
+- P7: https://prmichaelsen.github.io/spellscape/?p=7

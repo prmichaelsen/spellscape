@@ -101,7 +101,7 @@ def _new_page(pw, base_url, phase=None):
 # Tests — one per phase / UI state
 # ---------------------------------------------------------------------------
 
-PHASES = [None, 1, 2, 3, 4, 5, 6]
+PHASES = [None, 1, 2, 3, 4, 5, 6, 7]
 
 
 @pytest.mark.parametrize("phase", PHASES, ids=[f"p{p if p else 0}" for p in PHASES])
@@ -140,4 +140,53 @@ def test_p6_pair_modal_open(base_url):
         }""")
         page.wait_for_selector("#pairCodeInput", state="visible", timeout=3000)
         check_no_small_inputs(page, "P6 pair modal open (enter-code tab)")
+        browser.close()
+
+
+def test_p7_browser_panel(base_url):
+    """P7 browser panel: verify all search/filter inputs are >= 16px.
+
+    The browser panel is visible by default at P7 and contains
+    #browserQuery, #formatSelect, advanced filter inputs, and selects.
+    """
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url, phase=7)
+        # Browser panel is revealed by initP7(); wait for it
+        page.wait_for_selector("#browserPanel", state="visible", timeout=4000)
+        check_no_small_inputs(page, "P7 browser panel default")
+        browser.close()
+
+
+def test_p7_advanced_filters_open(base_url):
+    """P7 advanced filters: open the filter panel and verify all inputs >= 16px.
+
+    Uses JS to reveal the panel (avoids click-interception by fixed-position modals).
+    """
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url, phase=7)
+        page.wait_for_selector("#browserPanel", state="visible", timeout=4000)
+        # Reveal advanced filter panel via JS (avoids pointer interception from other panels)
+        page.evaluate("""() => {
+            document.getElementById('browserAdvanced').removeAttribute('hidden');
+        }""")
+        page.wait_for_selector("#browserAdvanced", state="visible", timeout=2000)
+        check_no_small_inputs(page, "P7 advanced filters open")
+        browser.close()
+
+
+def test_p7_stats_modal_open(base_url):
+    """P7 stats modal: open it and verify no controls under 16px.
+
+    Uses JS to open the modal (avoids click-interception by fixed-position modals).
+    """
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url, phase=7)
+        page.wait_for_selector("#statsBtn", state="visible", timeout=4000)
+        # Open via JS, same as clicking statsBtn but avoids pointer interception
+        page.evaluate("""() => {
+            if (typeof renderFullStats === 'function') renderFullStats();
+            document.getElementById('statsModal').removeAttribute('hidden');
+        }""")
+        page.wait_for_selector("#statsModal", state="visible", timeout=2000)
+        check_no_small_inputs(page, "P7 stats modal open")
         browser.close()

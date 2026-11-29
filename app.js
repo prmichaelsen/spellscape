@@ -8,7 +8,7 @@ const PHASE = (() => {
   try {
     const raw = new URLSearchParams(location.search).get('p');
     const n = raw !== null ? parseInt(raw, 10) : DEFAULT_PHASE;
-    return isNaN(n) ? DEFAULT_PHASE : Math.max(0, Math.min(n, 6));
+    return isNaN(n) ? DEFAULT_PHASE : Math.max(0, Math.min(n, 7));
   } catch (e) { return DEFAULT_PHASE; }
 })();
 // Add html.phase-N for every N from 1 to PHASE so CSS gates work cumulatively.
@@ -68,6 +68,16 @@ function applyLayout(layout) {
     renderMainDeck(_lastMainEntries, _lastCardMap);
   }
 }
+
+// ── P7: live state ───────────────────────────────────────────────────────────
+// Cumulative card data — merged from every Scryfall fetch (collection or search)
+let _liveCardMap = new Map();
+// Current selected format for search filtering + illegal-card highlighting
+let _selectedFormat = (() => {
+  try { return localStorage.getItem('spellscape-format') || ''; } catch (e) { return ''; }
+})();
+// Pagination URL for browser search
+let _browserNextPage = null;
 
 // ── Scryfall ─────────────────────────────────────────────────────────────────
 const SCRYFALL_COLLECTION = 'https://api.scryfall.com/cards/collection';
@@ -358,7 +368,64 @@ function makeCardEntry(entry, card) {
   badge.textContent = `x${entry.qty}`;
 
   wrapper.append(img, nameLabel, badge);
-  wrapper.addEventListener('click', () => showPreview(url, entry.name, card));
+
+  // P7: tap opens inline +/- overlay; existing preview opens from within overlay
+  if (PHASE >= 7) {
+    let _dismissTimer = null;
+    wrapper.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const existing = wrapper.querySelector('.deck-ctrl-overlay');
+      if (existing) {
+        clearTimeout(_dismissTimer);
+        existing.remove();
+        return;
+      }
+      const overlay = document.createElement('div');
+      overlay.className = 'deck-ctrl-overlay';
+
+      const minusBtn = document.createElement('button');
+      minusBtn.className = 'deck-ctrl-btn deck-ctrl-minus';
+      minusBtn.setAttribute('aria-label', `Remove ${entry.name}`);
+      minusBtn.textContent = '−';
+      minusBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const isSb = wrapper.closest('#sideboardCards') !== null;
+        deckRemoveCard(entry.name, isSb);
+        overlay.remove();
+        clearTimeout(_dismissTimer);
+      });
+
+      const plusBtn = document.createElement('button');
+      plusBtn.className = 'deck-ctrl-btn deck-ctrl-plus';
+      plusBtn.setAttribute('aria-label', `Add ${entry.name}`);
+      plusBtn.textContent = '+';
+      plusBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const isSb = wrapper.closest('#sideboardCards') !== null;
+        deckAddCard(entry.name, card, isSb);
+        overlay.remove();
+        clearTimeout(_dismissTimer);
+      });
+
+      const previewBtn = document.createElement('button');
+      previewBtn.className = 'deck-ctrl-btn deck-ctrl-eye';
+      previewBtn.setAttribute('aria-label', `Preview ${entry.name}`);
+      previewBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+      previewBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        overlay.remove();
+        clearTimeout(_dismissTimer);
+        showPreview(url, entry.name, card);
+      });
+
+      overlay.append(minusBtn, plusBtn, previewBtn);
+      wrapper.appendChild(overlay);
+
+      _dismissTimer = setTimeout(() => { overlay.remove(); }, 3000);
+    });
+  } else {
+    wrapper.addEventListener('click', () => showPreview(url, entry.name, card));
+  }
 
   // P4: collection ownership badge (bottom-left corner)
   if (PHASE >= 4) {
@@ -915,6 +982,9 @@ async function loadDeck(text) {
     const { cardMap, notFound } = await fetchAllCards(allEntries);
     loadingBar.hidden = true;
 
+    // P7: merge fetched cards into the live card map
+    for (const [k, v] of cardMap) _liveCardMap.set(k, v);
+
     if (notFound.length > 0) {
       notFoundBar.textContent = `Not found on Scryfall: ${notFound.join(', ')}`;
       notFoundBar.hidden = false;
@@ -929,6 +999,11 @@ async function loadDeck(text) {
     renderSideboard(sbEntries, cardMap);
     updateDeckInfo({ ...decklist, main: mainEntries });
     if (PHASE >= 1) renderStats(mainEntries, cardMap);
+    if (PHASE >= 7) {
+      applyFormatHighlighting();
+      updateIllegalWarning(mainEntries);
+      updateBrowserDiamonds();
+    }
 
     deckLayout.hidden = false;
     importPanel.classList.add('import-hidden');
@@ -1073,6 +1148,9 @@ function initApp() {
 
   // P6 features
   if (PHASE >= 6) initP6();
+
+  // P7 features
+  if (PHASE >= 7) initP7();
 }
 
 // ── P2: Copy deck button + recent decks init ─────────────────────────────────
@@ -1696,6 +1774,880 @@ function initP6() {
 
   // Pair devices modal
   initPairModal();
+}
+
+// ── P7: Deck mutation helpers ─────────────────────────────────────────────────
+
+// Serialize a parsed decklist back to Arena-format text
+function serializeDeck(dl) {
+  const lines = [];
+  if (dl.name) lines.push('Name ' + dl.name);
+  if (dl.commander?.length) {
+    lines.push('Commander');
+    for (const e of dl.commander) {
+      lines.push(e.qty + ' ' + e.name + (e.setCode ? ` (${e.setCode}) ${e.collectorNumber}` : ''));
+    }
+    lines.push('');
+  }
+  if (dl.companion?.length) {
+    lines.push('Companion');
+    for (const e of dl.companion) {
+      lines.push(e.qty + ' ' + e.name + (e.setCode ? ` (${e.setCode}) ${e.collectorNumber}` : ''));
+    }
+    lines.push('');
+  }
+  lines.push('Deck');
+  for (const e of dl.main) {
+    lines.push(e.qty + ' ' + e.name + (e.setCode ? ` (${e.setCode}) ${e.collectorNumber}` : ''));
+  }
+  if (dl.sideboard?.length) {
+    lines.push('');
+    lines.push('Sideboard');
+    for (const e of dl.sideboard) {
+      lines.push(e.qty + ' ' + e.name + (e.setCode ? ` (${e.setCode}) ${e.collectorNumber}` : ''));
+    }
+  }
+  return lines.join('\n');
+}
+
+// Add a card to the live deck (or increment its count)
+function deckAddCard(name, card, toSideboard = false) {
+  const text = document.getElementById('decklistInput')?.value || '';
+  const dl = parseDecklist(text);
+  const list = toSideboard ? dl.sideboard : dl.main;
+  const lc = name.toLowerCase();
+  const existing = list.find(e => e.name.toLowerCase() === lc);
+
+  // 4-copy limit — basic lands and cards with "A deck can have any number" are exempt
+  const typeLine = (card?.type_line || '').toLowerCase();
+  const oracleText = (card?.oracle_text || card?.card_faces?.[0]?.oracle_text || '').toLowerCase();
+  const isUnlimited = typeLine.includes('basic land') ||
+    oracleText.includes('a deck can have any number');
+  const maxCopies = isUnlimited ? Infinity : 4;
+
+  if (existing) {
+    if (existing.qty >= maxCopies) return; // at limit
+    existing.qty++;
+  } else {
+    list.push({ qty: 1, name: card?.name || name, setCode: null, collectorNumber: null });
+  }
+
+  // Merge card into live map so re-render doesn't need a fetch
+  if (card) _liveCardMap.set(lc, card);
+
+  const newText = serializeDeck(dl);
+  const ta = document.getElementById('decklistInput');
+  if (ta) ta.value = newText;
+  pushHash(newText);
+  rerenderDeck();
+  updateBrowserDiamonds();
+}
+
+// Remove one copy of a card from the live deck
+function deckRemoveCard(name, fromSideboard = false) {
+  const text = document.getElementById('decklistInput')?.value || '';
+  const dl = parseDecklist(text);
+  const list = fromSideboard ? dl.sideboard : dl.main;
+  const lc = name.toLowerCase();
+  const idx = list.findIndex(e => e.name.toLowerCase() === lc);
+  if (idx === -1) return;
+  if (list[idx].qty > 1) list[idx].qty--;
+  else list.splice(idx, 1);
+
+  const newText = serializeDeck(dl);
+  const ta = document.getElementById('decklistInput');
+  if (ta) ta.value = newText;
+  pushHash(newText);
+  rerenderDeck();
+  updateBrowserDiamonds();
+}
+
+// Re-render deck from current textarea + _liveCardMap (no Scryfall fetch)
+function rerenderDeck() {
+  const text = document.getElementById('decklistInput')?.value || '';
+  const dl = parseDecklist(text);
+  const mainEntries = [...(dl.commander || []), ...dl.main];
+  const sbEntries   = [...(dl.companion || []), ...dl.sideboard];
+
+  renderMainDeck(mainEntries, _liveCardMap);
+  renderSideboard(sbEntries, _liveCardMap);
+  updateDeckInfo({ ...dl, main: mainEntries });
+  if (PHASE >= 1) renderStats(mainEntries, _liveCardMap);
+  if (PHASE >= 7) {
+    applyFormatHighlighting();
+    updateIllegalWarning(mainEntries);
+  }
+}
+
+// ── P7: Format + illegal card highlighting ───────────────────────────────────
+
+// Apply red glow to deck cards not legal in _selectedFormat
+function applyFormatHighlighting() {
+  if (!_selectedFormat) {
+    document.querySelectorAll('.card-entry.illegal-card, .sb-card-entry.illegal-card')
+      .forEach(el => el.classList.remove('illegal-card'));
+    return;
+  }
+
+  document.querySelectorAll('.card-entry, .sb-card-entry').forEach(wrapper => {
+    const nameEl = wrapper.querySelector('.card-name-label, .sb-card-name');
+    if (!nameEl) return;
+    const card = _liveCardMap.get(nameEl.textContent.toLowerCase());
+    if (!card) return;
+    const leg = card.legalities?.[_selectedFormat];
+    const isIllegal = leg !== 'legal';
+    wrapper.classList.toggle('illegal-card', isIllegal);
+    if (isIllegal) {
+      const reason = leg === 'banned' ? `Banned in ${_selectedFormat}` : `Not legal in ${_selectedFormat}`;
+      wrapper.setAttribute('title', reason);
+    } else {
+      wrapper.removeAttribute('title');
+    }
+  });
+}
+
+// Update the illegal-card warning count in the deck info area
+function updateIllegalWarning(mainEntries) {
+  let illegalEl = document.getElementById('illegalWarning');
+  if (!illegalEl) {
+    illegalEl = document.createElement('span');
+    illegalEl.id = 'illegalWarning';
+    illegalEl.className = 'illegal-warning';
+    const info = document.getElementById('deckInfo');
+    if (info) info.appendChild(illegalEl);
+  }
+
+  if (!_selectedFormat) { illegalEl.hidden = true; return; }
+
+  let count = 0;
+  for (const entry of mainEntries) {
+    const card = _liveCardMap.get(entry.name.toLowerCase());
+    if (!card) continue;
+    const leg = card.legalities?.[_selectedFormat];
+    if (leg !== 'legal') count += entry.qty;
+  }
+  if (count === 0) { illegalEl.hidden = true; }
+  else {
+    illegalEl.textContent = `${count} not legal in ${_selectedFormat}`;
+    illegalEl.hidden = false;
+  }
+}
+
+// ── P7: Browser search ────────────────────────────────────────────────────────
+
+// Get active color filter string from toggled buttons
+function getBrowserColorFilter() {
+  const active = [];
+  document.querySelectorAll('.color-filter-btn.active').forEach(btn => {
+    active.push(btn.dataset.color.toUpperCase());
+  });
+  return active.join('');
+}
+
+// Build an augmented Scryfall query from the main input + advanced filters
+function buildBrowserQuery() {
+  const base = (document.getElementById('browserQuery')?.value || '').trim();
+  const parts = base ? [base] : [];
+
+  // Color filter: if any colors active, add c:WUBRG
+  const colors = getBrowserColorFilter();
+  if (colors) parts.push('c:' + colors);
+
+  // Format filter
+  if (_selectedFormat) parts.push('f:' + _selectedFormat);
+
+  // Advanced filter fields
+  const cmcMin = document.getElementById('advCmcMin')?.value?.trim();
+  const cmcMax = document.getElementById('advCmcMax')?.value?.trim();
+  const advType = document.getElementById('advType')?.value?.trim();
+  const advRarity = document.getElementById('advRarity')?.value?.trim();
+  const advSet = document.getElementById('advSet')?.value?.trim();
+
+  if (cmcMin) parts.push('cmc>=' + cmcMin);
+  if (cmcMax) parts.push('cmc<=' + cmcMax);
+  if (advType) parts.push('t:' + advType);
+  if (advRarity) parts.push('r:' + advRarity);
+  if (advSet) parts.push('s:' + advSet);
+
+  // Show the generated query in the preview span
+  const preview = document.getElementById('advQueryPreview');
+  if (preview) preview.textContent = parts.join(' ');
+
+  return parts.join(' ');
+}
+
+let _browserSearchTimer = null;
+
+async function runBrowserSearch(url) {
+  const statusEl  = document.getElementById('browserStatus');
+  const resultsEl = document.getElementById('browserResults');
+  const nextBtn   = document.getElementById('browserNextPageBtn');
+
+  statusEl.textContent = 'Searching…';
+  statusEl.hidden = false;
+  if (nextBtn) nextBtn.hidden = true;
+
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+
+    statusEl.hidden = true;
+
+    if (!res.ok) {
+      // Scryfall error response has .details field
+      resultsEl.innerHTML =
+        '<div class="browser-status-msg">' +
+        (data.details || data.warnings?.[0] || 'No results') +
+        '</div>';
+      _browserNextPage = null;
+      if (nextBtn) nextBtn.hidden = true;
+      return;
+    }
+
+    const cards = data.data || [];
+    if (cards.length === 0) {
+      resultsEl.innerHTML = '<div class="browser-status-msg">No results</div>';
+      _browserNextPage = null;
+      if (nextBtn) nextBtn.hidden = true;
+      return;
+    }
+
+    // Merge new cards into live map
+    for (const card of cards) _liveCardMap.set(card.name.toLowerCase(), card);
+
+    renderBrowserResults(cards, false /* append = false */);
+    _browserNextPage = data.next_page || null;
+    if (nextBtn) nextBtn.hidden = !_browserNextPage;
+
+  } catch (e) {
+    statusEl.textContent = 'Search error — check your connection';
+    statusEl.hidden = false;
+    _browserNextPage = null;
+  }
+}
+
+// Get copy count of a card in the main deck
+function getDeckCopyCount(name) {
+  const text = document.getElementById('decklistInput')?.value || '';
+  const dl = parseDecklist(text);
+  const lc = name.toLowerCase();
+  const entry = dl.main.find(e => e.name.toLowerCase() === lc) ||
+    dl.commander?.find(e => e.name.toLowerCase() === lc);
+  return entry ? entry.qty : 0;
+}
+
+// Make diamond indicators for a browser card
+function makeDiamonds(copyCount, maxCopies) {
+  const row = document.createElement('div');
+  row.className = 'card-diamonds';
+  for (let i = 0; i < maxCopies; i++) {
+    const d = document.createElement('div');
+    d.className = 'diamond' + (i < copyCount ? ' filled' : '');
+    row.appendChild(d);
+  }
+  return row;
+}
+
+function renderBrowserResults(cards, append = false) {
+  const resultsEl = document.getElementById('browserResults');
+  if (!append) resultsEl.innerHTML = '';
+
+  for (const card of cards) {
+    const slot = document.createElement('div');
+    slot.className = 'browser-card-slot';
+    slot.dataset.name = card.name;
+
+    const typeLine = (card.type_line || '').toLowerCase();
+    const oracleText = (card.oracle_text || card.card_faces?.[0]?.oracle_text || '').toLowerCase();
+    const isUnlimited = typeLine.includes('basic land') ||
+      oracleText.includes('a deck can have any number');
+    const maxCopies = isUnlimited ? 4 : 4; // show 4 diamonds regardless; limit is enforced on add
+
+    const copyCount = getDeckCopyCount(card.name);
+    const diamonds = makeDiamonds(copyCount, maxCopies);
+
+    const img = document.createElement('img');
+    img.className = 'browser-card-img';
+    img.alt = card.name;
+    img.setAttribute('loading', 'lazy');
+    img.setAttribute('draggable', 'false');
+    const url = getImageUrl(card);
+    if (url) img.src = url;
+    img.addEventListener('error', () => { img.style.opacity = '.3'; });
+
+    const nameLabel = document.createElement('div');
+    nameLabel.className = 'browser-card-name';
+    nameLabel.textContent = card.name;
+
+    slot.append(diamonds, img, nameLabel);
+
+    // Tap: add one copy to main deck
+    slot.addEventListener('click', () => {
+      deckAddCard(card.name, card, false);
+      // Update just this slot's diamonds
+      const newCount = getDeckCopyCount(card.name);
+      const newDiamonds = makeDiamonds(newCount, maxCopies);
+      slot.replaceChild(newDiamonds, slot.querySelector('.card-diamonds'));
+    });
+
+    // Show illegal glow on browser card too if format is set
+    if (_selectedFormat && card.legalities) {
+      const leg = card.legalities[_selectedFormat];
+      if (leg !== 'legal') slot.classList.add('illegal-card');
+    }
+
+    resultsEl.appendChild(slot);
+  }
+}
+
+// Update all diamonds in the browser results to reflect current deck state
+function updateBrowserDiamonds() {
+  document.querySelectorAll('.browser-card-slot').forEach(slot => {
+    const name = slot.dataset.name;
+    if (!name) return;
+    const card = _liveCardMap.get(name.toLowerCase());
+    const typeLine = (card?.type_line || '').toLowerCase();
+    const isUnlimited = typeLine.includes('basic land');
+    const maxCopies = isUnlimited ? 4 : 4;
+    const copyCount = getDeckCopyCount(name);
+    const newDiamonds = makeDiamonds(copyCount, maxCopies);
+    const existing = slot.querySelector('.card-diamonds');
+    if (existing) slot.replaceChild(newDiamonds, existing);
+  });
+}
+
+// ── P7: Stats modal ───────────────────────────────────────────────────────────
+
+function renderFullStats() {
+  const body = document.getElementById('statsModalBody');
+  if (!body) return;
+  body.innerHTML = '';
+
+  const text = document.getElementById('decklistInput')?.value || '';
+  const dl = parseDecklist(text);
+  const mainEntries = [...(dl.commander || []), ...dl.main];
+  const cardMap = _liveCardMap;
+
+  // Format selector row
+  const fmtSection = document.createElement('div');
+  fmtSection.className = 'stats-section';
+  const fmtLabel = document.createElement('div');
+  fmtLabel.className = 'stats-section-title';
+  fmtLabel.textContent = 'Format';
+  const fmtRow = document.createElement('div');
+  fmtRow.className = 'stats-fmt-row';
+  const fmtOptions = ['', 'standard', 'pioneer', 'modern', 'legacy', 'vintage', 'pauper', 'commander', 'historic', 'alchemy', 'brawl', 'timeless'];
+  const fmtLabels = { '': 'Any', standard: 'Standard', pioneer: 'Pioneer', modern: 'Modern', legacy: 'Legacy', vintage: 'Vintage', pauper: 'Pauper', commander: 'Commander', historic: 'Historic', alchemy: 'Alchemy', brawl: 'Brawl', timeless: 'Timeless' };
+  for (const fmt of fmtOptions) {
+    const btn = document.createElement('button');
+    btn.className = 'fmt-chip' + (_selectedFormat === fmt ? ' active' : '');
+    btn.textContent = fmtLabels[fmt];
+    btn.addEventListener('click', () => {
+      _selectedFormat = fmt;
+      try { localStorage.setItem('spellscape-format', fmt); } catch (e) { /* ignore */ }
+      // Update the browser panel format select too
+      const sel = document.getElementById('formatSelect');
+      if (sel) sel.value = fmt;
+      // Re-render stats modal with new format
+      renderFullStats();
+      // Update deck highlighting
+      applyFormatHighlighting();
+      updateIllegalWarning(mainEntries);
+      updateBrowserDiamonds();
+    });
+    fmtRow.appendChild(btn);
+  }
+  fmtSection.append(fmtLabel, fmtRow);
+  body.appendChild(fmtSection);
+
+  // Counts section: total, creatures, non-creatures
+  const totalQty = mainEntries.reduce((s, e) => s + e.qty, 0);
+  let creatureCount = 0, nonCreatureCount = 0, landCount = 0;
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    if (!card) continue;
+    const tl = card.type_line || '';
+    if (tl.includes('Land')) landCount += entry.qty;
+    else if (tl.includes('Creature')) creatureCount += entry.qty;
+    else nonCreatureCount += entry.qty;
+  }
+
+  const countSection = document.createElement('div');
+  countSection.className = 'stats-section stats-counts-row';
+  const makeCountBlock = (label, count, colorClass) => {
+    const b = document.createElement('div');
+    b.className = 'stats-count-block';
+    const val = document.createElement('div');
+    val.className = 'stats-count-val ' + colorClass;
+    val.textContent = count;
+    const lbl = document.createElement('div');
+    lbl.className = 'stats-count-lbl';
+    lbl.textContent = label;
+    b.append(val, lbl);
+    return b;
+  };
+  countSection.append(
+    makeCountBlock('Cards', totalQty, ''),
+    makeCountBlock('Creatures', creatureCount, 'count-creature'),
+    makeCountBlock('Non-Creatures', nonCreatureCount, 'count-noncreature'),
+    makeCountBlock('Lands', landCount, 'count-land')
+  );
+  body.appendChild(countSection);
+
+  // Mana curve section: stacked bars (creatures + non-creatures)
+  const curveSection = document.createElement('div');
+  curveSection.className = 'stats-section';
+  const curveTitleRow = document.createElement('div');
+  curveTitleRow.className = 'stats-section-title';
+  let totalCmc = 0, spellCount = 0;
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    if (!card || isLand(card)) continue;
+    totalCmc += (card.cmc ?? 0) * entry.qty;
+    spellCount += entry.qty;
+  }
+  const avgCmc = spellCount > 0 ? (totalCmc / spellCount).toFixed(1) : '—';
+  curveTitleRow.textContent = `Mana Curve  ·  avg ${avgCmc}`;
+  curveSection.appendChild(curveTitleRow);
+
+  const keys = ['1', '2', '3', '4', '5', '6+'];
+  const curveCreatures = Object.fromEntries(keys.map(k => [k, 0]));
+  const curveNonCreatures = Object.fromEntries(keys.map(k => [k, 0]));
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    if (!card || isLand(card)) continue;
+    const cmc = Math.floor(card.cmc ?? 0);
+    const key = cmc <= 1 ? '1' : cmc >= 6 ? '6+' : String(cmc);
+    if ((card.type_line || '').includes('Creature')) curveCreatures[key] += entry.qty;
+    else curveNonCreatures[key] += entry.qty;
+  }
+
+  const maxBar = Math.max(1, ...keys.map(k => curveCreatures[k] + curveNonCreatures[k]));
+  const barsWrap = document.createElement('div');
+  barsWrap.className = 'stats-curve-bars';
+  for (const k of keys) {
+    const total = curveCreatures[k] + curveNonCreatures[k];
+    const pct = Math.round((total / maxBar) * 100);
+    const col = document.createElement('div');
+    col.className = 'stats-curve-col';
+    col.setAttribute('title', `${k} drop: ${total} (${curveCreatures[k]} creature, ${curveNonCreatures[k]} non)`);
+
+    const bar = document.createElement('div');
+    bar.className = 'stats-curve-bar';
+    const pctCr = Math.round((curveCreatures[k] / maxBar) * 100);
+    const pctNcr = Math.round((curveNonCreatures[k] / maxBar) * 100);
+
+    if (pctNcr > 0) {
+      const fillNcr = document.createElement('div');
+      fillNcr.className = 'bar-fill bar-noncreature';
+      fillNcr.style.height = pctNcr + '%';
+      bar.appendChild(fillNcr);
+    }
+    if (pctCr > 0) {
+      const fillCr = document.createElement('div');
+      fillCr.className = 'bar-fill bar-creature';
+      fillCr.style.height = pctCr + '%';
+      bar.appendChild(fillCr);
+    }
+
+    const lbl = document.createElement('div');
+    lbl.className = 'stats-curve-label';
+    lbl.textContent = k;
+
+    const cnt = document.createElement('div');
+    cnt.className = 'stats-curve-count';
+    cnt.textContent = total || '';
+
+    col.append(bar, lbl, cnt);
+    barsWrap.appendChild(col);
+  }
+  curveSection.appendChild(barsWrap);
+  body.appendChild(curveSection);
+
+  // Color counts section
+  const colorSection = document.createElement('div');
+  colorSection.className = 'stats-section';
+  const colorTitle = document.createElement('div');
+  colorTitle.className = 'stats-section-title';
+  colorTitle.textContent = 'Mana Colors';
+  colorSection.appendChild(colorTitle);
+
+  const colorCounts = {};
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    if (!card || isLand(card)) continue;
+    const colors = card.colors || [];
+    if (colors.length === 0) colorCounts['C'] = (colorCounts['C'] || 0) + entry.qty;
+    else for (const c of colors) colorCounts[c] = (colorCounts[c] || 0) + entry.qty;
+  }
+  const totalColorCards = Object.values(colorCounts).reduce((a, b) => a + b, 0) || 1;
+  const colorRow = document.createElement('div');
+  colorRow.className = 'stats-color-row';
+  for (const [key, meta] of Object.entries(COLOR_META)) {
+    const count = colorCounts[key] || 0;
+    if (count === 0) continue;
+    const chip = document.createElement('div');
+    chip.className = 'stats-color-chip';
+    chip.style.setProperty('--pip-color', meta.hex);
+    chip.setAttribute('title', `${meta.name}: ${count} cards (${Math.round(count / totalColorCards * 100)}%)`);
+    const sym = document.createElement('span');
+    sym.className = 'color-sym';
+    sym.textContent = key;
+    const cnt = document.createElement('span');
+    cnt.className = 'color-cnt';
+    cnt.textContent = `${count}`;
+    const pct = document.createElement('span');
+    pct.className = 'color-pct';
+    pct.textContent = `${Math.round(count / totalColorCards * 100)}%`;
+    chip.append(sym, cnt, pct);
+    colorRow.appendChild(chip);
+  }
+  colorSection.appendChild(colorRow);
+  body.appendChild(colorSection);
+
+  // Type breakdown section
+  const typeSection = document.createElement('div');
+  typeSection.className = 'stats-section';
+  const typeTitle = document.createElement('div');
+  typeTitle.className = 'stats-section-title';
+  typeTitle.textContent = 'Types';
+  typeSection.appendChild(typeTitle);
+
+  const typeCounts = {}; // main type → count
+  const subtypeCounts = {}; // main type → { subtype → count }
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    if (!card) continue;
+    const tl = card.type_line || '';
+    // Split on "—" to get main types vs subtypes
+    const [mainPart, subPart] = tl.split('—').map(s => s.trim());
+    const mainTypes = mainPart.split(/\s+/).filter(t =>
+      ['Creature', 'Sorcery', 'Instant', 'Enchantment', 'Artifact', 'Planeswalker', 'Land', 'Battle'].includes(t)
+    );
+    for (const mt of mainTypes) {
+      typeCounts[mt] = (typeCounts[mt] || 0) + entry.qty;
+      if (subPart) {
+        if (!subtypeCounts[mt]) subtypeCounts[mt] = {};
+        for (const st of subPart.split(/\s+/)) {
+          if (!st || st.length < 2) continue;
+          subtypeCounts[mt][st] = (subtypeCounts[mt][st] || 0) + entry.qty;
+        }
+      }
+    }
+  }
+
+  const typeList = document.createElement('div');
+  typeList.className = 'stats-type-list';
+  const typeOrder = ['Creature', 'Sorcery', 'Instant', 'Enchantment', 'Artifact', 'Planeswalker', 'Land', 'Battle'];
+  for (const mt of typeOrder) {
+    if (!typeCounts[mt]) continue;
+    const row = document.createElement('div');
+    row.className = 'stats-type-row';
+    const label = document.createElement('span');
+    label.className = 'stats-type-name';
+    label.textContent = mt;
+    const cnt = document.createElement('span');
+    cnt.className = 'stats-type-cnt';
+    cnt.textContent = typeCounts[mt];
+    row.append(label, cnt);
+    typeList.appendChild(row);
+
+    // Top subtypes
+    if (subtypeCounts[mt]) {
+      const sorted = Object.entries(subtypeCounts[mt])
+        .sort(([, a], [, b]) => b - a).slice(0, 5);
+      for (const [st, count] of sorted) {
+        const sub = document.createElement('div');
+        sub.className = 'stats-subtype-row';
+        const slbl = document.createElement('span');
+        slbl.className = 'stats-subtype-name';
+        slbl.textContent = st;
+        const scnt = document.createElement('span');
+        scnt.className = 'stats-type-cnt';
+        scnt.textContent = count;
+        sub.append(slbl, scnt);
+        typeList.appendChild(sub);
+      }
+    }
+  }
+  typeSection.appendChild(typeList);
+  body.appendChild(typeSection);
+
+  // Price + legality section
+  const priceSection = document.createElement('div');
+  priceSection.className = 'stats-section stats-price-legal-row';
+
+  // Price
+  let priceTotal = 0, priceMissing = 0;
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    const p = parseFloat(card?.prices?.usd ?? '');
+    if (isNaN(p)) priceMissing++;
+    else priceTotal += p * entry.qty;
+  }
+  const priceBlock = document.createElement('div');
+  priceBlock.className = 'stats-info-block';
+  const priceVal = document.createElement('div');
+  priceVal.className = 'stats-info-val';
+  priceVal.textContent = (priceMissing > 0 ? '~' : '') + '$' + priceTotal.toFixed(2);
+  const priceLbl = document.createElement('div');
+  priceLbl.className = 'stats-info-lbl';
+  priceLbl.textContent = 'Est. Price';
+  priceBlock.append(priceVal, priceLbl);
+  priceSection.appendChild(priceBlock);
+
+  // Land advice
+  let landAdvisory = '';
+  {
+    let lc2 = 0, tc2 = 0, cc2 = 0;
+    for (const e of mainEntries) {
+      const card = cardMap.get(e.name.toLowerCase());
+      if (isLand(card)) lc2 += e.qty;
+      else if (card) { cc2 += (card.cmc ?? 0) * e.qty; tc2 += e.qty; }
+    }
+    const avgC = tc2 > 0 ? cc2 / tc2 : 0;
+    let lo = 22, hi = 24;
+    if (avgC < 1.5) { lo = 18; hi = 20; }
+    else if (avgC < 2.0) { lo = 20; hi = 22; }
+    else if (avgC < 2.5) { lo = 22; hi = 24; }
+    else if (avgC < 3.0) { lo = 24; hi = 26; }
+    else if (avgC < 3.5) { lo = 25; hi = 27; }
+    else { lo = 26; hi = 28; }
+    if (lc2 < lo) landAdvisory = `${lc2} lands — suggest ${lo}–${hi}`;
+    else if (lc2 > hi) landAdvisory = `${lc2} lands — try ${lo}–${hi}`;
+    else landAdvisory = `${lc2} lands — good`;
+  }
+  const landBlock = document.createElement('div');
+  landBlock.className = 'stats-info-block';
+  const landVal = document.createElement('div');
+  landVal.className = 'stats-info-val';
+  landVal.textContent = landAdvisory.split(' — ')[0];
+  const landLbl = document.createElement('div');
+  landLbl.className = 'stats-info-lbl';
+  landLbl.textContent = landAdvisory.split(' — ')[1] || 'Lands';
+  landBlock.append(landVal, landLbl);
+  priceSection.appendChild(landBlock);
+
+  body.appendChild(priceSection);
+
+  // Legality section (if format selected)
+  if (_selectedFormat) {
+    const legSection = document.createElement('div');
+    legSection.className = 'stats-section';
+    const legTitle = document.createElement('div');
+    legTitle.className = 'stats-section-title';
+    legTitle.textContent = 'Legality';
+    legSection.appendChild(legTitle);
+
+    const illegalCards = [];
+    for (const entry of mainEntries) {
+      const card = cardMap.get(entry.name.toLowerCase());
+      if (!card) continue;
+      const leg = card.legalities?.[_selectedFormat];
+      if (leg !== 'legal') {
+        illegalCards.push({ name: card.name, qty: entry.qty, status: leg });
+      }
+    }
+
+    if (illegalCards.length === 0) {
+      const ok = document.createElement('div');
+      ok.className = 'leg-ok';
+      ok.textContent = `All cards legal in ${_selectedFormat}`;
+      legSection.appendChild(ok);
+    } else {
+      for (const { name, qty, status } of illegalCards) {
+        const row = document.createElement('div');
+        row.className = 'leg-illegal-row';
+        const nm = document.createElement('span');
+        nm.className = 'leg-name';
+        nm.textContent = `${qty}× ${name}`;
+        const st = document.createElement('span');
+        st.className = 'leg-status';
+        st.textContent = status === 'banned' ? 'Banned' : 'Not Legal';
+        row.append(nm, st);
+        legSection.appendChild(row);
+      }
+    }
+    body.appendChild(legSection);
+  }
+}
+
+// ── P7: main init ─────────────────────────────────────────────────────────────
+function initP7() {
+  // Show P7 feature elements
+  document.querySelectorAll('.p7-feature').forEach(el => {
+    if (el.tagName !== 'SCRIPT') el.style.removeProperty('display');
+  });
+
+  // Hide P5 search button (browser panel replaces it)
+  const searchBtn = document.getElementById('searchBtn');
+  if (searchBtn) searchBtn.hidden = true;
+
+  // Show stats button
+  const statsBtn = document.getElementById('statsBtn');
+  if (statsBtn) {
+    statsBtn.hidden = false;
+    statsBtn.addEventListener('click', () => {
+      renderFullStats();
+      const modal = document.getElementById('statsModal');
+      if (modal) modal.hidden = false;
+    });
+  }
+
+  // Stats modal close
+  const statsClose = document.getElementById('statsModalClose');
+  const statsModal = document.getElementById('statsModal');
+  if (statsClose && statsModal) {
+    statsClose.addEventListener('click', () => { statsModal.hidden = true; });
+    statsModal.addEventListener('click', e => {
+      if (e.target === statsModal) statsModal.hidden = true;
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !statsModal.hidden) {
+        e.stopPropagation();
+        statsModal.hidden = true;
+      }
+    });
+  }
+
+  // Show browser panel when deck is visible
+  const browserPanel = document.getElementById('browserPanel');
+  if (browserPanel) browserPanel.hidden = false;
+
+  // Format selector
+  const formatSelect = document.getElementById('formatSelect');
+  if (formatSelect) {
+    formatSelect.value = _selectedFormat;
+    formatSelect.addEventListener('change', () => {
+      _selectedFormat = formatSelect.value;
+      try { localStorage.setItem('spellscape-format', _selectedFormat); } catch (e) { /* ignore */ }
+      // Re-filter any active search
+      const q = buildBrowserQuery();
+      if (q) {
+        clearTimeout(_browserSearchTimer);
+        _browserSearchTimer = null;
+        const url = 'https://api.scryfall.com/cards/search?q=' + encodeURIComponent(q) + '&order=name';
+        runBrowserSearch(url);
+      }
+      // Re-apply deck highlighting
+      const text = document.getElementById('decklistInput')?.value || '';
+      const dl = parseDecklist(text);
+      const mainEntries = [...(dl.commander || []), ...dl.main];
+      applyFormatHighlighting();
+      updateIllegalWarning(mainEntries);
+    });
+  }
+
+  // Color filter buttons
+  document.querySelectorAll('.color-filter-btn').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      btn.classList.toggle('active');
+      // Auto-search if there's a query or colors selected
+      triggerBrowserSearch();
+    });
+  });
+
+  // Search input: debounced trigger
+  const browserQuery = document.getElementById('browserQuery');
+  if (browserQuery) {
+    browserQuery.addEventListener('input', () => {
+      clearTimeout(_browserSearchTimer);
+      const q = browserQuery.value.trim();
+      if (!q && !getBrowserColorFilter() && !_selectedFormat) {
+        document.getElementById('browserResults').innerHTML = '';
+        document.getElementById('browserStatus').hidden = true;
+        return;
+      }
+      _browserSearchTimer = setTimeout(triggerBrowserSearch, 400);
+    });
+    browserQuery.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); clearTimeout(_browserSearchTimer); triggerBrowserSearch(); }
+      if (e.key === 'Escape') { browserQuery.value = ''; }
+    });
+  }
+
+  // Search button
+  const browserSearchBtn = document.getElementById('browserSearchBtn');
+  if (browserSearchBtn) {
+    browserSearchBtn.addEventListener('click', () => {
+      clearTimeout(_browserSearchTimer);
+      triggerBrowserSearch();
+    });
+  }
+
+  // Advanced filter toggle
+  const filterToggle = document.getElementById('browserFilterToggle');
+  const browserAdvanced = document.getElementById('browserAdvanced');
+  if (filterToggle && browserAdvanced) {
+    filterToggle.addEventListener('click', e => {
+      e.stopPropagation();
+      const open = browserAdvanced.hidden;
+      browserAdvanced.hidden = !open;
+      filterToggle.classList.toggle('active', open);
+      filterToggle.setAttribute('aria-expanded', String(open));
+    });
+    // Advanced inputs trigger re-search on change
+    browserAdvanced.querySelectorAll('input, select').forEach(el => {
+      el.addEventListener('change', () => {
+        clearTimeout(_browserSearchTimer);
+        _browserSearchTimer = setTimeout(triggerBrowserSearch, 300);
+      });
+    });
+  }
+
+  // "Load more" button
+  const nextPageBtn = document.getElementById('browserNextPageBtn');
+  if (nextPageBtn) {
+    nextPageBtn.addEventListener('click', async () => {
+      if (!_browserNextPage) return;
+      const url = _browserNextPage;
+      _browserNextPage = null;
+      nextPageBtn.hidden = true;
+      const cards = await fetchNextBrowserPage(url);
+      if (cards) renderBrowserResults(cards, true /* append */);
+    });
+  }
+
+  // Keep browser panel visible when deck layout shown/hidden
+  const deckLayout = document.getElementById('deckLayout');
+  if (deckLayout && browserPanel) {
+    // The browserPanel sits in the DOM above deckLayout; just show it always
+    browserPanel.hidden = false;
+  }
+}
+
+async function fetchNextBrowserPage(url) {
+  const statusEl = document.getElementById('browserStatus');
+  const nextBtn = document.getElementById('browserNextPageBtn');
+  statusEl.textContent = 'Loading…';
+  statusEl.hidden = false;
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    statusEl.hidden = true;
+    if (!res.ok || !data.data) return null;
+    for (const card of data.data) _liveCardMap.set(card.name.toLowerCase(), card);
+    _browserNextPage = data.next_page || null;
+    if (nextBtn) nextBtn.hidden = !_browserNextPage;
+    return data.data;
+  } catch (e) {
+    statusEl.textContent = 'Error loading more results';
+    statusEl.hidden = false;
+    return null;
+  }
+}
+
+function triggerBrowserSearch() {
+  const q = buildBrowserQuery();
+  if (!q) {
+    document.getElementById('browserResults').innerHTML = '';
+    document.getElementById('browserStatus').hidden = true;
+    document.getElementById('browserNextPageBtn').hidden = true;
+    return;
+  }
+  const url = 'https://api.scryfall.com/cards/search?q=' + encodeURIComponent(q) + '&order=name&unique=cards';
+  runBrowserSearch(url);
 }
 
 document.addEventListener('DOMContentLoaded', initApp);

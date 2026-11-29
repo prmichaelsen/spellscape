@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=6e05da6" />
+  <link rel="stylesheet" href="styles.css?v=c8ae0d8" />
 </head>
 <body>
   <!-- Skip navigation for keyboard users -->
@@ -42,7 +42,7 @@
         </svg>
         <span class="btn-label">Copy</span>
       </button>
-      <!-- P5: in-app card search button (shown by initP5) -->
+      <!-- P5: in-app card search button (shown by initP5; hidden at P7) -->
       <button class="btn-icon" id="searchBtn" hidden
               title="Search for a card" aria-label="Search for a card">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
@@ -51,6 +51,18 @@
              aria-hidden="true">
           <circle cx="11" cy="11" r="8"/>
           <path d="m21 21-4.35-4.35"/>
+        </svg>
+      </button>
+      <!-- P7: deck stats button (shown by initP7) -->
+      <button class="btn-icon p7-feature" id="statsBtn" hidden
+              title="Deck stats" aria-label="Deck stats">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <line x1="18" y1="20" x2="18" y2="10"/>
+          <line x1="12" y1="20" x2="12" y2="4"/>
+          <line x1="6" y1="20" x2="6" y2="14"/>
         </svg>
       </button>
       <div class="settings-wrapper" id="settingsWrapper">
@@ -152,6 +164,97 @@
               </button>
             </div>
           </div>
+      </div>
+    </div>
+
+    <!-- P7: card browser panel (always visible when deck loaded at P7) -->
+    <div class="browser-panel p7-feature" id="browserPanel" hidden>
+      <div class="browser-search-row">
+        <input type="search" id="browserQuery"
+               placeholder="Search: lightning bolt, t:creature c:r cmc&lt;=2 …"
+               aria-label="Scryfall card search"
+               autocomplete="off" spellcheck="false" />
+        <button class="btn-ghost browser-search-btn" id="browserSearchBtn"
+                aria-label="Search cards">
+          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="m21 21-4.35-4.35"/>
+          </svg>
+        </button>
+        <button class="btn-ghost browser-filter-toggle" id="browserFilterToggle"
+                aria-label="Advanced filters" aria-expanded="false" title="Advanced filters">
+          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="4" y1="6" x2="20" y2="6"/>
+            <line x1="8" y1="12" x2="16" y2="12"/>
+            <line x1="11" y1="18" x2="13" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="browser-color-row" id="browserColorRow">
+        <button class="color-filter-btn color-w" data-color="w" aria-label="White" title="White">W</button>
+        <button class="color-filter-btn color-u" data-color="u" aria-label="Blue"  title="Blue">U</button>
+        <button class="color-filter-btn color-b" data-color="b" aria-label="Black" title="Black">B</button>
+        <button class="color-filter-btn color-r" data-color="r" aria-label="Red"   title="Red">R</button>
+        <button class="color-filter-btn color-g" data-color="g" aria-label="Green" title="Green">G</button>
+        <div class="color-filter-sep"></div>
+        <select id="formatSelect" aria-label="Format filter" title="Format legality filter">
+          <option value="">Any format</option>
+          <option value="standard">Standard</option>
+          <option value="pioneer">Pioneer</option>
+          <option value="modern">Modern</option>
+          <option value="legacy">Legacy</option>
+          <option value="vintage">Vintage</option>
+          <option value="pauper">Pauper</option>
+          <option value="commander">Commander</option>
+          <option value="historic">Historic</option>
+          <option value="alchemy">Alchemy</option>
+          <option value="brawl">Brawl</option>
+          <option value="timeless">Timeless</option>
+        </select>
+      </div>
+      <!-- Advanced filters (collapsed by default) -->
+      <div class="browser-advanced" id="browserAdvanced" hidden>
+        <div class="adv-row">
+          <label class="adv-label" for="advCmcMin">CMC min</label>
+          <input type="number" id="advCmcMin" min="0" max="20" placeholder="0"
+                 class="adv-input" />
+          <label class="adv-label" for="advCmcMax">max</label>
+          <input type="number" id="advCmcMax" min="0" max="20" placeholder="any"
+                 class="adv-input" />
+        </div>
+        <div class="adv-row">
+          <label class="adv-label" for="advType">Type</label>
+          <input type="text" id="advType" placeholder="creature"
+                 class="adv-input adv-input-wide" />
+          <label class="adv-label" for="advRarity">Rarity</label>
+          <select id="advRarity" class="adv-select">
+            <option value="">Any</option>
+            <option value="c">Common</option>
+            <option value="u">Uncommon</option>
+            <option value="r">Rare</option>
+            <option value="m">Mythic</option>
+          </select>
+        </div>
+        <div class="adv-row">
+          <label class="adv-label" for="advSet">Set</label>
+          <input type="text" id="advSet" placeholder="fdn"
+                 class="adv-input" maxlength="10" />
+          <span class="adv-query-preview" id="advQueryPreview"></span>
+        </div>
+      </div>
+      <!-- Browser results: horizontally scrolling card row -->
+      <div class="browser-results-wrap">
+        <div class="browser-status" id="browserStatus" hidden></div>
+        <div class="browser-results" id="browserResults" aria-live="polite" aria-label="Search results"></div>
+        <button class="btn-ghost browser-more-btn" id="browserNextPageBtn" hidden>
+          Load more results
+        </button>
       </div>
     </div>
 
@@ -289,6 +392,26 @@
     </div>
   </div>
 
+  <!-- P7: deck stats modal -->
+  <div class="stats-modal p7-feature" id="statsModal" hidden
+       role="dialog" aria-modal="true" aria-label="Deck stats">
+    <div class="stats-modal-inner">
+      <div class="stats-modal-header">
+        <span>Deck Stats</span>
+        <button class="bmc-close" id="statsModalClose" aria-label="Close stats">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="stats-modal-body" id="statsModalBody"></div>
+    </div>
+  </div>
+
   <!-- Buy Me a Coffee modal -->
   <dialog class="bmc-dialog" id="bmcDialog" aria-label="Buy me a coffee">
     <div class="bmc-head">
@@ -310,6 +433,6 @@
     </div>
   </dialog>
 
-  <script src="app.js?v=6e05da6"></script>
+  <script src="app.js?v=c8ae0d8"></script>
 </body>
 </html>
