@@ -216,3 +216,13 @@ def test_p8_account_modal_register_view(base_url):
         page.wait_for_selector("#accountModal", state="visible", timeout=3000)
         check_no_small_inputs(page, "P8 account modal register view")
         browser.close()
+
+
+def test_new_deck_modal_open(base_url):
+    """New deck modal: name input and format select must be >= 16px."""
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url)
+        page.click("#newDeckBtn")
+        page.wait_for_selector("#newDeckModal", state="visible", timeout=3000)
+        check_no_small_inputs(page, "New deck modal open")
+        browser.close()

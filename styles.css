@@ -3030,3 +3030,116 @@ body.modal-open {
 #metaBtn.active {
   color: var(--accent);
 }
+
+/* ── New deck modal ─────────────────────────────────────────────────── */
+.new-deck-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.7);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.new-deck-inner {
+  background: var(--surface);
+  border-radius: 14px;
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0,0,0,.4);
+}
+.new-deck-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  font-weight: 700;
+  font-size: 1rem;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.new-deck-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.new-deck-save-warning {
+  font-size: .85rem;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--elevated) 90%, var(--accent));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 0;
+}
+.new-deck-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.new-deck-label {
+  font-size: .8rem;
+  color: var(--muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.new-deck-input,
+.new-deck-select {
+  font-size: 1rem;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+.new-deck-input:focus,
+.new-deck-select:focus {
+  border-color: var(--accent);
+}
+.new-deck-footer {
+  display: flex;
+  gap: 10px;
+  padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.new-deck-btn {
+  flex: 1;
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+/* Tappable deck name in top bar */
+.deck-name-btn {
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  margin: 0;
+  cursor: pointer;
+  color: var(--text);
+  font-size: inherit;
+  font-family: inherit;
+  font-weight: inherit;
+  border-radius: 4px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+}
+.deck-name-btn:hover {
+  background: var(--elevated);
+}
+.deck-name-btn:focus-visible {
+  outline: 2px solid var(--accent);
+}

@@ -121,6 +121,11 @@ function applyLayout(layout) {
   }
 }
 
+// ── New deck state ───────────────────────────────────────────────────────────
+// When set, this name overrides the parsed deck name in the top bar.
+// Set by initNewDeck(); cleared when user manually loads a named deck.
+let _currentDeckName = null;
+
 // ── P7: live state ───────────────────────────────────────────────────────────
 // Cumulative card data — merged from every Scryfall fetch (collection or search)
 let _liveCardMap = new Map();
@@ -826,15 +831,27 @@ function renderSideboard(sbEntries, cardMap) {
 
 // ── Update deck info in top bar ──────────────────────────────────────────────
 function updateDeckInfo(decklist) {
-  _lastDeckName = decklist.name || '';  // keep for canvas export
+  // _currentDeckName overrides the parsed name when user set it via "New deck"
+  const displayName = _currentDeckName !== null ? _currentDeckName : (decklist.name || '');
+  _lastDeckName = displayName || decklist.name || '';  // keep for canvas export
   const info = document.getElementById('deckInfo');
   const totalQty = decklist.main.reduce((s, e) => s + e.qty, 0);
   info.innerHTML = '';
 
-  if (decklist.name) {
-    const nameEl = document.createElement('span');
-    nameEl.className = 'deck-name';
-    nameEl.textContent = decklist.name;
+  if (displayName) {
+    const nameEl = document.createElement('button');
+    nameEl.className = 'deck-name deck-name-btn';
+    nameEl.textContent = displayName;
+    nameEl.setAttribute('aria-label', 'Rename deck — tap to edit');
+    nameEl.setAttribute('title', 'Tap to rename');
+    nameEl.addEventListener('click', () => {
+      const current = _currentDeckName !== null ? _currentDeckName : (decklist.name || '');
+      const next = prompt('Rename deck:', current);
+      if (next !== null && next.trim()) {
+        _currentDeckName = next.trim();
+        updateDeckInfo(decklist);
+      }
+    });
     info.appendChild(nameEl);
   }
 
@@ -1360,6 +1377,9 @@ function initApp() {
 
   // Meta panel (always)
   initMetaPanel();
+
+  // New deck (always)
+  initNewDeck();
 
   // P2 features
   if (PHASE >= 2) initP2();
@@ -5014,6 +5034,121 @@ function initMetaPanel() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && _metaOpen) closeMetaPanel();
   });
+}
+
+// ── New deck modal ────────────────────────────────────────────────────────────
+function initNewDeck() {
+  const btn      = document.getElementById('newDeckBtn');
+  const modal    = document.getElementById('newDeckModal');
+  if (!btn || !modal) return;
+
+  const closeBtn  = document.getElementById('newDeckCloseBtn');
+  const cancelBtn = document.getElementById('newDeckCancelBtn');
+  const createBtn = document.getElementById('newDeckCreateBtn');
+  const nameInput = document.getElementById('newDeckNameInput');
+  const fmtSelect = document.getElementById('newDeckFmtSelect');
+  const saveWarn  = document.getElementById('newDeckSaveWarning');
+
+  function openNewDeckModal() {
+    const deckInput = document.getElementById('decklistInput');
+    const hasDeck   = deckInput && deckInput.value.trim().length > 0;
+    if (saveWarn)  saveWarn.hidden = !hasDeck;
+    if (nameInput) { nameInput.value = 'Untitled deck'; }
+    if (fmtSelect) { fmtSelect.value = _selectedFormat; }
+    _modalStore.openModal('newDeckModal', () => {
+      if (nameInput) { nameInput.focus(); nameInput.select(); }
+    });
+  }
+
+  function closeNewDeckModal() {
+    _modalStore.closeModal();
+  }
+
+  btn.addEventListener('click', openNewDeckModal);
+  if (closeBtn)  closeBtn.addEventListener('click',  closeNewDeckModal);
+  if (cancelBtn) cancelBtn.addEventListener('click', closeNewDeckModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closeNewDeckModal(); });
+
+  // Create
+  if (createBtn) {
+    createBtn.addEventListener('click', () => {
+      const name = nameInput ? nameInput.value.trim() || 'Untitled deck' : 'Untitled deck';
+      const fmt  = fmtSelect ? fmtSelect.value : '';
+
+      // Save current deck to recent decks in localStorage so nothing is lost
+      const deckInput = document.getElementById('decklistInput');
+      const deckText  = deckInput ? deckInput.value.trim() : '';
+      if (deckText) {
+        try {
+          const existing = JSON.parse(localStorage.getItem('spellscape-recent-decks') || '[]');
+          const savedName = _currentDeckName || _lastDeckName || 'Deck';
+          const entry = { id: 'save-' + Date.now(), name: savedName, text: deckText, savedAt: Date.now() };
+          const updated = [entry, ...existing.filter(d => d.text !== deckText)].slice(0, 10);
+          localStorage.setItem('spellscape-recent-decks', JSON.stringify(updated));
+        } catch (_) { /* ignore */ }
+      }
+
+      // Set new deck state
+      _currentDeckName = name;
+      _selectedFormat  = fmt;
+      try { localStorage.setItem('spellscape-format', fmt); } catch (_) {}
+
+      // Sync the existing format select (P7 browser) if present
+      const existingFmtSel = document.getElementById('formatSelect');
+      if (existingFmtSel) existingFmtSel.value = fmt;
+
+      // Clear the deck input
+      if (deckInput) deckInput.value = '';
+
+      // Reset live render state
+      _lastMainEntries = null;
+
+      // Show import panel, hide deck layout
+      const deckLayout  = document.getElementById('deckLayout');
+      const importPanel = document.getElementById('importPanel');
+      if (deckLayout)  deckLayout.hidden  = true;
+      if (importPanel) importPanel.hidden = false;
+
+      // Show deck name + "0 Cards" in header immediately
+      const info = document.getElementById('deckInfo');
+      if (info) {
+        info.innerHTML = '';
+        const nameEl = document.createElement('button');
+        nameEl.className = 'deck-name deck-name-btn';
+        nameEl.textContent = name;
+        nameEl.setAttribute('aria-label', 'Rename deck — tap to edit');
+        nameEl.setAttribute('title', 'Tap to rename');
+        nameEl.addEventListener('click', () => {
+          const next = prompt('Rename deck:', _currentDeckName || name);
+          if (next !== null && next.trim()) {
+            _currentDeckName = next.trim();
+            nameEl.textContent = _currentDeckName;
+          }
+        });
+        info.appendChild(nameEl);
+        const countEl = document.createElement('span');
+        countEl.className = 'deck-count';
+        countEl.textContent = '0 Cards';
+        info.appendChild(countEl);
+      }
+
+      // If P7 browser panel is active, show it and reset color filter
+      if (PHASE >= 7) {
+        const browserPanel = document.getElementById('browserPanel');
+        if (browserPanel) browserPanel.hidden = false;
+        // Reset color filter — empty deck has no color identity yet
+        if (typeof _filterState !== 'undefined') {
+          _filterState.colors = new Set();
+          document.querySelectorAll('.browser-color-btn').forEach(b => b.classList.remove('active'));
+        }
+      }
+
+      // Refresh recent decks panel to include the saved deck
+      if (typeof renderRecentDecks === 'function') renderRecentDecks();
+
+      closeNewDeckModal();
+    });
+  }
 }
 
 document.addEventListener('DOMContentLoaded', initApp);

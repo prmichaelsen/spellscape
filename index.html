@@ -66,6 +66,19 @@
           <circle cx="12" cy="7" r="4"/>
         </svg>
       </button>
+      <!-- New deck button (always visible) -->
+      <button class="btn-icon" id="newDeckBtn"
+              title="New deck" aria-label="New deck">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="12" y1="18" x2="12" y2="12"/>
+          <line x1="9" y1="15" x2="15" y2="15"/>
+        </svg>
+      </button>
       <!-- Meta: Standard meta decklists button (always visible) -->
       <button class="btn-icon" id="metaBtn"
               title="Standard meta decklists" aria-label="Standard meta decklists">
@@ -595,6 +608,60 @@
     </div>
   </div>
 
+  <!-- New deck modal -->
+  <div class="new-deck-modal" id="newDeckModal" hidden
+       role="dialog" aria-modal="true" aria-labelledby="newDeckModalTitle">
+    <div class="new-deck-inner">
+      <div class="new-deck-header">
+        <span id="newDeckModalTitle">New Deck</span>
+        <button class="bmc-close" id="newDeckCloseBtn" aria-label="Close">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="new-deck-body">
+        <p class="new-deck-save-warning" id="newDeckSaveWarning" hidden>
+          Your current deck will be saved to Recent Decks first.
+        </p>
+        <div class="new-deck-field">
+          <label class="new-deck-label" for="newDeckNameInput">Deck name</label>
+          <input type="text" id="newDeckNameInput"
+                 class="new-deck-input"
+                 value="Untitled deck"
+                 placeholder="Untitled deck"
+                 autocomplete="off" spellcheck="false"
+                 maxlength="80" />
+        </div>
+        <div class="new-deck-field">
+          <label class="new-deck-label" for="newDeckFmtSelect">Format</label>
+          <select id="newDeckFmtSelect" class="new-deck-select">
+            <option value="">Any format</option>
+            <option value="standard">Standard</option>
+            <option value="pioneer">Pioneer</option>
+            <option value="modern">Modern</option>
+            <option value="legacy">Legacy</option>
+            <option value="vintage">Vintage</option>
+            <option value="pauper">Pauper</option>
+            <option value="commander">Commander</option>
+            <option value="historic">Historic</option>
+            <option value="alchemy">Alchemy</option>
+            <option value="brawl">Brawl</option>
+            <option value="timeless">Timeless</option>
+          </select>
+        </div>
+      </div>
+      <div class="new-deck-footer">
+        <button class="btn-ghost new-deck-btn" id="newDeckCancelBtn">Cancel</button>
+        <button class="btn-primary new-deck-btn" id="newDeckCreateBtn">Create</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Meta panel: Standard meta decklists bottom sheet -->
   <div class="meta-overlay" id="metaOverlay" hidden aria-modal="true" role="dialog" aria-label="Standard meta decklists">
     <div class="meta-sheet" id="metaSheet">
@@ -625,6 +692,6 @@
     }).catch(() => { /* non-fatal — passkeys will show an error if unavailable */ });
   </script>
 
-  <script src="app.js?v=meta-panel"></script>
+  <script src="app.js?v=new-deck"></script>
 </body>
 </html>
