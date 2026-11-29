@@ -1192,12 +1192,12 @@ html.phase-6 .p6-feature { display: revert !important; }
 .browser-filter-toggle:hover,
 .browser-filter-toggle.active { color: var(--text); border-color: var(--accent); }
 
-/* Color filter row */
+/* Color filter row — 8 symbols, single row via grid */
 .browser-color-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
   align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
+  gap: 3px;
 }
 .color-filter-btn {
   min-width: 32px;
@@ -2252,28 +2252,29 @@ body.modal-open {
 
 /* ── 8-option color filter strip ────────────────────────────────────── */
 .browser-color-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  gap: 3px;
   padding: 4px 0;
   position: relative;
 }
 .color-strip {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
   gap: 2px;
-  flex-wrap: wrap;
   flex: 1;
 }
 .color-strip-btn {
-  width: 36px;
-  height: 36px;
-  min-width: 44px;
+  -webkit-appearance: none;
+  appearance: none;
+  width: auto;
+  height: auto;
   min-height: 44px;
   border-radius: 50%;
   border: 2px solid transparent;
   background: var(--elevated);
+  color: var(--text);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -2350,6 +2351,22 @@ body.modal-open {
 .color-filter-sep { flex: 1; }
 .color-filter-sep-narrow { width: 0; }
 
+/* Format selector row that sits below the color strip */
+.browser-format-row {
+  padding: 2px 0 0;
+}
+.browser-format-row select {
+  -webkit-appearance: auto;
+  appearance: auto;
+  font-size: 16px;
+  padding: 5px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--elevated);
+  color: var(--text);
+  cursor: pointer;
+}
+
 /* ── Advanced filter accordion (Arena-style) ─────────────────────────── */
 .adv-top {
   display: flex;
@@ -2358,9 +2375,9 @@ body.modal-open {
   padding: 8px 0 4px;
 }
 .adv-color-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 3px;
 }
 .adv-mv-row {
   display: flex;
@@ -2368,6 +2385,8 @@ body.modal-open {
   gap: 4px;
 }
 .adv-chip {
+  -webkit-appearance: none;
+  appearance: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2397,9 +2416,11 @@ body.modal-open {
   font-weight: 700;
 }
 .adv-color-chip {
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
+  -webkit-appearance: none;
+  appearance: none;
+  width: auto;
+  height: auto;
+  min-height: 44px;
   border-radius: 50%;
   padding: 4px;
 }
@@ -2440,41 +2461,47 @@ body.modal-open {
   gap: 6px;
 }
 .adv-type-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
 }
 .adv-type-row {
+  -webkit-appearance: none;
+  appearance: none;
   display: flex;
   align-items: center;
-  padding: 8px 4px;
-  border-radius: 6px;
-  cursor: pointer;
+  padding: 0 10px;
   min-height: 44px;
-  gap: 10px;
-  touch-action: manipulation;
-}
-.adv-type-row:hover { background: var(--elevated); }
-.adv-type-row[aria-pressed="true"] { background: rgba(249,115,22,.12); }
-.adv-type-label {
-  flex: 1;
-  font-size: .88rem;
+  height: 44px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--elevated);
   color: var(--text);
+  cursor: pointer;
+  gap: 8px;
+  touch-action: manipulation;
+  text-align: left;
 }
-.adv-type-check {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  border: 1.5px solid var(--border);
-  background: transparent;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.adv-type-row[aria-pressed="true"] .adv-type-check {
+.adv-type-row:hover { background: var(--surface); }
+.adv-type-row[aria-pressed="true"] {
   background: var(--accent, #f97316);
   border-color: var(--accent, #f97316);
+  color: #fff;
+}
+.adv-type-icon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  opacity: 0.75;
+}
+.adv-type-row[aria-pressed="true"] .adv-type-icon { opacity: 1; }
+.adv-type-label {
+  flex: 1;
+  font-size: .84rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .adv-subtype-row {
   display: flex;

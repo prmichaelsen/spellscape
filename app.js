@@ -2833,18 +2833,21 @@ function initP7() {
   // ── 8-option base color filter strip ──────────────────────────────────────
   const colorRow = document.getElementById('browserColorRow');
   if (colorRow) {
-    // Clear old 5 hard-coded buttons; keep formatSelect if it exists
+    // Clear old 5 hard-coded buttons; formatSelect moves to sibling row
     const fmtSel = document.getElementById('formatSelect');
     colorRow.innerHTML = '';
-    const strip = document.createElement('div');
-    strip.className = 'color-strip';
-    _buildColorStrip(strip, 'color-strip-btn', 'sm');
-    colorRow.appendChild(strip);
-    // Re-attach formatSelect after the strip
+    _buildColorStrip(colorRow, 'color-strip-btn', 'sm');
+    // formatSelect goes into its own row AFTER browserColorRow, not inside it
     if (fmtSel) {
-      const sep = document.createElement('div');
-      sep.className = 'color-filter-sep-narrow';
-      colorRow.append(sep, fmtSel);
+      let fmtRow = document.getElementById('browserFormatRow');
+      if (!fmtRow) {
+        fmtRow = document.createElement('div');
+        fmtRow.id = 'browserFormatRow';
+        fmtRow.className = 'browser-format-row';
+        colorRow.insertAdjacentElement('afterend', fmtRow);
+      }
+      fmtRow.innerHTML = '';
+      fmtRow.appendChild(fmtSel);
     }
   }
 
@@ -2938,11 +2941,22 @@ function initP7() {
       body.appendChild(grid);
     }));
 
-    // Type section
+    // Type section — Arena-style: icon left, label, row highlight = selected
     const TYPE_OPTS = [
       'Creature','Instant','Sorcery','Enchantment',
       'Artifact','Planeswalker','Land','Battle',
     ];
+    // Hand-rolled SVG icons using currentColor (adapts to selected/unselected)
+    const TYPE_ICONS = {
+      Creature:    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20v-1a8 8 0 0 1 16 0v1"/></svg>',
+      Instant:     '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>',
+      Sorcery:     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
+      Enchantment: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>',
+      Artifact:    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/><path d="m15 5 4 4"/></svg>',
+      Planeswalker:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.3L12 17l-6.2 4.2 2.4-7.3L2 9.4h7.6z"/></svg>',
+      Land:        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20L12 4l9 16H3z"/><path d="M9 13l3-4 3 4"/></svg>',
+      Battle:      '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+    };
     accordion.appendChild(_makeAccordionSection('Type', (body) => {
       const typeGrid = document.createElement('div');
       typeGrid.className = 'adv-type-grid';
@@ -2951,23 +2965,14 @@ function initP7() {
         row.type = 'button';
         row.className = 'adv-type-row';
         row.setAttribute('aria-pressed', 'false');
+        const iconWrap = document.createElement('span');
+        iconWrap.className = 'adv-type-icon';
+        iconWrap.setAttribute('aria-hidden', 'true');
+        iconWrap.innerHTML = TYPE_ICONS[t] || '';
         const lbl = document.createElement('span');
         lbl.className = 'adv-type-label';
         lbl.textContent = t;
-        const check = document.createElement('span');
-        check.className = 'adv-type-check';
-        check.setAttribute('aria-hidden', 'true');
-        const checkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        checkSvg.setAttribute('width', '10'); checkSvg.setAttribute('height', '10');
-        checkSvg.setAttribute('viewBox', '0 0 24 24');
-        checkSvg.setAttribute('fill', 'none'); checkSvg.setAttribute('stroke', 'white');
-        checkSvg.setAttribute('stroke-width', '3');
-        checkSvg.setAttribute('stroke-linecap', 'round'); checkSvg.setAttribute('stroke-linejoin', 'round');
-        const pl = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-        pl.setAttribute('points', '20 6 9 17 4 12');
-        checkSvg.appendChild(pl);
-        check.appendChild(checkSvg);
-        row.append(lbl, check);
+        row.append(iconWrap, lbl);
         const tKey = t.toLowerCase();
         row.addEventListener('click', () => {
           if (_filterState.types.has(tKey)) {
