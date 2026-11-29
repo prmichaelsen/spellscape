@@ -4754,21 +4754,30 @@ function initP8() {
   maybeRestoreSession();
 }
 
-// ── P9: AI search ─────────────────────────────────────────────────────────────
+// ── P9: AI recommendations ────────────────────────────────────────────────────
 function initP9() {
   document.querySelectorAll('.p9-feature').forEach(el => {
     if (el.tagName !== 'SCRIPT') el.removeAttribute('hidden');
   });
 
-  const aiBtn       = document.getElementById('browserAiBtn');
-  const aiModal     = document.getElementById('aiSearchModal');
-  const aiClose     = document.getElementById('aiSearchClose');
-  const aiInput     = document.getElementById('aiSearchInput');
-  const aiSubmit    = document.getElementById('aiSearchSubmit');
-  const aiStatus    = document.getElementById('aiSearchStatus');
-  const aiUsageBar  = document.getElementById('aiUsageBar');
+  const aiBtn              = document.getElementById('browserAiBtn');
+  const aiModal            = document.getElementById('aiSearchModal');
+  const aiClose            = document.getElementById('aiSearchClose');
+  const aiInput            = document.getElementById('aiSearchInput');
+  const aiSubmit           = document.getElementById('aiSearchSubmit');
+  const aiStatus           = document.getElementById('aiSearchStatus');
+  const aiUsageBar         = document.getElementById('aiUsageBar');
+  const aiReasoning        = document.getElementById('aiReasoning');
+  const aiReasoningToggle  = document.getElementById('aiReasoningToggle');
+  const aiReasoningText    = document.getElementById('aiReasoningText');
+  const aiReasoningChevron = document.getElementById('aiReasoningChevron');
+  const aiResultsGrid      = document.getElementById('aiResultsGrid');
+  const aiDisclaimer       = document.getElementById('aiDisclaimer');
 
   if (!aiBtn || !aiModal || !aiInput || !aiSubmit) return;
+
+  // Per-card reasoning stored keyed by card name (lowercase) for preview access
+  const _aiReasoningMap = new Map();
 
   let _aiTrigger = null;
 
@@ -4798,76 +4807,237 @@ function initP9() {
   });
   // ESC handled globally by _modalStore
 
+  // Collapsible reasoning toggle
+  if (aiReasoningToggle) {
+    aiReasoningToggle.addEventListener('click', () => {
+      const expanded = aiReasoningToggle.getAttribute('aria-expanded') === 'true';
+      aiReasoningToggle.setAttribute('aria-expanded', String(!expanded));
+      aiReasoningText.hidden = expanded;
+      // Rotate chevron: pointing up = collapsed (rotated 180°), pointing up = expanded (0°)
+      if (aiReasoningChevron) {
+        aiReasoningChevron.style.transform = expanded ? 'rotate(180deg)' : '';
+      }
+    });
+  }
+
   async function loadAiUsage() {
-    // apiCall() adds Authorization: Bearer from localStorage — required on iOS
-    // where ITP blocks cross-site cookies (credentials:'include' alone fails).
     const r = await apiCall('/api/ai/usage');
     if (!r.ok) return;
     const data = r.data;
     if (!data?.ai_enabled) {
       aiUsageBar.hidden = false;
-      aiUsageBar.textContent = 'AI search is coming soon for your account.';
+      aiUsageBar.textContent = 'AI recommendations coming soon for your account.';
       return;
     }
-    const pct = Math.min(100, Math.round((data.cost_usd_this_month / data.monthly_limit_usd) * 100));
+    _updateUsageBar(data);
+  }
+
+  function _updateUsageBar(u) {
+    const pct = Math.min(100, Math.round((u.cost_usd_this_month / u.monthly_limit_usd) * 100));
     aiUsageBar.hidden = false;
     aiUsageBar.textContent =
-      `This month: $${data.cost_usd_this_month.toFixed(4)} of $${data.monthly_limit_usd.toFixed(2)} ` +
-      `(${data.requests_this_month} request${data.requests_this_month === 1 ? '' : 's'}, ${pct}% used)`;
+      `This month: $${u.cost_usd_this_month.toFixed(4)} of $${u.monthly_limit_usd.toFixed(2)} ` +
+      `(${u.requests_this_month} request${u.requests_this_month === 1 ? '' : 's'}, ${pct}% used)`;
+  }
+
+  /** Render a single AI result card slot in the grid. */
+  function renderAiCardSlot(card) {
+    const slot = document.createElement('div');
+    slot.className = 'ai-card-slot';
+    slot.dataset.name = card.name;
+    slot.setAttribute('role', 'listitem');
+
+    const img = document.createElement('img');
+    img.className = 'ai-card-img';
+    img.alt = card.name;
+    img.setAttribute('loading', 'lazy');
+    img.setAttribute('draggable', 'false');
+    const url = getImageUrl(card);
+    if (url) img.src = url;
+    img.addEventListener('error', () => { img.style.opacity = '.35'; });
+
+    const nameLabel = document.createElement('div');
+    nameLabel.className = 'ai-card-name';
+    nameLabel.textContent = card.name;
+
+    const countBadge = document.createElement('div');
+    const initCount = getDeckCopyCount(card.name);
+    countBadge.className = 'ai-card-count' + (initCount > 0 ? ' visible' : '');
+    countBadge.textContent = `×${initCount}`;
+
+    slot.append(img, nameLabel, countBadge);
+
+    // Long-press → preview with per-card reasoning
+    let _bHoldTimer = null;
+    let _bHoldFired = false;
+    let _bHoldStartX = 0, _bHoldStartY = 0;
+    const aiReason = _aiReasoningMap.get(card.name.toLowerCase()) || null;
+
+    slot.addEventListener('pointerdown', e => {
+      _bHoldStartX = e.clientX; _bHoldStartY = e.clientY;
+      _bHoldFired = false;
+      slot.classList.add('hold-active');
+      _bHoldTimer = setTimeout(() => {
+        _bHoldTimer = null;
+        _bHoldFired = true;
+        slot.classList.remove('hold-active');
+        showPreview(url, card.name, card, aiReason);
+      }, 400);
+    }, { passive: true });
+
+    slot.addEventListener('pointermove', e => {
+      if (!_bHoldTimer) return;
+      const dx = Math.abs(e.clientX - _bHoldStartX);
+      const dy = Math.abs(e.clientY - _bHoldStartY);
+      if (dx > 8 || dy > 8) {
+        clearTimeout(_bHoldTimer);
+        _bHoldTimer = null;
+        slot.classList.remove('hold-active');
+      }
+    }, { passive: true });
+
+    const _cancelBHold = () => {
+      clearTimeout(_bHoldTimer);
+      _bHoldTimer = null;
+      slot.classList.remove('hold-active');
+    };
+    slot.addEventListener('pointerup', _cancelBHold, { passive: true });
+    slot.addEventListener('pointercancel', _cancelBHold, { passive: true });
+
+    slot.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      showPreview(url, card.name, card, aiReason);
+    });
+
+    // Tap = add one copy
+    const isUnlimited = (card.type_line || '').toLowerCase().includes('basic land') ||
+      (card.oracle_text || card.card_faces?.[0]?.oracle_text || '').toLowerCase()
+        .includes('a deck can have any number');
+    const maxCopies = isUnlimited ? Infinity : 4;
+
+    slot.addEventListener('click', () => {
+      if (_bHoldFired) { _bHoldFired = false; return; }
+      const atLimit = getDeckCopyCount(card.name) >= maxCopies;
+      if (!atLimit) {
+        deckAddCard(card.name, card, false);
+        const newCount = getDeckCopyCount(card.name);
+        countBadge.textContent = `×${newCount}`;
+        countBadge.classList.toggle('visible', newCount > 0);
+        slot.style.transition = 'outline .1s';
+        slot.style.outline = '2px solid var(--accent, #f97316)';
+        setTimeout(() => { slot.style.outline = ''; slot.style.transition = ''; }, 250);
+      } else {
+        slot.style.transition = 'outline .1s';
+        slot.style.outline = '2px solid #ef4444';
+        setTimeout(() => { slot.style.outline = ''; slot.style.transition = ''; }, 350);
+      }
+    });
+
+    return slot;
   }
 
   async function runAiSearch() {
     const query = aiInput.value.trim();
     if (!query) { aiInput.focus(); return; }
 
+    // Hide previous results
+    aiReasoning.hidden = true;
+    aiResultsGrid.hidden = true;
+    aiDisclaimer.hidden = true;
+    aiResultsGrid.innerHTML = '';
+    _aiReasoningMap.clear();
+
     aiSubmit.disabled = true;
     aiStatus.hidden = false;
     aiStatus.className = 'ai-search-status';
     aiStatus.textContent = 'Thinking…';
 
+    // Build deck context from the current decklist
+    const deckText = document.getElementById('decklistInput')?.value || '';
+    const dl = parseDecklist(deckText);
+    const deckCards = [...(dl.commander || []), ...(dl.main || []), ...(dl.sideboard || [])]
+      .map(e => ({ name: e.name, count: e.qty }))
+      .slice(0, 250);
+
+    // Detect format from decklist text (simple heuristic: check for Commander section)
+    // Most Spellscape users play Standard/Arena by default
+    const hasCommander = (dl.commander || []).length > 0;
+    const format = hasCommander ? 'commander' : '';
+
     try {
-      // apiCall() adds Authorization: Bearer from localStorage — required on iOS
-      // where ITP blocks cross-site cookies (credentials:'include' alone fails).
       const r = await apiCall('/api/ai/search', {
         method: 'POST',
-        body: { query },
+        body: {
+          query,
+          deck: deckCards.length > 0 ? deckCards : undefined,
+          format: format || undefined,
+        },
       });
 
       if (!r.ok) {
         aiStatus.className = 'ai-search-status error';
-        aiStatus.textContent = r.error || 'AI search failed. Please try again.';
+        aiStatus.textContent = r.error || 'AI recommendations failed. Please try again.';
         return;
       }
 
       const data = r.data;
 
-      // Fill the browser query and trigger search
-      const browserQuery = document.getElementById('browserQuery');
-      if (browserQuery) {
-        browserQuery.value = data.scryfall_query;
-        browserQuery.dispatchEvent(new Event('input', { bubbles: true }));
-        clearTimeout(_browserSearchTimer);
-        triggerBrowserSearch();
+      // Show reasoning panel
+      if (data.reasoning && aiReasoning) {
+        aiReasoningText.textContent = data.reasoning;
+        aiReasoningText.hidden = false;
+        aiReasoningToggle.setAttribute('aria-expanded', 'true');
+        if (aiReasoningChevron) aiReasoningChevron.style.transform = '';
+        aiReasoning.hidden = false;
+      }
+
+      // Store per-card reasoning
+      if (Array.isArray(data.cards)) {
+        for (const c of data.cards) {
+          if (c.name && c.reasoning) {
+            _aiReasoningMap.set(c.name.toLowerCase(), c.reasoning);
+          }
+        }
+      }
+
+      // Resolve card names via Scryfall /cards/collection (up to 75 per batch)
+      const cardNames = (data.cards || []).map(c => c.name).filter(Boolean);
+      if (cardNames.length > 0) {
+        aiStatus.textContent = `Fetching ${cardNames.length} card images…`;
+        try {
+          const identifiers = cardNames.map(n => ({ name: n }));
+          const scryfallData = await scryfallCollectionFetch(identifiers);
+          const resolvedCards = scryfallData.data || [];
+
+          if (resolvedCards.length > 0) {
+            aiResultsGrid.innerHTML = '';
+            // Maintain order from AI response
+            const resolved = new Map(resolvedCards.map(c => [c.name.toLowerCase(), c]));
+            for (const name of cardNames) {
+              const card = resolved.get(name.toLowerCase());
+              if (card) {
+                aiResultsGrid.appendChild(renderAiCardSlot(card));
+              }
+            }
+            aiResultsGrid.hidden = false;
+            aiDisclaimer.hidden = false;
+          }
+        } catch (err) {
+          // Non-fatal: reasoning still visible even if images fail
+          console.warn('[AI] Scryfall collection fetch failed:', err);
+          aiStatus.className = 'ai-search-status error';
+          aiStatus.textContent = 'Could not load card images. Try again later.';
+          return;
+        }
       }
 
       // Update usage bar
       if (data.usage) {
-        const u = data.usage;
-        const pct = Math.min(100, Math.round((u.cost_usd_this_month / u.monthly_limit_usd) * 100));
-        aiUsageBar.hidden = false;
-        aiUsageBar.textContent =
-          `This month: $${u.cost_usd_this_month.toFixed(4)} of $${u.monthly_limit_usd.toFixed(2)} ` +
-          `(${u.requests_this_month} request${u.requests_this_month === 1 ? '' : 's'}, ${pct}% used)`;
+        _updateUsageBar(data.usage);
       }
 
-      // Show explanation, then close
-      if (data.explanation) {
-        aiStatus.className = 'ai-search-status';
-        aiStatus.textContent = `${data.scryfall_query} — ${data.explanation}`;
-        setTimeout(closeAiModal, 2500);
-      } else {
-        closeAiModal();
-      }
+      // Clear status (reasoning panel is the signal now)
+      aiStatus.hidden = true;
 
     } catch (err) {
       aiStatus.className = 'ai-search-status error';

@@ -10,7 +10,7 @@
   <!-- prevent Dark Reader from inverting card-art colors (we're already dark) -->
   <meta name="darkreader-lock" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=f1e668fa" />
+  <link rel="stylesheet" href="styles.css?v=315e6395" />
 </head>
 <body>
   <!-- Skip navigation for keyboard users -->
@@ -584,18 +584,19 @@
     </div>
   </div>
 
-  <!-- P9: AI search modal -->
+  <!-- P9: AI recommendations modal -->
   <div class="ai-search-modal" id="aiSearchModal" hidden
        role="dialog" aria-modal="true" aria-labelledby="aiSearchModalTitle">
     <div class="ai-search-inner">
       <div class="ai-search-header">
+        <!-- Lucide sparkles icon -->
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
              viewBox="0 0 24 24" fill="none" stroke="currentColor"
              stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
              aria-hidden="true">
-          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>
+          <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
         </svg>
-        <span id="aiSearchModalTitle">AI Card Search</span>
+        <span id="aiSearchModalTitle">AI Recommendations</span>
         <button class="bmc-close" id="aiSearchClose" aria-label="Close">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
                viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -608,23 +609,46 @@
       </div>
       <div class="ai-search-body">
         <label for="aiSearchInput" class="ai-search-label">
-          Describe the cards you're looking for
+          What are you looking for?
         </label>
         <textarea id="aiSearchInput" class="ai-search-textarea"
-                  placeholder="e.g. cheap blue counter spells, dragons with flying under 4 mana…"
+                  placeholder="e.g. cards to make this deck better against counterspells, cheap removal for red…"
                   rows="3" maxlength="500"></textarea>
         <div class="ai-search-actions">
           <button id="aiSearchSubmit" class="btn-primary ai-search-btn">
+            <!-- Lucide send icon -->
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"
                  viewBox="0 0 24 24" fill="none" stroke="currentColor"
                  stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
                  aria-hidden="true">
-              <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>
+              <path d="m22 2-7 20-4-9-9-4Z"/>
+              <path d="M22 2 11 13"/>
             </svg>
-            Search
+            Ask AI
           </button>
         </div>
         <div id="aiSearchStatus" class="ai-search-status" hidden></div>
+        <!-- Reasoning panel (shown after response) -->
+        <div id="aiReasoning" class="ai-reasoning" hidden>
+          <button id="aiReasoningToggle" class="ai-reasoning-toggle"
+                  aria-expanded="true" aria-controls="aiReasoningText">
+            <svg id="aiReasoningChevron" xmlns="http://www.w3.org/2000/svg"
+                 width="14" height="14" viewBox="0 0 24 24"
+                 fill="none" stroke="currentColor" stroke-width="2.5"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m18 15-6-6-6 6"/>
+            </svg>
+            Why these cards
+          </button>
+          <div id="aiReasoningText" class="ai-reasoning-text"></div>
+        </div>
+        <!-- AI results grid (tap to add, hold to preview) -->
+        <div id="aiResultsGrid" class="ai-results-grid" hidden
+             role="list" aria-label="AI recommended cards"></div>
+        <!-- Disclaimer + usage row -->
+        <div id="aiDisclaimer" class="ai-disclaimer" hidden>
+          From model training data; very new sets may be missing.
+        </div>
         <div id="aiUsageBar" class="ai-usage-bar" hidden></div>
       </div>
     </div>
@@ -714,6 +738,6 @@
     }).catch(() => { /* non-fatal — passkeys will show an error if unavailable */ });
   </script>
 
-  <script src="app.js?v=3dfaa77c"></script>
+  <script src="app.js?v=0fdb9b9f"></script>
 </body>
 </html>
