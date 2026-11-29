@@ -3170,21 +3170,21 @@ function initP9() {
   // ESC handled globally by _modalStore
 
   async function loadAiUsage() {
-    try {
-      const res = await fetch(API_BASE + '/api/ai/usage', { credentials: 'include' });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!data.ai_enabled) {
-        aiUsageBar.hidden = false;
-        aiUsageBar.textContent = 'AI search is coming soon for your account.';
-        return;
-      }
-      const pct = Math.min(100, Math.round((data.cost_usd_this_month / data.monthly_limit_usd) * 100));
+    // apiCall() adds Authorization: Bearer from localStorage — required on iOS
+    // where ITP blocks cross-site cookies (credentials:'include' alone fails).
+    const r = await apiCall('/api/ai/usage');
+    if (!r.ok) return;
+    const data = r.data;
+    if (!data?.ai_enabled) {
       aiUsageBar.hidden = false;
-      aiUsageBar.textContent =
-        `This month: $${data.cost_usd_this_month.toFixed(4)} of $${data.monthly_limit_usd.toFixed(2)} ` +
-        `(${data.requests_this_month} request${data.requests_this_month === 1 ? '' : 's'}, ${pct}% used)`;
-    } catch (_) { /* non-fatal */ }
+      aiUsageBar.textContent = 'AI search is coming soon for your account.';
+      return;
+    }
+    const pct = Math.min(100, Math.round((data.cost_usd_this_month / data.monthly_limit_usd) * 100));
+    aiUsageBar.hidden = false;
+    aiUsageBar.textContent =
+      `This month: $${data.cost_usd_this_month.toFixed(4)} of $${data.monthly_limit_usd.toFixed(2)} ` +
+      `(${data.requests_this_month} request${data.requests_this_month === 1 ? '' : 's'}, ${pct}% used)`;
   }
 
   async function runAiSearch() {
@@ -3197,19 +3197,20 @@ function initP9() {
     aiStatus.textContent = 'Thinking…';
 
     try {
-      const res = await fetch(API_BASE + '/api/ai/search', {
+      // apiCall() adds Authorization: Bearer from localStorage — required on iOS
+      // where ITP blocks cross-site cookies (credentials:'include' alone fails).
+      const r = await apiCall('/api/ai/search', {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query }),
+        body: { query },
       });
-      const data = await res.json();
 
-      if (!res.ok) {
+      if (!r.ok) {
         aiStatus.className = 'ai-search-status error';
-        aiStatus.textContent = data.error || 'AI search failed. Please try again.';
+        aiStatus.textContent = r.error || 'AI search failed. Please try again.';
         return;
       }
+
+      const data = r.data;
 
       // Fill the browser query and trigger search
       const browserQuery = document.getElementById('browserQuery');
@@ -3233,7 +3234,7 @@ function initP9() {
       // Show explanation, then close
       if (data.explanation) {
         aiStatus.className = 'ai-search-status';
-        aiStatus.textContent = `🔍 ${data.scryfall_query} — ${data.explanation}`;
+        aiStatus.textContent = `${data.scryfall_query} — ${data.explanation}`;
         setTimeout(closeAiModal, 2500);
       } else {
         closeAiModal();
