@@ -1958,3 +1958,106 @@ html.phase-6 .p6-feature { display: revert !important; }
   min-width: 44px; /* 44px tap target */
   white-space: nowrap;
 }
+
+/* P9: AI search modal */
+.ai-search-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.72);
+  z-index: 998;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 56px 16px 16px;
+  -webkit-tap-highlight-color: transparent;
+}
+.ai-search-modal[hidden] { display: none; }
+.ai-search-inner {
+  width: 100%;
+  max-width: 480px;
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: 0 12px 48px rgba(0,0,0,.72);
+}
+.ai-search-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 14px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  font-size: .9rem;
+}
+.ai-search-header .bmc-close {
+  margin-left: auto;
+}
+.ai-search-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ai-search-label {
+  font-size: .84rem;
+  color: var(--text-muted);
+}
+.ai-search-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 16px; /* >= 16px: prevents iOS Safari autozoom */
+  font-family: inherit;
+  padding: 10px 12px;
+  resize: vertical;
+  outline: none;
+  line-height: 1.5;
+}
+.ai-search-textarea:focus {
+  border-color: var(--accent);
+}
+.ai-search-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.ai-search-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 16px; /* >= 16px: prevents iOS Safari autozoom */
+  padding: 10px 20px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  cursor: pointer;
+  font-weight: 600;
+  transition: opacity .15s;
+}
+.ai-search-btn:disabled {
+  opacity: .5;
+  cursor: default;
+}
+.ai-search-status {
+  font-size: .84rem;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  line-height: 1.5;
+}
+.ai-search-status.error {
+  border-color: var(--red, #e55);
+  color: var(--red, #e55);
+}
+.ai-usage-bar {
+  font-size: .78rem;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

@@ -1155,8 +1155,8 @@ function initApp() {
   // P8 features
   if (PHASE >= 8) initP8();
 
-  // P9 features
-  if (PHASE >= 9) initP9();
+  // P9 features (AI search — gated at p=5 per originator directive)
+  if (PHASE >= 5) initP9();
 }
 
 // ── P2: Copy deck button + recent decks init ─────────────────────────────────
@@ -2953,17 +2953,138 @@ function initP8() {
   maybeRestoreSession();
 }
 
-// ── P9: AI search (coming soon) ───────────────────────────────────────────────
+// ── P9: AI search ─────────────────────────────────────────────────────────────
 function initP9() {
   document.querySelectorAll('.p9-feature').forEach(el => {
     if (el.tagName !== 'SCRIPT') el.removeAttribute('hidden');
   });
 
-  const aiBtn = document.getElementById('browserAiBtn');
-  if (!aiBtn) return;
+  const aiBtn       = document.getElementById('browserAiBtn');
+  const aiModal     = document.getElementById('aiSearchModal');
+  const aiClose     = document.getElementById('aiSearchClose');
+  const aiInput     = document.getElementById('aiSearchInput');
+  const aiSubmit    = document.getElementById('aiSearchSubmit');
+  const aiStatus    = document.getElementById('aiSearchStatus');
+  const aiUsageBar  = document.getElementById('aiUsageBar');
 
-  aiBtn.addEventListener('click', () => {
-    showToast('AI search is coming soon');
+  if (!aiBtn || !aiModal || !aiInput || !aiSubmit) return;
+
+  let _aiTrigger = null;
+
+  function openAiModal() {
+    _aiTrigger = document.activeElement;
+    aiModal.hidden = false;
+    aiInput.focus();
+    aiStatus.hidden = true;
+    aiStatus.className = 'ai-search-status';
+    aiStatus.textContent = '';
+    loadAiUsage();
+  }
+
+  function closeAiModal() {
+    aiModal.hidden = true;
+    if (_aiTrigger && _aiTrigger.isConnected) {
+      _aiTrigger.focus();
+      _aiTrigger = null;
+    }
+  }
+
+  aiBtn.addEventListener('click', openAiModal);
+  if (aiClose) aiClose.addEventListener('click', closeAiModal);
+  aiModal.addEventListener('click', e => {
+    if (e.target === aiModal) closeAiModal();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !aiModal.hidden) {
+      e.stopPropagation();
+      closeAiModal();
+    }
+  });
+
+  async function loadAiUsage() {
+    try {
+      const res = await fetch(API_BASE + '/api/ai/usage', { credentials: 'include' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data.ai_enabled) {
+        aiUsageBar.hidden = false;
+        aiUsageBar.textContent = 'AI search is coming soon for your account.';
+        return;
+      }
+      const pct = Math.min(100, Math.round((data.cost_usd_this_month / data.monthly_limit_usd) * 100));
+      aiUsageBar.hidden = false;
+      aiUsageBar.textContent =
+        `This month: $${data.cost_usd_this_month.toFixed(4)} of $${data.monthly_limit_usd.toFixed(2)} ` +
+        `(${data.requests_this_month} request${data.requests_this_month === 1 ? '' : 's'}, ${pct}% used)`;
+    } catch (_) { /* non-fatal */ }
+  }
+
+  async function runAiSearch() {
+    const query = aiInput.value.trim();
+    if (!query) { aiInput.focus(); return; }
+
+    aiSubmit.disabled = true;
+    aiStatus.hidden = false;
+    aiStatus.className = 'ai-search-status';
+    aiStatus.textContent = 'Thinking…';
+
+    try {
+      const res = await fetch(API_BASE + '/api/ai/search', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        aiStatus.className = 'ai-search-status error';
+        aiStatus.textContent = data.error || 'AI search failed. Please try again.';
+        return;
+      }
+
+      // Fill the browser query and trigger search
+      const browserQuery = document.getElementById('browserQuery');
+      if (browserQuery) {
+        browserQuery.value = data.scryfall_query;
+        browserQuery.dispatchEvent(new Event('input', { bubbles: true }));
+        clearTimeout(_browserSearchTimer);
+        triggerBrowserSearch();
+      }
+
+      // Update usage bar
+      if (data.usage) {
+        const u = data.usage;
+        const pct = Math.min(100, Math.round((u.cost_usd_this_month / u.monthly_limit_usd) * 100));
+        aiUsageBar.hidden = false;
+        aiUsageBar.textContent =
+          `This month: $${u.cost_usd_this_month.toFixed(4)} of $${u.monthly_limit_usd.toFixed(2)} ` +
+          `(${u.requests_this_month} request${u.requests_this_month === 1 ? '' : 's'}, ${pct}% used)`;
+      }
+
+      // Show explanation, then close
+      if (data.explanation) {
+        aiStatus.className = 'ai-search-status';
+        aiStatus.textContent = `🔍 ${data.scryfall_query} — ${data.explanation}`;
+        setTimeout(closeAiModal, 2500);
+      } else {
+        closeAiModal();
+      }
+
+    } catch (err) {
+      aiStatus.className = 'ai-search-status error';
+      aiStatus.textContent = 'Network error. Please try again.';
+    } finally {
+      aiSubmit.disabled = false;
+    }
+  }
+
+  aiSubmit.addEventListener('click', runAiSearch);
+  aiInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      runAiSearch();
+    }
   });
 }
 
