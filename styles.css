@@ -1725,6 +1725,15 @@ html.phase-6 .p6-feature { display: revert !important; }
   color: var(--dim);
   font-size: .75rem;
 }
+.username-availability {
+  display: block;
+  font-size: .78rem;
+  margin-top: 3px;
+  min-height: 1.2em;
+}
+.username-availability.checking { color: var(--dim, #888); }
+.username-availability.available { color: var(--success, #4a9e5c); }
+.username-availability.taken     { color: var(--danger, #e06060); }
 .account-input {
   background: var(--surface);
   border: 1px solid var(--border);

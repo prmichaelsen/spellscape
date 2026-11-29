@@ -2987,6 +2987,49 @@ function initP8() {
     }
   });
 
+  // Live username-availability check (debounced 400ms)
+  {
+    const regInput = document.getElementById('registerUsername');
+    const availEl  = document.getElementById('usernameAvailability');
+    let _availTimer = null;
+    regInput?.addEventListener('input', () => {
+      clearTimeout(_availTimer);
+      const v = regInput.value.trim();
+      if (!availEl) return;
+      if (v.length < 2) {
+        availEl.textContent = '';
+        availEl.className = 'username-availability';
+        return;
+      }
+      availEl.textContent = 'Checking…';
+      availEl.className = 'username-availability checking';
+      _availTimer = setTimeout(async () => {
+        if (regInput.value.trim() !== v) return;
+        try {
+          const res = await fetch(`${API_BASE}/api/auth/is-username-available`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: v }),
+          });
+          const data = await res.json();
+          if (regInput.value.trim() !== v) return;
+          if (data.available) {
+            availEl.textContent = 'Available';
+            availEl.className = 'username-availability available';
+          } else {
+            availEl.textContent = 'Taken';
+            availEl.className = 'username-availability taken';
+          }
+        } catch (_) {
+          if (regInput.value.trim() === v) {
+            availEl.textContent = '';
+            availEl.className = 'username-availability';
+          }
+        }
+      }, 400);
+    });
+  }
+
   // Register
   document.getElementById('accountRegisterBtn')?.addEventListener('click', async () => {
     setAccountMsg('registerMsg', '');
