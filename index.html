@@ -10,7 +10,7 @@
   <!-- prevent Dark Reader from inverting card-art colors (we're already dark) -->
   <meta name="darkreader-lock" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=50215a9e" />
+  <link rel="stylesheet" href="styles.css?v=c74bacb4" />
 </head>
 <body>
   <!-- Skip navigation for keyboard users -->
@@ -535,6 +535,19 @@
         </button>
       </div>
       <div class="img-preview-options" id="imgPreviewOptions">
+        <!-- Layout switcher: Stacked | Grid -->
+        <div class="img-layout-switch" role="group" aria-label="Image layout">
+          <button class="img-layout-btn active" id="imgLayoutStacked"
+                  aria-pressed="true">Stacked</button>
+          <button class="img-layout-btn" id="imgLayoutGrid"
+                  aria-pressed="false">Grid</button>
+        </div>
+        <!-- Grid column count (shown only in Grid layout) -->
+        <label class="img-toggle-label img-col-count-label" id="imgColCountLabel" hidden>
+          <span>Columns</span>
+          <input type="number" id="imgGridCols" min="4" max="12" value="8"
+                 style="width:3.5em;text-align:center" />
+        </label>
         <label class="img-toggle-label">
           <input type="checkbox" id="imgIncludeSideboard" checked />
           Include sideboard
@@ -701,6 +714,6 @@
     }).catch(() => { /* non-fatal — passkeys will show an error if unavailable */ });
   </script>
 
-  <script src="app.js?v=5a1b5148"></script>
+  <script src="app.js?v=79c94897"></script>
 </body>
 </html>

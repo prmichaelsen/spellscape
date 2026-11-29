@@ -5042,6 +5042,202 @@ async function generateDeckImage(mainEntries, sbEntries, cardMap, meta, options)
 }
 
 /**
+ * Generate a Grid-layout PNG blob: every unique card fully visible in a grid.
+ * @param {Array}  mainEntries       - [{qty, name, ...}]
+ * @param {Array}  sbEntries         - [{qty, name, ...}]
+ * @param {Map}    cardMap           - name-lowercase → Scryfall card object
+ * @param {Object} meta             - { deckName, cardCount }
+ * @param {Object} [options]        - { includeSideboard, numCols, showHeader }
+ * @returns {Promise<Blob>}
+ */
+async function generateGridImage(mainEntries, sbEntries, cardMap, meta, options) {
+  const { deckName = '', cardCount = 0 } = meta || {};
+  const { includeSideboard = true, numCols: numColsOpt, showHeader = true } = options || {};
+
+  const activeSb = (includeSideboard && sbEntries.length > 0) ? sbEntries : [];
+
+  // ── 1. Build ordered unique-card lists ──────────────────────────
+  // Order main by mana value column then name (same as deck view)
+  const mainUnique = [];
+  const seenMain   = new Set();
+  for (const k of COLUMN_KEYS) {
+    const inCol = mainEntries.filter(e => {
+      const c = cardMap.get(e.name.toLowerCase());
+      return getColumnKey(c) === k;
+    }).sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of inCol) {
+      if (!seenMain.has(entry.name.toLowerCase())) {
+        seenMain.add(entry.name.toLowerCase());
+        mainUnique.push({ entry, card: cardMap.get(entry.name.toLowerCase()) });
+      }
+    }
+  }
+
+  const sbUnique = [];
+  const seenSb   = new Set();
+  for (const entry of activeSb) {
+    const key = entry.name.toLowerCase();
+    if (!seenSb.has(key)) {
+      seenSb.add(key);
+      sbUnique.push({ entry, card: cardMap.get(key) });
+    }
+  }
+
+  // ── 2. Pre-fetch images ──────────────────────────────────────────
+  const allUrls = new Set();
+  for (const { card } of [...mainUnique, ...sbUnique]) {
+    const url = getImageUrl(card);
+    if (url) allUrls.add(url);
+  }
+  await Promise.all([...allUrls].map(_loadCrossOriginImage));
+
+  // ── 3. Layout constants ──────────────────────────────────────────
+  const DPR      = 2;
+  const CARD_W   = 148;
+  const CARD_H   = Math.round(CARD_W * 680 / 488); // ≈ 206
+  const GAP      = Math.round(CARD_W * 0.02);       // 2% of card width ≈ 3px
+  const PAD      = 20;
+  const HDR_H    = showHeader ? 56 : 0;
+  const FTR_H    = 22;
+  const SEC_GAP  = 24; // gap between main grid and sideboard section
+
+  // Auto column count: target ~4:3 landscape
+  const autoNCols = Math.max(4, Math.min(12, Math.round(Math.sqrt(mainUnique.length) * 1.5)));
+  const numCols   = typeof numColsOpt === 'number'
+    ? Math.max(4, Math.min(12, numColsOpt))
+    : autoNCols;
+
+  const tileW     = CARD_W;
+  const tileH     = CARD_H;
+  const rowW      = numCols * (tileW + GAP) - GAP;
+  const mainRows  = Math.ceil(mainUnique.length / numCols);
+  const mainH     = mainRows * (tileH + GAP) - (mainRows > 0 ? GAP : 0);
+
+  // Sideboard section dimensions
+  const sbRows    = sbUnique.length > 0 ? Math.ceil(sbUnique.length / numCols) : 0;
+  const sbSecH    = sbUnique.length > 0
+    ? SEC_GAP + 20 /* label */ + sbRows * (tileH + GAP) - GAP
+    : 0;
+
+  const rawW  = PAD + rowW + PAD;
+  const rawH  = (HDR_H > 0 ? HDR_H + GAP : 0)
+              + PAD + mainH + sbSecH + PAD + FTR_H;
+
+  // Apply 8192px per-side iOS canvas limit
+  const maxLogical = Math.floor(8192 / DPR);
+  const scale      = Math.min(1, maxLogical / Math.max(rawW, rawH));
+  const canvasW    = Math.round(rawW  * scale);
+  const canvasH    = Math.round(rawH  * scale);
+
+  // ── 4. Create canvas ─────────────────────────────────────────────
+  const canvas  = document.createElement('canvas');
+  canvas.width  = canvasW * DPR;
+  canvas.height = canvasH * DPR;
+  const ctx     = canvas.getContext('2d');
+  ctx.scale(DPR * scale, DPR * scale);
+  ctx.clearRect(0, 0, rawW, rawH);
+
+  // ── 5. Header ────────────────────────────────────────────────────
+  if (showHeader && HDR_H > 0) {
+    ctx.fillStyle = 'rgba(27,24,40,.9)';
+    _roundRectPath(ctx, 0, 0, rawW, HDR_H, 10);
+    ctx.fill();
+
+    const tSize = Math.min(20, Math.round(HDR_H * 0.38));
+    ctx.textBaseline = 'middle';
+    ctx.textAlign    = 'left';
+    ctx.font         = `800 ${tSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
+    ctx.fillStyle    = '#ede9f9';
+    ctx.fillText(deckName || 'Untitled Deck', PAD, HDR_H * 0.38);
+    ctx.font      = `${Math.round(HDR_H * 0.28)}px -apple-system, sans-serif`;
+    ctx.fillStyle = '#9896b2';
+    ctx.fillText(`${cardCount} Cards`, PAD, HDR_H * 0.72);
+
+    ctx.textAlign = 'right';
+    ctx.font      = `800 ${Math.round(HDR_H * 0.38)}px -apple-system, sans-serif`;
+    ctx.fillStyle = '#c084fc';
+    ctx.fillText('Spellscape', rawW - PAD, HDR_H * 0.38);
+  }
+
+  // ── 6. Draw tile helper ──────────────────────────────────────────
+  async function drawTile(item, col, row, topY) {
+    const tx = PAD + col * (tileW + GAP);
+    const ty = topY + row * (tileH + GAP);
+    const { entry, card } = item;
+    const url   = getImageUrl(card);
+    const imgEl = await _loadCrossOriginImage(url);
+
+    ctx.save();
+    _roundRectPath(ctx, tx, ty, tileW, tileH, 6);
+    ctx.clip();
+    if (imgEl) {
+      ctx.drawImage(imgEl, tx, ty, tileW, tileH);
+    } else {
+      ctx.fillStyle = '#252236';
+      ctx.fillRect(tx, ty, tileW, tileH);
+      ctx.textAlign    = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font         = `10px -apple-system, sans-serif`;
+      ctx.fillStyle    = '#9896b2';
+      const label = entry.name.length > 16 ? entry.name.slice(0, 15) + '…' : entry.name;
+      ctx.fillText(label, tx + tileW / 2, ty + tileH / 2);
+    }
+    ctx.restore();
+
+    // Quantity badge
+    const badgeText = `x${entry.qty}`;
+    const badgeX    = tx + tileW - 5;
+    const badgeY    = ty + 26;
+    ctx.textAlign    = 'right';
+    ctx.textBaseline = 'top';
+    ctx.font         = `800 15px -apple-system, sans-serif`;
+    ctx.fillStyle    = '#fff';
+    _outlinedText(ctx, badgeText, badgeX, badgeY);
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  // ── 7. Draw main grid ────────────────────────────────────────────
+  const mainTop = (HDR_H > 0 ? HDR_H + GAP : 0) + PAD;
+  for (let i = 0; i < mainUnique.length; i++) {
+    const col = i % numCols;
+    const row = Math.floor(i / numCols);
+    await drawTile(mainUnique[i], col, row, mainTop);
+  }
+
+  // ── 8. Draw sideboard section ────────────────────────────────────
+  if (sbUnique.length > 0) {
+    const sbTop = mainTop + mainH + SEC_GAP;
+    // Label
+    ctx.textAlign    = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font         = `600 12px -apple-system, sans-serif`;
+    ctx.fillStyle    = '#6b6a8a';
+    const sbQty = activeSb.reduce((s, e) => s + e.qty, 0);
+    ctx.fillText(`SIDEBOARD · ${sbQty}`, PAD, sbTop + 12);
+
+    const sbGridTop = sbTop + 20;
+    for (let i = 0; i < sbUnique.length; i++) {
+      const col = i % numCols;
+      const row = Math.floor(i / numCols);
+      await drawTile(sbUnique[i], col, row, sbGridTop);
+    }
+  }
+
+  // ── 9. Footer ────────────────────────────────────────────────────
+  const footerY = rawH - FTR_H / 2;
+  ctx.font         = `10px -apple-system, sans-serif`;
+  ctx.textAlign    = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle    = 'rgba(255,255,255,.35)';
+  ctx.fillText(
+    'spellscape · prmichaelsen.github.io/spellscape · card data: scryfall.com',
+    rawW / 2, footerY
+  );
+
+  return new Promise(resolve => canvas.toBlob(blob => resolve(blob), 'image/png'));
+}
+
+/**
  * Wire the Get Image button, the preview modal, and copy/save actions.
  * Called by initP3().
  */
@@ -5075,6 +5271,38 @@ function initGetImageModal() {
     errorEl.hidden      = false;
   }
 
+  // ── Layout switcher: Stacked | Grid ────────────────────────────
+  const stackedBtn    = document.getElementById('imgLayoutStacked');
+  const gridBtn       = document.getElementById('imgLayoutGrid');
+  const colCountLabel = document.getElementById('imgColCountLabel');
+  const colCountInput = document.getElementById('imgGridCols');
+
+  // Remember last layout
+  let _layout = 'stacked';
+  try {
+    const saved = localStorage.getItem('spellscape-img-layout');
+    if (saved === 'grid') _layout = 'grid';
+  } catch (_) {}
+
+  function _syncLayoutUI() {
+    const isGrid = _layout === 'grid';
+    if (stackedBtn) { stackedBtn.classList.toggle('active', !isGrid); stackedBtn.setAttribute('aria-pressed', String(!isGrid)); }
+    if (gridBtn)    { gridBtn.classList.toggle('active', isGrid); gridBtn.setAttribute('aria-pressed', String(isGrid)); }
+    if (colCountLabel) colCountLabel.hidden = !isGrid;
+  }
+  _syncLayoutUI();
+
+  if (stackedBtn) stackedBtn.addEventListener('click', () => {
+    _layout = 'stacked';
+    _syncLayoutUI();
+    try { localStorage.setItem('spellscape-img-layout', 'stacked'); } catch (_) {}
+  });
+  if (gridBtn) gridBtn.addEventListener('click', () => {
+    _layout = 'grid';
+    _syncLayoutUI();
+    try { localStorage.setItem('spellscape-img-layout', 'grid'); } catch (_) {}
+  });
+
   // "Include sideboard" toggle — persist to localStorage
   const sbToggle = document.getElementById('imgIncludeSideboard');
   if (sbToggle) {
@@ -5100,16 +5328,29 @@ function initGetImageModal() {
     const deckName       = _lastDeckName;
     const username       = _p8User?.username || '';
     const includeSideboard = sbToggle ? sbToggle.checked : true;
+    const numCols        = colCountInput
+      ? parseInt(colCountInput.value, 10) || 8
+      : 8;
 
     let blob;
     try {
-      blob = await generateDeckImage(
-        _lastMainEntries,
-        _lastSbEntries || [],
-        _lastCardMap,
-        { deckName, username, cardCount: totalQty },
-        { includeSideboard }
-      );
+      if (_layout === 'grid') {
+        blob = await generateGridImage(
+          _lastMainEntries,
+          _lastSbEntries || [],
+          _lastCardMap,
+          { deckName, cardCount: totalQty },
+          { includeSideboard, numCols, showHeader: true }
+        );
+      } else {
+        blob = await generateDeckImage(
+          _lastMainEntries,
+          _lastSbEntries || [],
+          _lastCardMap,
+          { deckName, username, cardCount: totalQty },
+          { includeSideboard }
+        );
+      }
     } catch (err) {
       showError('Image generation failed: ' + (err.message || 'Unknown error'));
       return;
@@ -5155,11 +5396,13 @@ function initGetImageModal() {
     });
   }
 
-  // Save image (share sheet on iOS, download elsewhere)
+  // Save image — filename includes layout suffix
   if (saveBtn) {
     saveBtn.addEventListener('click', async () => {
       if (!_lastBlob) return;
-      const filename = (_lastDeckName || 'deck').replace(/[^\w\s-]/g, '').trim() + '.png';
+      const baseName = (_lastDeckName || 'deck').replace(/[^\w\s-]/g, '').trim();
+      const suffix   = _layout === 'grid' ? '-grid' : '-stacked';
+      const filename = baseName + suffix + '.png';
       // iOS Safari: use Web Share API with file
       if (navigator.share && navigator.canShare) {
         const file = new File([_lastBlob], filename, { type: 'image/png' });
