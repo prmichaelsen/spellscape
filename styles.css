@@ -1482,26 +1482,25 @@ html.phase-6 .p6-feature { display: revert !important; }
   font-weight: 600;
 }
 
-/* Format chips */
-.stats-fmt-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+/* Format — compact select */
+.stats-fmt-section {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
 }
-.fmt-chip {
-  padding: 4px 10px;
-  border-radius: 20px;
+.stats-fmt-select {
+  flex: 1;
+  max-width: 200px;
+  min-width: 140px;
+  font-size: 16px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--elevated);
-  color: var(--dim);
-  font-size: .78rem;
+  color: var(--text);
   cursor: pointer;
   touch-action: manipulation;
-}
-.fmt-chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  appearance: auto;
 }
 
 /* Counts row — 2×2 grid on mobile, single row on wider screens */
@@ -1626,21 +1625,54 @@ html.phase-6 .p6-feature { display: revert !important; }
   gap: 2px;
 }
 .stats-type-row {
+  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 4px 0;
-  border-bottom: 1px solid rgba(255,255,255,.04);
+  padding: 5px 6px;
+  border-radius: 4px;
+  overflow: hidden;
 }
-.stats-type-name { font-size: .88rem; color: var(--text); font-weight: 600; }
-.stats-type-cnt  { font-size: .88rem; color: var(--dim); }
+.stats-type-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  background: rgba(249,115,22,.14);
+  border-radius: 4px;
+  pointer-events: none;
+  transition: width .3s;
+}
+.stats-type-name {
+  position: relative;
+  font-size: .88rem;
+  color: var(--text);
+  font-weight: 600;
+  z-index: 1;
+}
+.stats-type-cnt {
+  position: relative;
+  font-size: .88rem;
+  color: var(--dim);
+  z-index: 1;
+}
 .stats-subtype-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 2px 0 2px 14px;
+  padding: 2px 6px 2px 20px;
 }
 .stats-subtype-name { font-size: .78rem; color: var(--dim); }
+.stats-subtype-toggle {
+  font-size: .75rem;
+  color: var(--accent);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px 6px 2px 20px;
+  text-align: left;
+  touch-action: manipulation;
+}
 
 /* Price + legality side-by-side blocks */
 .stats-price-legal-row {

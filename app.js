@@ -2312,36 +2312,36 @@ function renderFullStats() {
   const mainEntries = [...(dl.commander || []), ...dl.main];
   const cardMap = _liveCardMap;
 
-  // Format selector row
+  // Format selector row — compact select control instead of multi-row chips
   const fmtSection = document.createElement('div');
-  fmtSection.className = 'stats-section';
-  const fmtLabel = document.createElement('div');
+  fmtSection.className = 'stats-section stats-fmt-section';
+  const fmtLabel = document.createElement('label');
   fmtLabel.className = 'stats-section-title';
   fmtLabel.textContent = 'Format';
-  const fmtRow = document.createElement('div');
-  fmtRow.className = 'stats-fmt-row';
+  fmtLabel.setAttribute('for', 'statsFmtSelect');
+  const fmtSel = document.createElement('select');
+  fmtSel.id = 'statsFmtSelect';
+  fmtSel.className = 'stats-fmt-select';
   const fmtOptions = ['', 'standard', 'pioneer', 'modern', 'legacy', 'vintage', 'pauper', 'commander', 'historic', 'alchemy', 'brawl', 'timeless'];
-  const fmtLabels = { '': 'Any', standard: 'Standard', pioneer: 'Pioneer', modern: 'Modern', legacy: 'Legacy', vintage: 'Vintage', pauper: 'Pauper', commander: 'Commander', historic: 'Historic', alchemy: 'Alchemy', brawl: 'Brawl', timeless: 'Timeless' };
+  const fmtLabels = { '': 'Any format', standard: 'Standard', pioneer: 'Pioneer', modern: 'Modern', legacy: 'Legacy', vintage: 'Vintage', pauper: 'Pauper', commander: 'Commander', historic: 'Historic', alchemy: 'Alchemy', brawl: 'Brawl', timeless: 'Timeless' };
   for (const fmt of fmtOptions) {
-    const btn = document.createElement('button');
-    btn.className = 'fmt-chip' + (_selectedFormat === fmt ? ' active' : '');
-    btn.textContent = fmtLabels[fmt];
-    btn.addEventListener('click', () => {
-      _selectedFormat = fmt;
-      try { localStorage.setItem('spellscape-format', fmt); } catch (e) { /* ignore */ }
-      // Update the browser panel format select too
-      const sel = document.getElementById('formatSelect');
-      if (sel) sel.value = fmt;
-      // Re-render stats modal with new format
-      renderFullStats();
-      // Update deck highlighting
-      applyFormatHighlighting();
-      updateIllegalWarning(mainEntries);
-      updateBrowserDiamonds();
-    });
-    fmtRow.appendChild(btn);
+    const opt = document.createElement('option');
+    opt.value = fmt;
+    opt.textContent = fmtLabels[fmt];
+    if (fmt === _selectedFormat) opt.selected = true;
+    fmtSel.appendChild(opt);
   }
-  fmtSection.append(fmtLabel, fmtRow);
+  fmtSel.addEventListener('change', () => {
+    _selectedFormat = fmtSel.value;
+    try { localStorage.setItem('spellscape-format', _selectedFormat); } catch (e) { /* ignore */ }
+    const sel = document.getElementById('formatSelect');
+    if (sel) sel.value = _selectedFormat;
+    renderFullStats();
+    applyFormatHighlighting();
+    updateIllegalWarning(mainEntries);
+    updateBrowserDiamonds();
+  });
+  fmtSection.append(fmtLabel, fmtSel);
   body.appendChild(fmtSection);
 
   // Counts section: total, creatures, non-creatures
@@ -2529,24 +2529,40 @@ function renderFullStats() {
   const typeList = document.createElement('div');
   typeList.className = 'stats-type-list';
   const typeOrder = ['Creature', 'Sorcery', 'Instant', 'Enchantment', 'Artifact', 'Planeswalker', 'Land', 'Battle'];
+  const totalMain = mainEntries.reduce((s, e) => s + e.qty, 0);
+  const maxTypeCount = Math.max(...typeOrder.map(t => typeCounts[t] || 0), 1);
   for (const mt of typeOrder) {
     if (!typeCounts[mt]) continue;
+    const count = typeCounts[mt];
+    const pct = Math.max(4, Math.round((count / maxTypeCount) * 100));
+
     const row = document.createElement('div');
     row.className = 'stats-type-row';
+
+    // Bar background
+    const bar = document.createElement('div');
+    bar.className = 'stats-type-bar';
+    bar.style.width = pct + '%';
+    row.appendChild(bar);
+
     const label = document.createElement('span');
     label.className = 'stats-type-name';
     label.textContent = mt;
     const cnt = document.createElement('span');
     cnt.className = 'stats-type-cnt';
-    cnt.textContent = typeCounts[mt];
+    cnt.textContent = count;
     row.append(label, cnt);
     typeList.appendChild(row);
 
-    // Top subtypes
+    // Subtypes — collapsed by default if > 4
     if (subtypeCounts[mt]) {
       const sorted = Object.entries(subtypeCounts[mt])
-        .sort(([, a], [, b]) => b - a).slice(0, 5);
-      for (const [st, count] of sorted) {
+        .sort(([, a], [, b]) => b - a);
+      const COLLAPSE_THRESHOLD = 4;
+      const always = sorted.slice(0, COLLAPSE_THRESHOLD);
+      const extra = sorted.slice(COLLAPSE_THRESHOLD);
+
+      for (const [st, count] of always) {
         const sub = document.createElement('div');
         sub.className = 'stats-subtype-row';
         const slbl = document.createElement('span');
@@ -2557,6 +2573,38 @@ function renderFullStats() {
         scnt.textContent = count;
         sub.append(slbl, scnt);
         typeList.appendChild(sub);
+      }
+
+      if (extra.length > 0) {
+        const extraWrap = document.createElement('div');
+        extraWrap.className = 'stats-subtype-extra';
+        extraWrap.hidden = true;
+        for (const [st, count] of extra) {
+          const sub = document.createElement('div');
+          sub.className = 'stats-subtype-row';
+          const slbl = document.createElement('span');
+          slbl.className = 'stats-subtype-name';
+          slbl.textContent = st;
+          const scnt = document.createElement('span');
+          scnt.className = 'stats-type-cnt';
+          scnt.textContent = count;
+          sub.append(slbl, scnt);
+          extraWrap.appendChild(sub);
+        }
+        const toggle = document.createElement('button');
+        toggle.className = 'stats-subtype-toggle';
+        const updateLabel = () => {
+          toggle.textContent = extraWrap.hidden
+            ? `Show ${extra.length} more...`
+            : 'Show less';
+        };
+        updateLabel();
+        toggle.addEventListener('click', () => {
+          extraWrap.hidden = !extraWrap.hidden;
+          updateLabel();
+        });
+        typeList.appendChild(extraWrap);
+        typeList.appendChild(toggle);
       }
     }
   }
