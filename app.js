@@ -197,7 +197,8 @@ function getColumnKey(card) {
 // everything else (generic, tap, hybrid, phyrexian) gets gray.
 const MANA_COLOR_BG   = { W:'#f5f0de', U:'#3b82f6', B:'#2a1f38', R:'#ef4444', G:'#22c55e' };
 const MANA_COLOR_TEXT = { W:'rgba(0,0,0,.8)', U:'#fff', B:'#c8b8d0', R:'#fff', G:'rgba(0,0,0,.8)' };
-const MANA_LABEL = { T:'↷', Q:'↺', E:'◈', S:'❄', P:'Φ' };
+// Plain letter labels for special mana symbols — no emoji/unicode dingbats
+const MANA_LABEL = { T:'T', Q:'Q', E:'E', S:'S', P:'P' };
 
 function renderManaText(text, container) {
   // Split on {…} groups, keeping them as tokens
@@ -362,16 +363,23 @@ function makeCardEntry(entry, card) {
   // P4: collection ownership badge (bottom-left corner)
   if (PHASE >= 4) {
     const cb = document.createElement('button');
-    cb.className = 'collect-badge' + (getCollectionStatus(entry.name) ? ' owned' : '');
+    const ownedNow = getCollectionStatus(entry.name);
+    cb.className = 'collect-badge' + (ownedNow ? ' owned' : '');
     cb.type = 'button';
     cb.setAttribute('aria-label', `Mark ${entry.name} as owned`);
-    cb.textContent = getCollectionStatus(entry.name) ? '✓' : '·';
+    // SVG check for owned; dash for not-owned (no emoji)
+    function cbSvg(owned) {
+      return owned
+        ? '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>'
+        : '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+    }
+    cb.innerHTML = cbSvg(ownedNow);
     cb.addEventListener('click', e => {
       e.stopPropagation();
       toggleCollectionCard(entry.name);
       const owned = getCollectionStatus(entry.name);
       cb.classList.toggle('owned', owned);
-      cb.textContent = owned ? '✓' : '·';
+      cb.innerHTML = cbSvg(owned);
     });
     wrapper.appendChild(cb);
   }
@@ -757,7 +765,7 @@ function makeManaBaseBlock(mainEntries, cardMap) {
     val.textContent = `${landCount} · try ~${hi}`;
     val.classList.add('warn');
   } else {
-    val.textContent = `${landCount} ✓`;
+    val.textContent = String(landCount);
     val.classList.add('ok');
   }
   block.appendChild(val);

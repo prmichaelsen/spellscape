@@ -293,21 +293,30 @@ a:hover { text-decoration: underline; }
   pointer-events: none;
 }
 
-/* Quantity badge */
+/* Quantity badge — Arena-style: text over art below the title bar,
+   no pill, white with dark outline so it reads on any art */
 .qty-badge {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  background: rgba(0,0,0,.82);
+  top: 20px;      /* below the card's title-bar zone in the image */
+  right: 6px;
+  background: none;
   color: #fff;
-  font-size: .68rem;
-  font-weight: 700;
-  padding: 1px 5px;
-  border-radius: 999px;
+  font-size: .78rem;
+  font-weight: 800;
+  padding: 0;
+  border-radius: 0;
+  border: none;
   pointer-events: none;
-  line-height: 1.4;
-  border: 1px solid rgba(255,255,255,.12);
+  line-height: 1.2;
+  letter-spacing: .02em;
   z-index: 1;
+  /* dark outline so text reads on light or dark art */
+  text-shadow:
+     1px  1px 0 rgba(0,0,0,.9),
+    -1px -1px 0 rgba(0,0,0,.9),
+     1px -1px 0 rgba(0,0,0,.9),
+    -1px  1px 0 rgba(0,0,0,.9),
+     0    2px 4px rgba(0,0,0,.7);
 }
 
 /* ── Preview overlay ────────────────────────────────────────── */
