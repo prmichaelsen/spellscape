@@ -489,9 +489,11 @@ function makeSideboardEntry(entry, card) {
 const COLUMN_KEYS   = ['1', '2', '3', '4', '5', '6+', 'land'];
 const COLUMN_LABELS = { '1':'1', '2':'2', '3':'3', '4':'4', '5':'5', '6+':'6+', 'land':'Lands' };
 
-// P3: state kept so applyLayout can re-render on list toggle
+// P3: state kept so applyLayout can re-render on list toggle, and for canvas export
 let _lastMainEntries = null;
+let _lastSbEntries   = null;
 let _lastCardMap     = null;
+let _lastDeckName    = '';
 
 function renderMainDeck(mainEntries, cardMap) {
   _lastMainEntries = mainEntries;
@@ -597,6 +599,7 @@ function renderMainDeckList(mainEntries, cardMap) {
 
 // ── Render sideboard ─────────────────────────────────────────────────────────
 function renderSideboard(sbEntries, cardMap) {
+  _lastSbEntries = sbEntries;  // keep for canvas export
   const aside       = document.getElementById('sideboardAside');
   const countLabel  = document.getElementById('sideboardCountLabel');
   const cardsEl     = document.getElementById('sideboardCards');
@@ -618,6 +621,7 @@ function renderSideboard(sbEntries, cardMap) {
 
 // ── Update deck info in top bar ──────────────────────────────────────────────
 function updateDeckInfo(decklist) {
+  _lastDeckName = decklist.name || '';  // keep for canvas export
   const info = document.getElementById('deckInfo');
   const totalQty = decklist.main.reduce((s, e) => s + e.qty, 0);
   info.innerHTML = '';
@@ -2795,13 +2799,23 @@ async function signInWithPassword(username, password) {
   return { ok: true };
 }
 
-// Register new account (better-auth username plugin)
+// Register new account.
+//
+// better-auth's username plugin does NOT add /sign-up/username — sign-up
+// goes through /sign-up/email. We use a synthetic .invalid address
+// (username@users.spellscape.invalid) so no real email is needed or ever
+// sent. If no password is supplied, generate a random one the user never
+// sees; they will sign in via passkey after registration.
 async function registerAccount(username, password) {
-  const body = { username, name: username };
-  if (password) body.password = password;
-  const r = await apiCall('/api/auth/sign-up/username', {
+  const syntheticEmail = `${username.toLowerCase().replace(/[^a-z0-9._-]/g, '')}@users.spellscape.invalid`;
+  const finalPassword  = password || (
+    // 24-char random password from crypto — user never sees it
+    Array.from(crypto.getRandomValues(new Uint8Array(18)),
+      b => b.toString(36).padStart(2, '0')).join('').slice(0, 24)
+  );
+  const r = await apiCall('/api/auth/sign-up/email', {
     method: 'POST',
-    body,
+    body: { email: syntheticEmail, password: finalPassword, name: username, username },
   });
   if (!r.ok) return { ok: false, error: r.error };
   _p8User = { id: r.data?.user?.id, username: r.data?.user?.username || username };
