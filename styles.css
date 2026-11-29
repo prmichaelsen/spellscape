@@ -321,14 +321,103 @@ a:hover { text-decoration: underline; }
   z-index: 999;
   -webkit-tap-highlight-color: transparent;
   cursor: zoom-out;
+  overflow-y: auto;
+  padding: 16px;
+}
+.preview-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: min(90vw, 400px);
+  cursor: default;
 }
 .preview-img {
-  max-width: min(90vw, 400px);
-  max-height: 90dvh;
+  width: 100%;
+  max-height: 70dvh;
+  object-fit: contain;
   border-radius: 14px;
   box-shadow: 0 12px 48px rgba(0,0,0,.7);
   pointer-events: none;
   -webkit-user-drag: none;
+  display: block;
+}
+
+/* ── P3: Card detail panel (oracle text, type, mana cost) ────── */
+.preview-details {
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: .78rem;
+  line-height: 1.5;
+}
+.pd-mana  { color: var(--accent2); font-weight: 600; letter-spacing: .04em; }
+.pd-type  { color: var(--dim); font-weight: 500;
+            border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.pd-oracle { color: var(--text); white-space: pre-line; }
+.pd-flavor {
+  color: var(--muted); font-style: italic;
+  border-top: 1px solid var(--border); padding-top: 6px; font-size: .72rem;
+}
+.pd-stat  { color: var(--dim); font-weight: 700; text-align: right; }
+
+/* ── P3: Text list view ──────────────────────────────────────── */
+.columns-scroll-area.layout-list {
+  flex-direction: column;
+  overflow-x: hidden;
+  gap: 0;
+  padding: 16px;
+  align-items: stretch;
+}
+.list-column { margin-bottom: 20px; }
+.list-col-header {
+  font-size: .68rem;
+  font-weight: 700;
+  color: var(--dim);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  padding: 4px 0 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+.list-card-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.list-card-row.clickable { cursor: pointer; }
+.list-qty  { font-size: .72rem; font-weight: 700; color: var(--accent2);
+             min-width: 18px; text-align: right; flex-shrink: 0; }
+.list-name { font-size: .82rem; color: var(--text); }
+.list-card-row.clickable:hover .list-name { color: var(--accent2); }
+
+/* ── P3: .p3-feature hidden below P3 ────────────────────────── */
+.p3-feature { display: none !important; }
+html.phase-3 .p3-feature { display: revert !important; }
+
+/* ── P3: Print stylesheet ────────────────────────────────────── */
+@media print {
+  .top-bar, .import-panel, .status-bar, .stats-strip,
+  .sideboard-aside, .site-footer, .preview-overlay,
+  .settings-wrapper, .btn-ghost, .settings-panel { display: none !important; }
+  body { background: #fff; color: #000; }
+  .deck-layout { display: block; }
+  .columns-scroll-area {
+    display: flex !important;
+    flex-wrap: wrap;
+    overflow: visible !important;
+    gap: 8px;
+    padding: 8px;
+  }
+  .mana-column { break-inside: avoid; }
+  .card-img { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
 /* ── Sideboard aside ────────────────────────────────────────── */

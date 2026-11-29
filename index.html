@@ -34,6 +34,7 @@
             <div class="settings-options">
               <button class="settings-opt" data-layout="grid">Grid</button>
               <button class="settings-opt" data-layout="row">Row</button>
+              <button class="settings-opt p3-feature" data-layout="list">List</button>
             </div>
           </div>
         </div>
@@ -63,6 +64,14 @@
           <span class="import-label">Recent</span>
           <div class="recent-list" id="recentList"></div>
         </div>
+          <!-- P3: export actions -->
+          <div class="settings-section p3-feature" id="exportSection">
+            <span class="settings-label">Export</span>
+            <div class="settings-options">
+              <button class="settings-opt" id="exportBtn">↓ .txt</button>
+              <button class="settings-opt" id="printBtn">⎙ Print</button>
+            </div>
+          </div>
       </div>
     </div>
 
@@ -86,7 +95,11 @@
     </div>
 
     <div class="preview-overlay" id="previewOverlay" hidden>
-      <img class="preview-img" id="previewImg" src="" alt="" />
+      <div class="preview-inner" id="previewInner">
+        <img class="preview-img" id="previewImg" src="" alt="" />
+        <!-- P3: card detail panel (mana cost, type, oracle text) -->
+        <div class="preview-details" id="previewDetails" hidden></div>
+      </div>
     </div>
 
     <footer class="site-footer">

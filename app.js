@@ -54,6 +54,7 @@ function getDefaultLayout() {
 let currentLayout = getDefaultLayout();
 
 function applyLayout(layout) {
+  const prev = currentLayout;
   currentLayout = layout;
   const area = document.getElementById('columnsArea');
   if (area) area.classList.toggle('layout-grid', layout === 'grid');
@@ -61,6 +62,11 @@ function applyLayout(layout) {
     btn.classList.toggle('active', btn.dataset.layout === layout);
   });
   try { localStorage.setItem(LAYOUT_KEY, layout); } catch (e) { /* ignore */ }
+
+  // P3: switching to/from list view requires a full re-render
+  if (PHASE >= 3 && _lastMainEntries && (layout === 'list' || prev === 'list')) {
+    renderMainDeck(_lastMainEntries, _lastCardMap);
+  }
 }
 
 // ── Scryfall ─────────────────────────────────────────────────────────────────
@@ -188,18 +194,78 @@ function getColumnKey(card) {
 // ── Preview ──────────────────────────────────────────────────────────────────
 let previewOpen = false;
 
-function showPreview(url, name) {
+function showPreview(url, name, card) {
   if (!url) return;
   const overlay = document.getElementById('previewOverlay');
   const img     = document.getElementById('previewImg');
   img.src = url;
   img.alt = name || '';
+
+  // P3: render oracle / type / mana cost
+  const details = document.getElementById('previewDetails');
+  if (details) {
+    if (PHASE >= 3 && card) {
+      renderPreviewDetails(card, details);
+      details.hidden = false;
+    } else {
+      details.hidden = true;
+    }
+  }
+
   overlay.hidden = false;
   previewOpen = true;
 }
 function hidePreview() {
   document.getElementById('previewOverlay').hidden = true;
+  const details = document.getElementById('previewDetails');
+  if (details) { details.innerHTML = ''; details.hidden = true; }
   previewOpen = false;
+}
+
+// P3: build card detail panel
+function renderPreviewDetails(card, panel) {
+  panel.innerHTML = '';
+  const face = card.card_faces?.[0] || card;
+
+  if (face.mana_cost) {
+    const el = document.createElement('div');
+    el.className = 'pd-mana';
+    el.textContent = face.mana_cost;
+    panel.appendChild(el);
+  }
+  const typeLine = face.type_line || card.type_line;
+  if (typeLine) {
+    const el = document.createElement('div');
+    el.className = 'pd-type';
+    el.textContent = typeLine;
+    panel.appendChild(el);
+  }
+  if (face.oracle_text) {
+    const el = document.createElement('div');
+    el.className = 'pd-oracle';
+    el.textContent = face.oracle_text;
+    panel.appendChild(el);
+  }
+  if (face.flavor_text) {
+    const el = document.createElement('div');
+    el.className = 'pd-flavor';
+    el.textContent = face.flavor_text;
+    panel.appendChild(el);
+  }
+  const power = face.power ?? card.power;
+  const tough = face.toughness ?? card.toughness;
+  const loyal = face.loyalty ?? card.loyalty;
+  if (power !== undefined && tough !== undefined) {
+    const el = document.createElement('div');
+    el.className = 'pd-stat';
+    el.textContent = `${power}/${tough}`;
+    panel.appendChild(el);
+  } else if (loyal !== undefined) {
+    const el = document.createElement('div');
+    el.className = 'pd-stat';
+    el.textContent = `◆ ${loyal}`;
+    panel.appendChild(el);
+  }
 }
 
 // ── DOM builders ─────────────────────────────────────────────────────────────
@@ -233,7 +299,7 @@ function makeCardEntry(entry, card) {
   badge.textContent = `x${entry.qty}`;
 
   wrapper.append(img, nameLabel, badge);
-  wrapper.addEventListener('click', () => showPreview(url, entry.name));
+  wrapper.addEventListener('click', () => showPreview(url, entry.name, card));
   return wrapper;
 }
 
@@ -264,7 +330,7 @@ function makeSideboardEntry(entry, card) {
 
   info.append(nameEl, qtyEl);
   wrapper.append(img, info);
-  wrapper.addEventListener('click', () => showPreview(url, entry.name));
+  wrapper.addEventListener('click', () => showPreview(url, entry.name, card));
   return wrapper;
 }
 
@@ -272,7 +338,22 @@ function makeSideboardEntry(entry, card) {
 const COLUMN_KEYS   = ['1', '2', '3', '4', '5', '6+', 'land'];
 const COLUMN_LABELS = { '1':'1', '2':'2', '3':'3', '4':'4', '5':'5', '6+':'6+', 'land':'Lands' };
 
+// P3: state kept so applyLayout can re-render on list toggle
+let _lastMainEntries = null;
+let _lastCardMap     = null;
+
 function renderMainDeck(mainEntries, cardMap) {
+  _lastMainEntries = mainEntries;
+  _lastCardMap     = cardMap;
+
+  if (PHASE >= 3 && currentLayout === 'list') {
+    renderMainDeckList(mainEntries, cardMap);
+  } else {
+    renderMainDeckImages(mainEntries, cardMap);
+  }
+}
+
+function renderMainDeckImages(mainEntries, cardMap) {
   const groups = {};
   for (const k of COLUMN_KEYS) groups[k] = [];
 
@@ -284,6 +365,7 @@ function renderMainDeck(mainEntries, cardMap) {
 
   const area = document.getElementById('columnsArea');
   area.innerHTML = '';
+  area.classList.remove('layout-list');
 
   for (const key of COLUMN_KEYS) {
     const items = groups[key];
@@ -308,6 +390,56 @@ function renderMainDeck(mainEntries, cardMap) {
     }
 
     col.append(hdr, cnt, stack);
+    area.appendChild(col);
+  }
+}
+
+// P3: compact text list view
+function renderMainDeckList(mainEntries, cardMap) {
+  const groups = {};
+  for (const k of COLUMN_KEYS) groups[k] = [];
+
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    const key  = getColumnKey(card);
+    groups[key].push({ entry, card });
+  }
+
+  const area = document.getElementById('columnsArea');
+  area.innerHTML = '';
+  area.classList.add('layout-list');
+  area.classList.remove('layout-grid');
+
+  for (const key of COLUMN_KEYS) {
+    const items = groups[key];
+    if (items.length === 0) continue;
+
+    const col = document.createElement('div');
+    col.className = 'list-column';
+
+    const totalQty = items.reduce((s, { entry }) => s + entry.qty, 0);
+    const hdr = document.createElement('div');
+    hdr.className = 'list-col-header';
+    hdr.textContent = `${COLUMN_LABELS[key]}  ·  ${totalQty}`;
+    col.appendChild(hdr);
+
+    for (const { entry, card } of items) {
+      const row = document.createElement('div');
+      const url = getImageUrl(card);
+      row.className = 'list-card-row' + (url ? ' clickable' : '');
+
+      const qty = document.createElement('span');
+      qty.className = 'list-qty';
+      qty.textContent = entry.qty;
+
+      const name = document.createElement('span');
+      name.className = 'list-name';
+      name.textContent = entry.name;
+
+      row.append(qty, name);
+      if (url) row.addEventListener('click', () => showPreview(url, entry.name, card));
+      col.appendChild(row);
+    }
     area.appendChild(col);
   }
 }
@@ -686,8 +818,12 @@ function initApp() {
     }
   });
 
-  // Preview overlay — tap/click anywhere to dismiss
-  previewOverlay.addEventListener('click', hidePreview);
+  // Preview overlay — backdrop tap to dismiss (inner content stops propagation)
+  previewOverlay.addEventListener('click', e => {
+    if (e.target === previewOverlay) hidePreview();
+  });
+  const previewInner = document.getElementById('previewInner');
+  if (previewInner) previewInner.addEventListener('click', e => e.stopPropagation());
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && previewOpen) hidePreview();
   });
@@ -738,6 +874,9 @@ function initApp() {
 
   // P2 features
   if (PHASE >= 2) initP2();
+
+  // P3 features
+  if (PHASE >= 3) initP3();
 }
 
 // ── P2: Copy deck button + recent decks init ─────────────────────────────────
@@ -768,6 +907,36 @@ function fallbackCopy(text) {
   ta.select();
   ta.setSelectionRange(0, text.length);
   try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+}
+
+// ── P3: Export, print, and oracle-text preview init ──────────────────────────
+function initP3() {
+  // Export deck as .txt download
+  const exportBtn = document.getElementById('exportBtn');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', () => {
+      const text = document.getElementById('decklistInput').value.trim();
+      if (!text) return;
+      const blob = new Blob([text], { type: 'text/plain' });
+      const url  = URL.createObjectURL(blob);
+      const a    = document.createElement('a');
+      a.href     = url;
+      a.download = 'deck.txt';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  }
+
+  // Print
+  const printBtn = document.getElementById('printBtn');
+  if (printBtn) {
+    printBtn.addEventListener('click', () => window.print());
+  }
+
+  // Show List option in settings
+  document.querySelectorAll('.p3-feature').forEach(el => {
+    el.style.removeProperty('display');
+  });
 }
 
 // ── Buy Me a Coffee modal ────────────────────────────────────────────────────
