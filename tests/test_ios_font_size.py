@@ -101,7 +101,7 @@ def _new_page(pw, base_url, phase=None):
 # Tests — one per phase / UI state
 # ---------------------------------------------------------------------------
 
-PHASES = [None, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+PHASES = [None, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 
 @pytest.mark.parametrize("phase", PHASES, ids=[f"p{p if p else 0}" for p in PHASES])
