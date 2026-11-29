@@ -175,10 +175,21 @@
     <!-- P7: card browser panel (always visible when deck loaded at P7) -->
     <div class="browser-panel p7-feature" id="browserPanel" hidden>
       <div class="browser-search-row">
-        <input type="search" id="browserQuery"
-               placeholder="Search: lightning bolt, t:creature c:r cmc&lt;=2 …"
+        <div class="browser-query-wrap">
+          <textarea id="browserQuery" rows="1"
+               placeholder="Search: lightning bolt, t:creature c:r mv&lt;=2 …"
                aria-label="Scryfall card search"
-               autocomplete="off" spellcheck="false" />
+               autocomplete="off" spellcheck="false"
+               autocapitalize="off" autocorrect="off"
+               enterkeyhint="search"></textarea>
+          <button class="browser-query-clear" id="browserQueryClear" aria-label="Clear search" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24"
+                 fill="none" stroke="currentColor" stroke-width="2.5"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
         <button class="btn-ghost browser-search-btn" id="browserSearchBtn"
                 aria-label="Search cards">
           <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"

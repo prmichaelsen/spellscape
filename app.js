@@ -1209,6 +1209,8 @@ async function loadDeck(text) {
     updateDeckInfo({ ...decklist, main: mainEntries });
     if (PHASE >= 1) renderStats(mainEntries, cardMap);
     if (PHASE >= 7) {
+      // Preselect color filter based on deck's color identity
+      _applyDeckColors(mainEntries, cardMap);
       applyFormatHighlighting();
       updateIllegalWarning(mainEntries);
       updateBrowserDiamonds();
@@ -2082,18 +2084,20 @@ function updateIllegalWarning(mainEntries) {
 // Rarity: 'c','u','r','m'
 // Types: 'creature','instant','sorcery','enchantment','artifact','planeswalker','land','battle'
 const _filterState = {
-  colors:  new Set(),
-  mv:      new Set(),
-  rarity:  new Set(),
-  types:   new Set(),
-  subtype: '',
-  set:     '',
+  colors:   new Set(),
+  mv:       new Set(),
+  rarity:   new Set(),
+  types:    new Set(),
+  subtypes: new Set(),   // multi-value chips (was string)
+  sets:     new Set(),   // multi-value chips (was string)
 };
+// Deck-default colors set when a deck loads; Reset returns to these
+let _deckDefaultColors = new Set();
 
 function _filterStateActiveCount() {
   return _filterState.colors.size + _filterState.mv.size +
          _filterState.rarity.size + _filterState.types.size +
-         (_filterState.subtype ? 1 : 0) + (_filterState.set ? 1 : 0);
+         _filterState.subtypes.size + _filterState.sets.size;
 }
 
 function _syncFilterBadge() {
@@ -2111,7 +2115,8 @@ function _syncFilterBadge() {
 
 // Build a Scryfall query from the main input + _filterState
 function buildBrowserQuery() {
-  const base = (document.getElementById('browserQuery')?.value || '').trim();
+  // textarea may have newlines — treat them as spaces
+  const base = (document.getElementById('browserQuery')?.value || '').replace(/\n/g, ' ').trim();
   const parts = base ? [base] : [];
 
   // Color filter: WUBRG → c:WUBRG, colorless → c:c, multicolor → c:m, land → t:land
@@ -2145,14 +2150,26 @@ function buildBrowserQuery() {
     parts.push('(' + types.map(t => `t:${t}`).join(' OR ') + ')');
   }
 
-  // Subtype
-  if (_filterState.subtype) parts.push('t:' + _filterState.subtype);
+  // Subtypes (each chip ORs: t:goblin OR t:zombie)
+  if (_filterState.subtypes.size > 0) {
+    if (_filterState.subtypes.size === 1) {
+      parts.push('t:' + [..._filterState.subtypes][0]);
+    } else {
+      parts.push('(' + [..._filterState.subtypes].map(s => 't:' + s).join(' OR ') + ')');
+    }
+  }
 
   // Format
   if (_selectedFormat) parts.push('f:' + _selectedFormat);
 
-  // Set
-  if (_filterState.set) parts.push('s:' + _filterState.set);
+  // Sets (each chip ORs: e:fdn OR e:dsk)
+  if (_filterState.sets.size > 0) {
+    if (_filterState.sets.size === 1) {
+      parts.push('e:' + [..._filterState.sets][0]);
+    } else {
+      parts.push('(' + [..._filterState.sets].map(s => 'e:' + s).join(' OR ') + ')');
+    }
+  }
 
   // Show the built query in the browser search input so user can see/edit
   const q = parts.join(' ');
@@ -2232,9 +2249,24 @@ function makeDiamonds(copyCount, maxCopies) {
   return row;
 }
 
+// Whether the search-hint has been dismissed (user added at least once)
+let _browserHintDismissed = false;
+
 function renderBrowserResults(cards, append = false) {
   const resultsEl = document.getElementById('browserResults');
-  if (!append) resultsEl.innerHTML = '';
+  if (!append) {
+    resultsEl.innerHTML = '';
+    // Show hint above results on first render
+    let hintEl = document.getElementById('browserResultsHint');
+    if (!hintEl) {
+      hintEl = document.createElement('div');
+      hintEl.id = 'browserResultsHint';
+      hintEl.className = 'browser-results-hint';
+      hintEl.textContent = 'Tap to add · press and hold to preview';
+      resultsEl.parentNode.insertBefore(hintEl, resultsEl);
+    }
+    hintEl.hidden = _browserHintDismissed;
+  }
 
   for (const card of cards) {
     const slot = document.createElement('div');
@@ -2245,10 +2277,10 @@ function renderBrowserResults(cards, append = false) {
     const oracleText = (card.oracle_text || card.card_faces?.[0]?.oracle_text || '').toLowerCase();
     const isUnlimited = typeLine.includes('basic land') ||
       oracleText.includes('a deck can have any number');
-    const maxCopies = isUnlimited ? 4 : 4; // show 4 diamonds regardless; limit is enforced on add
+    const maxCopies = isUnlimited ? Infinity : 4;
 
     const copyCount = getDeckCopyCount(card.name);
-    const diamonds = makeDiamonds(copyCount, maxCopies);
+    const diamonds = makeDiamonds(copyCount, Math.min(maxCopies, 4));
 
     const img = document.createElement('img');
     img.className = 'browser-card-img';
@@ -2263,15 +2295,83 @@ function renderBrowserResults(cards, append = false) {
     nameLabel.className = 'browser-card-name';
     nameLabel.textContent = card.name;
 
-    slot.append(diamonds, img, nameLabel);
+    // Count badge (how many already in deck)
+    const countBadge = document.createElement('div');
+    countBadge.className = 'browser-card-count' + (copyCount > 0 ? ' visible' : '');
+    countBadge.textContent = `×${copyCount}`;
 
-    // Tap: add one copy to main deck
+    slot.append(diamonds, img, nameLabel, countBadge);
+
+    // ── Shared long-press handler (same pattern as deck cards) ────────────
+    let _bHoldTimer = null;
+    let _bHoldFired = false;
+    let _bHoldStartX = 0, _bHoldStartY = 0;
+
+    slot.addEventListener('pointerdown', e => {
+      _bHoldStartX = e.clientX; _bHoldStartY = e.clientY;
+      _bHoldFired = false;
+      slot.classList.add('hold-active');
+      _bHoldTimer = setTimeout(() => {
+        _bHoldTimer = null;
+        _bHoldFired = true;
+        slot.classList.remove('hold-active');
+        showPreview(url, card.name, card);
+      }, 400);
+    }, { passive: true });
+
+    slot.addEventListener('pointermove', e => {
+      if (!_bHoldTimer) return;
+      const dx = Math.abs(e.clientX - _bHoldStartX);
+      const dy = Math.abs(e.clientY - _bHoldStartY);
+      if (dx > 8 || dy > 8) {
+        clearTimeout(_bHoldTimer);
+        _bHoldTimer = null;
+        slot.classList.remove('hold-active');
+      }
+    }, { passive: true });
+
+    const _cancelBHold = () => {
+      clearTimeout(_bHoldTimer);
+      _bHoldTimer = null;
+      slot.classList.remove('hold-active');
+    };
+    slot.addEventListener('pointerup', _cancelBHold, { passive: true });
+    slot.addEventListener('pointercancel', _cancelBHold, { passive: true });
+
+    // Right-click on desktop → preview
+    slot.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      showPreview(url, card.name, card);
+    });
+
+    // Tap = add one copy (only if not a hold)
     slot.addEventListener('click', () => {
-      deckAddCard(card.name, card, false);
-      // Update just this slot's diamonds
-      const newCount = getDeckCopyCount(card.name);
-      const newDiamonds = makeDiamonds(newCount, maxCopies);
-      slot.replaceChild(newDiamonds, slot.querySelector('.card-diamonds'));
+      if (_bHoldFired) { _bHoldFired = false; return; }
+      const atLimit = getDeckCopyCount(card.name) >= maxCopies;
+      if (!atLimit) {
+        deckAddCard(card.name, card, false);
+        // Update diamonds and count badge
+        const newCount = getDeckCopyCount(card.name);
+        const newDiamonds = makeDiamonds(newCount, Math.min(maxCopies, 4));
+        slot.replaceChild(newDiamonds, slot.querySelector('.card-diamonds'));
+        countBadge.textContent = `×${newCount}`;
+        countBadge.classList.toggle('visible', newCount > 0);
+        // Brief highlight feedback
+        slot.style.transition = 'outline .1s';
+        slot.style.outline = '2px solid var(--accent, #f97316)';
+        setTimeout(() => { slot.style.outline = ''; slot.style.transition = ''; }, 250);
+        // Dismiss hint after first add
+        if (!_browserHintDismissed) {
+          _browserHintDismissed = true;
+          const hintEl = document.getElementById('browserResultsHint');
+          if (hintEl) hintEl.hidden = true;
+        }
+      } else {
+        // At limit: flash red briefly
+        slot.style.transition = 'outline .1s';
+        slot.style.outline = '2px solid #ef4444';
+        setTimeout(() => { slot.style.outline = ''; slot.style.transition = ''; }, 350);
+      }
     });
 
     // Show illegal glow on browser card too if format is set
@@ -2284,7 +2384,7 @@ function renderBrowserResults(cards, append = false) {
   }
 }
 
-// Update all diamonds in the browser results to reflect current deck state
+// Update all diamonds and count badges in the browser results to reflect deck state
 function updateBrowserDiamonds() {
   document.querySelectorAll('.browser-card-slot').forEach(slot => {
     const name = slot.dataset.name;
@@ -2292,11 +2392,17 @@ function updateBrowserDiamonds() {
     const card = _liveCardMap.get(name.toLowerCase());
     const typeLine = (card?.type_line || '').toLowerCase();
     const isUnlimited = typeLine.includes('basic land');
-    const maxCopies = isUnlimited ? 4 : 4;
+    const maxCopies = isUnlimited ? Infinity : 4;
     const copyCount = getDeckCopyCount(name);
-    const newDiamonds = makeDiamonds(copyCount, maxCopies);
+    const newDiamonds = makeDiamonds(copyCount, Math.min(maxCopies, 4));
     const existing = slot.querySelector('.card-diamonds');
     if (existing) slot.replaceChild(newDiamonds, existing);
+    // Update count badge
+    const badge = slot.querySelector('.browser-card-count');
+    if (badge) {
+      badge.textContent = `×${copyCount}`;
+      badge.classList.toggle('visible', copyCount > 0);
+    }
   });
 }
 
@@ -2394,66 +2500,98 @@ function renderFullStats() {
   curveTitleRow.textContent = `Mana Curve  ·  avg ${avgCmc}`;
   curveSection.appendChild(curveTitleRow);
 
-  const keys = ['1', '2', '3', '4', '5', '6+'];
-  const curveCreatures = Object.fromEntries(keys.map(k => [k, 0]));
+  // Include 0-drops
+  const keys = ['0', '1', '2', '3', '4', '5', '6+'];
+  const curveCreatures    = Object.fromEntries(keys.map(k => [k, 0]));
   const curveNonCreatures = Object.fromEntries(keys.map(k => [k, 0]));
   for (const entry of mainEntries) {
     const card = cardMap.get(entry.name.toLowerCase());
     if (!card || isLand(card)) continue;
     const cmc = Math.floor(card.cmc ?? 0);
-    const key = cmc <= 1 ? '1' : cmc >= 6 ? '6+' : String(cmc);
+    const key = cmc === 0 ? '0' : cmc === 1 ? '1' : cmc >= 6 ? '6+' : String(cmc);
     if ((card.type_line || '').includes('Creature')) curveCreatures[key] += entry.qty;
     else curveNonCreatures[key] += entry.qty;
   }
 
+  // Build the wrap (legend + plot)
+  const curveWrap = document.createElement('div');
+  curveWrap.className = 'stats-curve-wrap';
+
+  // Legend
+  const legendRow = document.createElement('div');
+  legendRow.className = 'stats-curve-legend';
+  const makeLegendItem = (cls, text) => {
+    const item = document.createElement('div');
+    item.className = 'stats-curve-legend-item';
+    const swatch = document.createElement('div');
+    swatch.className = `legend-swatch ${cls}`;
+    const lbl = document.createElement('span');
+    lbl.textContent = text;
+    item.append(swatch, lbl);
+    return item;
+  };
+  legendRow.append(
+    makeLegendItem('creature', 'Creatures'),
+    makeLegendItem('noncreature', 'Non-creatures'),
+  );
+  curveWrap.appendChild(legendRow);
+
+  // Fixed-height plot area; bars never overflow into header
+  const PLOT_H = 104; // available height inside the col after padding
   const maxBar = Math.max(1, ...keys.map(k => curveCreatures[k] + curveNonCreatures[k]));
+
+  const plotEl = document.createElement('div');
+  plotEl.className = 'stats-curve-plot';
   const barsWrap = document.createElement('div');
   barsWrap.className = 'stats-curve-bars';
+
   for (const k of keys) {
-    const total = curveCreatures[k] + curveNonCreatures[k];
-    const pct = Math.round((total / maxBar) * 100);
+    const total  = curveCreatures[k] + curveNonCreatures[k];
+    const cr  = curveCreatures[k];
+    const ncr = curveNonCreatures[k];
     const col = document.createElement('div');
     col.className = 'stats-curve-col';
-    col.setAttribute('title', `${k} drop: ${total} (${curveCreatures[k]} creature, ${curveNonCreatures[k]} non)`);
+    col.setAttribute('title', `${k} drop: ${total} (${cr} creature, ${ncr} non-creature)`);
 
-    const bar = document.createElement('div');
-    bar.className = 'stats-curve-bar';
-    // Set explicit height so % fills resolve correctly on iOS
-    // (parent .stats-curve-bar has no height by default → fills = 0px)
-    const pctTotal = Math.max(total > 0 ? 2 : 0, Math.round((total / maxBar) * 100));
-    bar.style.height = pctTotal + '%';
-
-    const pctCr = Math.round((curveCreatures[k] / maxBar) * 100);
-    const pctNcr = Math.round((curveNonCreatures[k] / maxBar) * 100);
-
-    if (pctNcr > 0) {
-      const fillNcr = document.createElement('div');
-      fillNcr.className = 'bar-fill bar-noncreature';
-      fillNcr.style.height = pctNcr + '%';
-      bar.appendChild(fillNcr);
-    }
-    if (pctCr > 0) {
-      const fillCr = document.createElement('div');
-      fillCr.className = 'bar-fill bar-creature';
-      fillCr.style.height = pctCr + '%';
-      bar.appendChild(fillCr);
-    }
-
+    // Count label (absolute, top of col, 16px reserved by padding-top)
     const cnt = document.createElement('div');
     cnt.className = 'stats-curve-count';
-    cnt.textContent = total || '';
+    cnt.textContent = total > 0 ? String(total) : '0';
 
+    // Bar — height in px so iOS resolves fills correctly
+    const bar = document.createElement('div');
+    const barH = total === 0 ? 2 : Math.max(2, Math.round((total / maxBar) * PLOT_H));
+    bar.style.height = barH + 'px';
+    if (total === 0) {
+      bar.className = 'stats-curve-bar empty-bucket';
+    } else {
+      bar.className = 'stats-curve-bar';
+      // non-creature on bottom (column-reverse stacks), creature on top
+      if (ncr > 0) {
+        const fillNcr = document.createElement('div');
+        fillNcr.className = 'bar-fill bar-noncreature';
+        fillNcr.style.flex = String(ncr);
+        bar.appendChild(fillNcr);
+      }
+      if (cr > 0) {
+        const fillCr = document.createElement('div');
+        fillCr.className = 'bar-fill bar-creature';
+        fillCr.style.flex = String(cr);
+        bar.appendChild(fillCr);
+      }
+    }
+
+    // MV label (absolute, bottom of col, 18px reserved by padding-bottom)
     const lbl = document.createElement('div');
     lbl.className = 'stats-curve-label';
     lbl.textContent = k;
 
-    // DOM order: cnt (above bar), bar, lbl (below bar)
-    // col is column-direction + justify-content:flex-end → pushes to bottom
-    // so layout bottom-to-top: lbl → bar → cnt
     col.append(cnt, bar, lbl);
     barsWrap.appendChild(col);
   }
-  curveSection.appendChild(barsWrap);
+  plotEl.appendChild(barsWrap);
+  curveWrap.appendChild(plotEl);
+  curveSection.appendChild(curveWrap);
   body.appendChild(curveSection);
 
   // Color counts section
@@ -2710,11 +2848,44 @@ function renderFullStats() {
   }
 }
 
+// Apply deck color identity to the color filter strip when a deck loads.
+// Also sets _deckDefaultColors so the Reset button can restore to these.
+function _applyDeckColors(mainEntries, cardMap) {
+  const deckColors = new Set();
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    if (!card) continue;
+    // Skip pure lands from color preselection (they add noise)
+    const tl = (card.type_line || '').toLowerCase();
+    if (tl.startsWith('land') || tl.startsWith('basic land')) continue;
+    const ci = card.color_identity || card.colors || [];
+    for (const c of ci) deckColors.add(c.toLowerCase());
+  }
+  _deckDefaultColors = new Set(deckColors);
+  _filterState.colors = new Set(deckColors);
+  // Sync all color buttons
+  document.querySelectorAll('[data-color-key]').forEach(el => {
+    el.setAttribute('aria-pressed', String(_filterState.colors.has(el.dataset.colorKey)));
+  });
+  _syncFilterBadge();
+}
+
+// Stub — called after Reset to sync typeahead chip display
+function _syncTypeaheadChips() {
+  // Repopulate subtype and set typeahead chip displays from _filterState
+  const stComp = _typeaheadInstances.get('subtype');
+  const setComp = _typeaheadInstances.get('set');
+  if (stComp) stComp.setValues([..._filterState.subtypes]);
+  if (setComp) setComp.setValues([..._filterState.sets]);
+}
+const _typeaheadInstances = new Map();
+
 // ── P7: main init ─────────────────────────────────────────────────────────────
 
 // Build the 8-option color filter strip in a container element.
 // Every button syncs to _filterState.colors and re-runs the query.
-function _buildColorStrip(container, btnClass, imgSize) {
+// mode: 'strip' (compact, Land button opens popover) | 'panel' (all 8 as toggles)
+function _buildColorStrip(container, btnClass, imgSize, mode) {
   const COLOR_OPTS = [
     { key: 'w', label: 'White' },
     { key: 'u', label: 'Blue' },
@@ -2725,13 +2896,40 @@ function _buildColorStrip(container, btnClass, imgSize) {
     { key: 'm', label: 'Multicolor' },
     { key: 'land', label: 'Land' },
   ];
+  const isStrip = mode === 'strip';
   const buttons = [];
   for (const opt of COLOR_OPTS) {
+    // In compact strip, Land button opens popover instead of toggling
+    if (isStrip && opt.key === 'land') {
+      const landOpen = document.createElement('button');
+      landOpen.type = 'button';
+      landOpen.className = 'color-strip-land-open';
+      landOpen.setAttribute('aria-label', 'Open color filter');
+      landOpen.setAttribute('title', 'More color filters');
+      landOpen.id = 'colorStripLandOpen';
+      const svgKey = 'Land';
+      landOpen.appendChild(manaSymbol(svgKey, imgSize));
+      // Chevron
+      const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      chevron.setAttribute('width', '10'); chevron.setAttribute('height', '10');
+      chevron.setAttribute('viewBox', '0 0 24 24'); chevron.setAttribute('fill', 'none');
+      chevron.setAttribute('stroke', 'currentColor'); chevron.setAttribute('stroke-width', '2.5');
+      chevron.setAttribute('stroke-linecap', 'round'); chevron.setAttribute('stroke-linejoin', 'round');
+      chevron.setAttribute('aria-hidden', 'true');
+      const cp = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      cp.setAttribute('points', '6 9 12 15 18 9');
+      chevron.appendChild(cp);
+      landOpen.appendChild(chevron);
+      landOpen.addEventListener('click', e => { e.stopPropagation(); _toggleColorPopover(); });
+      buttons.push(landOpen);
+      container.appendChild(landOpen);
+      continue;
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = btnClass;
     btn.setAttribute('aria-label', opt.label);
-    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('aria-pressed', String(_filterState.colors.has(opt.key)));
     btn.setAttribute('title', opt.label);
     // Map to SVG filename
     const svgKey = { w:'W', u:'U', b:'B', r:'R', g:'G', c:'C', m:'M', land:'Land' }[opt.key];
@@ -2745,7 +2943,7 @@ function _buildColorStrip(container, btnClass, imgSize) {
         _filterState.colors.add(opt.key);
         btn.setAttribute('aria-pressed', 'true');
       }
-      // Sync all other color buttons with same key (strip ↔ advanced panel)
+      // Sync all other color buttons with same key (strip ↔ advanced panel ↔ popover)
       document.querySelectorAll(`[data-color-key="${opt.key}"]`).forEach(el => {
         el.setAttribute('aria-pressed', String(_filterState.colors.has(opt.key)));
       });
@@ -2756,6 +2954,410 @@ function _buildColorStrip(container, btnClass, imgSize) {
     container.appendChild(btn);
   }
   return buttons;
+}
+
+// ── Color popover (all 8 toggles) ─────────────────────────────────────────
+let _colorPopoverEl = null;
+
+function _buildColorPopover() {
+  if (_colorPopoverEl) return _colorPopoverEl;
+  const pop = document.createElement('div');
+  pop.className = 'color-popover';
+  pop.id = 'colorPopover';
+  pop.hidden = true;
+  const COLOR_OPTS_ALL = [
+    { key: 'w', label: 'White' },
+    { key: 'u', label: 'Blue' },
+    { key: 'b', label: 'Black' },
+    { key: 'r', label: 'Red' },
+    { key: 'g', label: 'Green' },
+    { key: 'c', label: 'Colorless' },
+    { key: 'm', label: 'Multicolor' },
+    { key: 'land', label: 'Land' },
+  ];
+  for (const opt of COLOR_OPTS_ALL) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'color-popover-btn';
+    btn.setAttribute('aria-label', opt.label);
+    btn.setAttribute('aria-pressed', String(_filterState.colors.has(opt.key)));
+    btn.setAttribute('title', opt.label);
+    btn.dataset.colorKey = opt.key;
+    const svgKey = { w:'W', u:'U', b:'B', r:'R', g:'G', c:'C', m:'M', land:'Land' }[opt.key];
+    btn.appendChild(manaSymbol(svgKey, 'md'));
+    const lbl = document.createElement('span');
+    lbl.textContent = opt.label;
+    btn.appendChild(lbl);
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (_filterState.colors.has(opt.key)) {
+        _filterState.colors.delete(opt.key);
+      } else {
+        _filterState.colors.add(opt.key);
+      }
+      // Sync all buttons with this color key
+      document.querySelectorAll(`[data-color-key="${opt.key}"]`).forEach(el => {
+        el.setAttribute('aria-pressed', String(_filterState.colors.has(opt.key)));
+      });
+      triggerBrowserSearch();
+    });
+    pop.appendChild(btn);
+  }
+  _colorPopoverEl = pop;
+  return pop;
+}
+
+function _toggleColorPopover() {
+  const colorRow = document.getElementById('browserColorRow');
+  if (!colorRow) return;
+  let pop = document.getElementById('colorPopover');
+  if (!pop) {
+    pop = _buildColorPopover();
+    colorRow.appendChild(pop);
+  }
+  const isOpen = !pop.hidden;
+  pop.hidden = isOpen;
+  const landOpen = document.getElementById('colorStripLandOpen');
+  if (landOpen) landOpen.classList.toggle('popover-open', !isOpen);
+}
+
+function _closeColorPopover() {
+  const pop = document.getElementById('colorPopover');
+  if (pop) pop.hidden = true;
+  const landOpen = document.getElementById('colorStripLandOpen');
+  if (landOpen) landOpen.classList.remove('popover-open');
+}
+
+// Close popover on outside click
+document.addEventListener('click', e => {
+  const pop = document.getElementById('colorPopover');
+  if (!pop || pop.hidden) return;
+  const colorRow = document.getElementById('browserColorRow');
+  if (colorRow && !colorRow.contains(e.target)) _closeColorPopover();
+});
+
+// ── Typeahead component ───────────────────────────────────────────────────────
+// Creates a reusable typeahead input with chips and a dropdown.
+// opts: {
+//   id: string,          container ID prefix for ARIA
+//   placeholder: string,
+//   onSearch: async (query) => [{value, label, group?, iconHtml?}]
+//   onChipsChange: (chipValues: string[]) => void
+//   fetchData: async () => [{value, label, group?, iconHtml?}]  (called once, cached)
+// }
+class Typeahead {
+  constructor(opts) {
+    this.id = opts.id;
+    this.placeholder = opts.placeholder || '';
+    this.onChipsChange = opts.onChipsChange || (() => {});
+    this.fetchData = opts.fetchData;
+    this._data = null;        // cached options
+    this._fetching = false;
+    this._chips = [];         // current selected values (strings)
+    this._activeIdx = -1;
+    this._open = false;
+    this._filteredOpts = [];
+
+    // Build DOM
+    this.wrap = document.createElement('div');
+    this.wrap.className = 'typeahead-wrap';
+
+    this.field = document.createElement('div');
+    this.field.className = 'typeahead-field';
+    this.field.setAttribute('role', 'combobox');
+    this.field.setAttribute('aria-expanded', 'false');
+    this.field.setAttribute('aria-haspopup', 'listbox');
+    this.field.id = this.id + '-combo';
+
+    this.input = document.createElement('input');
+    this.input.type = 'text';
+    this.input.className = 'typeahead-input';
+    this.input.placeholder = this.placeholder;
+    this.input.autocomplete = 'off';
+    this.input.spellcheck = false;
+    this.input.setAttribute('autocapitalize', 'off');
+    this.input.setAttribute('autocorrect', 'off');
+    this.input.setAttribute('role', 'textbox');
+    this.input.setAttribute('aria-autocomplete', 'list');
+    this.input.setAttribute('aria-controls', this.id + '-listbox');
+    this.input.style.fontSize = '16px';
+
+    this.field.appendChild(this.input);
+    this.wrap.appendChild(this.field);
+
+    this.dropdown = document.createElement('div');
+    this.dropdown.className = 'typeahead-dropdown drop-down';
+    this.dropdown.id = this.id + '-listbox';
+    this.dropdown.setAttribute('role', 'listbox');
+    this.dropdown.hidden = true;
+    this.wrap.appendChild(this.dropdown);
+
+    // Field click → focus input
+    this.field.addEventListener('click', e => {
+      if (e.target !== this.input) this.input.focus();
+    });
+
+    // Input events
+    this.input.addEventListener('input', () => this._onInput());
+    this.input.addEventListener('keydown', e => this._onKeydown(e));
+    this.input.addEventListener('focus', () => {
+      if (this._data === null && !this._fetching) this._loadData();
+    });
+    this.input.addEventListener('blur', () => {
+      // Delay to allow option clicks to register
+      setTimeout(() => this._closeDropdown(), 150);
+    });
+
+    // Backspace on empty input removes last chip
+    this.input.addEventListener('keydown', e => {
+      if (e.key === 'Backspace' && this.input.value === '' && this._chips.length > 0) {
+        this._removeChip(this._chips[this._chips.length - 1]);
+      }
+    });
+  }
+
+  async _loadData() {
+    if (this._fetching || this._data) return;
+    this._fetching = true;
+    try {
+      this._data = await this.fetchData();
+    } catch (e) {
+      this._data = [];
+    }
+    this._fetching = false;
+    // If input already has text, show results
+    if (this.input.value) this._onInput();
+  }
+
+  _onInput() {
+    const q = this.input.value.trim();
+    if (!q) { this._closeDropdown(); return; }
+    if (!this._data) {
+      if (!this._fetching) this._loadData();
+      return;
+    }
+    this._filteredOpts = this._filter(q);
+    this._renderDropdown();
+    this._positionDropdown();
+  }
+
+  _filter(q) {
+    const lq = q.toLowerCase();
+    const already = new Set(this._chips.map(v => v.toLowerCase()));
+    const prefix = [], substr = [];
+    for (const opt of this._data) {
+      if (already.has(opt.value.toLowerCase())) continue;
+      const lv = opt.label.toLowerCase();
+      if (lv.startsWith(lq)) prefix.push(opt);
+      else if (lv.includes(lq)) substr.push(opt);
+      if (prefix.length + substr.length >= 8) break;
+    }
+    return [...prefix, ...substr].slice(0, 8);
+  }
+
+  _renderDropdown() {
+    this.dropdown.innerHTML = '';
+    if (this._filteredOpts.length === 0) {
+      const noRes = document.createElement('div');
+      noRes.className = 'typeahead-no-results';
+      noRes.textContent = 'No matches — press Enter to add as typed';
+      this.dropdown.appendChild(noRes);
+    } else {
+      this._filteredOpts.forEach((opt, i) => {
+        const row = document.createElement('div');
+        row.className = 'typeahead-option' + (i === this._activeIdx ? ' active' : '');
+        row.setAttribute('role', 'option');
+        row.dataset.value = opt.value;
+        if (opt.iconHtml) {
+          const iconEl = document.createElement('span');
+          iconEl.className = 'typeahead-option-icon';
+          iconEl.innerHTML = opt.iconHtml;
+          row.appendChild(iconEl);
+        }
+        const lbl = document.createElement('span');
+        lbl.className = 'typeahead-option-label';
+        lbl.textContent = opt.label;
+        row.appendChild(lbl);
+        if (opt.group) {
+          const grp = document.createElement('span');
+          grp.className = 'typeahead-option-group';
+          grp.textContent = opt.group;
+          row.appendChild(grp);
+        }
+        row.addEventListener('mousedown', e => { e.preventDefault(); this._selectOpt(opt); });
+        row.addEventListener('touchend', e => { e.preventDefault(); this._selectOpt(opt); });
+        this.dropdown.appendChild(row);
+      });
+    }
+    this.dropdown.hidden = false;
+    this.field.setAttribute('aria-expanded', 'true');
+    this._open = true;
+  }
+
+  _positionDropdown() {
+    // Check if dropdown would go below viewport; if so, flip up
+    const rect = this.wrap.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    if (spaceBelow < 180 && spaceAbove > spaceBelow) {
+      this.dropdown.classList.remove('drop-down');
+      this.dropdown.classList.add('drop-up');
+    } else {
+      this.dropdown.classList.remove('drop-up');
+      this.dropdown.classList.add('drop-down');
+    }
+  }
+
+  _closeDropdown() {
+    this.dropdown.hidden = true;
+    this.field.setAttribute('aria-expanded', 'false');
+    this._open = false;
+    this._activeIdx = -1;
+  }
+
+  _onKeydown(e) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      this._activeIdx = Math.min(this._activeIdx + 1, this._filteredOpts.length - 1);
+      this._highlightActive();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      this._activeIdx = Math.max(this._activeIdx - 1, -1);
+      this._highlightActive();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (this._activeIdx >= 0 && this._filteredOpts[this._activeIdx]) {
+        this._selectOpt(this._filteredOpts[this._activeIdx]);
+      } else if (this.input.value.trim()) {
+        // Free-text chip
+        this._addChip(this.input.value.trim());
+        this.input.value = '';
+        this._closeDropdown();
+      }
+    } else if (e.key === 'Escape') {
+      this._closeDropdown();
+    }
+  }
+
+  _highlightActive() {
+    const rows = this.dropdown.querySelectorAll('.typeahead-option');
+    rows.forEach((r, i) => r.classList.toggle('active', i === this._activeIdx));
+    if (this._activeIdx >= 0 && rows[this._activeIdx]) {
+      rows[this._activeIdx].scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  _selectOpt(opt) {
+    this._addChip(opt.value, opt.label);
+    this.input.value = '';
+    this._closeDropdown();
+    this.input.focus();
+  }
+
+  _addChip(value, label) {
+    if (this._chips.includes(value)) return;
+    this._chips.push(value);
+    const chip = document.createElement('div');
+    chip.className = 'typeahead-chip';
+    chip.dataset.value = value;
+    const txt = document.createElement('span');
+    txt.textContent = label || value;
+    const rm = document.createElement('button');
+    rm.className = 'typeahead-chip-remove';
+    rm.type = 'button';
+    rm.setAttribute('aria-label', `Remove ${label || value}`);
+    rm.innerHTML = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+    rm.addEventListener('click', e => { e.stopPropagation(); this._removeChip(value); });
+    chip.append(txt, rm);
+    this.field.insertBefore(chip, this.input);
+    this.onChipsChange([...this._chips]);
+  }
+
+  _removeChip(value) {
+    this._chips = this._chips.filter(v => v !== value);
+    const el = this.field.querySelector(`.typeahead-chip[data-value="${CSS.escape(value)}"]`);
+    if (el) el.remove();
+    this.onChipsChange([...this._chips]);
+  }
+
+  // Public: set values programmatically (e.g. from Reset)
+  setValues(values) {
+    // Clear existing chips
+    this.field.querySelectorAll('.typeahead-chip').forEach(c => c.remove());
+    this._chips = [];
+    for (const v of values) this._addChip(v);
+  }
+
+  // Return the DOM node to insert
+  getElement() { return this.wrap; }
+}
+
+// Fetch and cache subtype catalog from Scryfall
+const _SUBTYPE_CACHE_KEY = 'spellscape-subtypes-v1';
+const _SET_CACHE_KEY     = 'spellscape-sets-v1';
+const _CATALOG_TTL_MS    = 7 * 24 * 60 * 60 * 1000; // 1 week
+
+async function _fetchSubtypeOptions() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(_SUBTYPE_CACHE_KEY) || 'null');
+    if (cached && Date.now() - cached.ts < _CATALOG_TTL_MS) return cached.data;
+  } catch (e) { /* ignore */ }
+  try {
+    const kinds = ['creature-types','land-types','artifact-types',
+                   'enchantment-types','spell-types','planeswalker-types','battle-types'];
+    const groupNames = {
+      'creature-types': 'creature',
+      'land-types': 'land',
+      'artifact-types': 'artifact',
+      'enchantment-types': 'enchantment',
+      'spell-types': 'spell',
+      'planeswalker-types': 'walker',
+      'battle-types': 'battle',
+    };
+    const results = await Promise.all(
+      kinds.map(k => fetch(`https://api.scryfall.com/catalog/${k}`).then(r => r.json()))
+    );
+    const opts = [];
+    for (let i = 0; i < kinds.length; i++) {
+      const group = groupNames[kinds[i]];
+      for (const name of (results[i].data || [])) {
+        opts.push({ value: name, label: name, group });
+      }
+    }
+    // Sort by label for prefix-match quality
+    opts.sort((a, b) => a.label.localeCompare(b.label));
+    try { localStorage.setItem(_SUBTYPE_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: opts })); } catch (e) { /* ignore */ }
+    return opts;
+  } catch (e) {
+    return [];
+  }
+}
+
+async function _fetchSetOptions() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(_SET_CACHE_KEY) || 'null');
+    if (cached && Date.now() - cached.ts < _CATALOG_TTL_MS) return cached.data;
+  } catch (e) { /* ignore */ }
+  try {
+    const res = await fetch('https://api.scryfall.com/sets');
+    const data = await res.json();
+    const SKIP_TYPES = new Set(['token','memorabilia','minigame','alchemy','funny','promo']);
+    const sets = (data.data || [])
+      .filter(s => !SKIP_TYPES.has(s.set_type))
+      .sort((a, b) => (b.released_at || '').localeCompare(a.released_at || ''));
+    const opts = sets.map(s => ({
+      value: s.code,
+      label: `${s.name} (${s.code.toUpperCase()})`,
+      group: s.released_at ? s.released_at.slice(0, 4) : '',
+      iconHtml: s.icon_svg_uri
+        ? `<img src="${s.icon_svg_uri}" alt="${s.code}" style="width:18px;height:18px;filter:invert(1);opacity:.8">`
+        : '',
+    }));
+    try { localStorage.setItem(_SET_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: opts })); } catch (e) { /* ignore */ }
+    return opts;
+  } catch (e) {
+    return [];
+  }
 }
 
 // Build an accordion section inside a parent element.
@@ -2836,7 +3438,7 @@ function initP7() {
     // Clear old 5 hard-coded buttons; formatSelect moves to sibling row
     const fmtSel = document.getElementById('formatSelect');
     colorRow.innerHTML = '';
-    _buildColorStrip(colorRow, 'color-strip-btn', 'sm');
+    _buildColorStrip(colorRow, 'color-strip-btn', 'sm', 'strip');
     // formatSelect goes into its own row AFTER browserColorRow, not inside it
     if (fmtSel) {
       let fmtRow = document.getElementById('browserFormatRow');
@@ -2884,7 +3486,7 @@ function initP7() {
 
     const advColorRow = document.createElement('div');
     advColorRow.className = 'adv-color-row';
-    _buildColorStrip(advColorRow, 'adv-chip adv-color-chip', 'md');
+    _buildColorStrip(advColorRow, 'adv-chip adv-color-chip', 'md', 'panel');
     advTop.appendChild(advColorRow);
 
     // Mana value chips: 0 1 2 3 4 5 6 7+
@@ -2986,51 +3588,53 @@ function initP7() {
         });
         typeGrid.appendChild(row);
       }
-      // Subtype input
+      // Subtype typeahead
       const sub = document.createElement('div');
       sub.className = 'adv-subtype-row';
-      const subLbl = document.createElement('label');
+      sub.style.flexDirection = 'column';
+      sub.style.alignItems = 'stretch';
+      sub.style.gap = '4px';
+      const subLbl = document.createElement('div');
       subLbl.className = 'adv-subtype-label';
       subLbl.textContent = 'Subtype';
-      subLbl.setAttribute('for', 'advSubtype');
-      const subInput = document.createElement('input');
-      subInput.type = 'text';
-      subInput.id = 'advSubtype';
-      subInput.className = 'adv-subtype-input';
-      subInput.placeholder = 'goblin, zombie…';
-      subInput.autocomplete = 'off';
-      subInput.spellcheck = false;
-      subInput.addEventListener('input', () => {
-        _filterState.subtype = subInput.value.trim();
-        clearTimeout(_browserSearchTimer);
-        _browserSearchTimer = setTimeout(triggerBrowserSearch, 400);
+      const subtypeTA = new Typeahead({
+        id: 'adv-subtype',
+        placeholder: 'goblin, zombie…',
+        fetchData: _fetchSubtypeOptions,
+        onChipsChange: (vals) => {
+          _filterState.subtypes = new Set(vals);
+          _syncFilterBadge();
+          clearTimeout(_browserSearchTimer);
+          _browserSearchTimer = setTimeout(triggerBrowserSearch, 400);
+        },
       });
-      sub.append(subLbl, subInput);
+      _typeaheadInstances.set('subtype', subtypeTA);
+      sub.append(subLbl, subtypeTA.getElement());
       body.append(typeGrid, sub);
     }));
 
-    // Set section
+    // Set section with typeahead
     accordion.appendChild(_makeAccordionSection('Set', (body) => {
       const row = document.createElement('div');
-      row.className = 'adv-subtype-row';
-      const lbl = document.createElement('label');
+      row.style.display = 'flex';
+      row.style.flexDirection = 'column';
+      row.style.gap = '4px';
+      const lbl = document.createElement('div');
       lbl.className = 'adv-subtype-label';
-      lbl.textContent = 'Set code';
-      lbl.setAttribute('for', 'advSet2');
-      const inp = document.createElement('input');
-      inp.type = 'text';
-      inp.id = 'advSet2';
-      inp.className = 'adv-subtype-input';
-      inp.placeholder = 'fdn, otj…';
-      inp.maxLength = 10;
-      inp.autocomplete = 'off';
-      inp.spellcheck = false;
-      inp.addEventListener('input', () => {
-        _filterState.set = inp.value.trim();
-        clearTimeout(_browserSearchTimer);
-        _browserSearchTimer = setTimeout(triggerBrowserSearch, 400);
+      lbl.textContent = 'Set';
+      const setTA = new Typeahead({
+        id: 'adv-set',
+        placeholder: 'foundations, fdn…',
+        fetchData: _fetchSetOptions,
+        onChipsChange: (vals) => {
+          _filterState.sets = new Set(vals);
+          _syncFilterBadge();
+          clearTimeout(_browserSearchTimer);
+          _browserSearchTimer = setTimeout(triggerBrowserSearch, 400);
+        },
       });
-      row.append(lbl, inp);
+      _typeaheadInstances.set('set', setTA);
+      row.append(lbl, setTA.getElement());
       body.appendChild(row);
     }));
 
@@ -3044,18 +3648,19 @@ function initP7() {
     resetBtn.className = 'btn-ghost adv-reset';
     resetBtn.textContent = 'Reset';
     resetBtn.addEventListener('click', () => {
-      _filterState.colors.clear();
+      // Reset to deck's colors (not empty); clear everything else
+      _filterState.colors = new Set(_deckDefaultColors);
       _filterState.mv.clear();
       _filterState.rarity.clear();
       _filterState.types.clear();
-      _filterState.subtype = '';
-      _filterState.set = '';
-      // Clear all aria-pressed in advanced panel
-      browserAdvanced.querySelectorAll('[aria-pressed]')
-        .forEach(el => el.setAttribute('aria-pressed', 'false'));
-      // Clear base strip buttons too
-      document.querySelectorAll('.color-strip-btn')
-        .forEach(el => el.setAttribute('aria-pressed', 'false'));
+      _filterState.subtypes.clear();
+      _filterState.sets.clear();
+      // Sync all color aria-pressed buttons to deck defaults
+      document.querySelectorAll('[data-color-key]').forEach(el => {
+        el.setAttribute('aria-pressed', String(_filterState.colors.has(el.dataset.colorKey)));
+      });
+      // Rebuild typeahead chips in the filter panel
+      _syncTypeaheadChips();
       triggerBrowserSearch();
       _syncFilterBadge();
     });
@@ -3073,17 +3678,35 @@ function initP7() {
     browserAdvanced.appendChild(footer);
   }
 
-  // ── Search input ───────────────────────────────────────────────────────────
+  // ── Search textarea — auto-growing + clear button ─────────────────────────
   const browserQuery = document.getElementById('browserQuery');
+  const browserQueryClear = document.getElementById('browserQueryClear');
+
+  function _resizeBrowserQuery() {
+    if (!browserQuery) return;
+    browserQuery.style.height = 'auto';
+    browserQuery.style.height = browserQuery.scrollHeight + 'px';
+  }
+
+  function _syncClearBtn() {
+    if (!browserQueryClear) return;
+    const hasText = browserQuery.value.length > 0;
+    browserQueryClear.classList.toggle('visible', hasText);
+  }
+
   if (browserQuery) {
     browserQuery.addEventListener('input', () => {
+      _resizeBrowserQuery();
+      _syncClearBtn();
       clearTimeout(_browserSearchTimer);
-      const q = browserQuery.value.trim();
+      const q = browserQuery.value.replace(/\n/g, ' ').trim();
       if (!q && _filterStateActiveCount() === 0 && !_selectedFormat) {
         const resultsEl = document.getElementById('browserResults');
         const statusEl  = document.getElementById('browserStatus');
+        const hintEl    = document.getElementById('browserResultsHint');
         if (resultsEl) resultsEl.innerHTML = '';
         if (statusEl)  statusEl.hidden = true;
+        if (hintEl) hintEl.hidden = true;
         const wrap = document.getElementById('browserResultsWrap');
         if (wrap) wrap.classList.remove('has-results');
         return;
@@ -3091,8 +3714,33 @@ function initP7() {
       _browserSearchTimer = setTimeout(triggerBrowserSearch, 400);
     });
     browserQuery.addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); clearTimeout(_browserSearchTimer); triggerBrowserSearch(); }
-      if (e.key === 'Escape') { browserQuery.value = ''; }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        clearTimeout(_browserSearchTimer);
+        triggerBrowserSearch();
+      }
+      if (e.key === 'Escape') {
+        browserQuery.value = '';
+        _resizeBrowserQuery();
+        _syncClearBtn();
+      }
+    });
+  }
+
+  if (browserQueryClear) {
+    browserQueryClear.addEventListener('click', () => {
+      if (browserQuery) {
+        browserQuery.value = '';
+        _resizeBrowserQuery();
+        _syncClearBtn();
+        browserQuery.focus();
+        const resultsEl = document.getElementById('browserResults');
+        const statusEl  = document.getElementById('browserStatus');
+        if (resultsEl) resultsEl.innerHTML = '';
+        if (statusEl)  statusEl.hidden = true;
+        const wrap = document.getElementById('browserResultsWrap');
+        if (wrap) wrap.classList.remove('has-results');
+      }
     });
   }
 

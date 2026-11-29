@@ -324,12 +324,13 @@ a:hover { text-decoration: underline; }
    Font scales with card width so it stays readable at all sizes. */
 .qty-badge {
   position: absolute;
-  /* vertically centred in the art strip: title-bar ≈ 20px; badge sits
-     at ~60% of rev height so it lands mid-art-strip */
-  top: calc(var(--rev, 48px) * 0.6);
-  right: calc(var(--cw, 130px) * 0.09);  /* ~9% inset from right edge */
+  /* Art window starts ≈11.5% from card top, right edge ≈7.5% from card right.
+     Percentages are of the containing block (card-entry): top% of height,
+     right% of width — scales with every card size without pixels. */
+  top: calc(11.5% + 4px);
+  right: calc(7.5% + 4px);
   left: auto;
-  transform: translateY(-50%);
+  transform: none;
   background: none;
   color: #fff;
   font-size: calc(var(--cw, 130px) * 0.095);
@@ -1158,8 +1159,60 @@ html.phase-6 .p6-feature { display: revert !important; }
 .browser-search-row {
   display: flex;
   gap: 6px;
-  align-items: center;
+  align-items: flex-start; /* buttons pin to top of multi-line textarea */
 }
+.browser-query-wrap {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+#browserQuery {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  padding: 7px 32px 7px 10px; /* right padding for clear btn */
+  outline: none;
+  font-size: 16px;
+  font-family: inherit;
+  line-height: 1.4;
+  resize: none;
+  overflow-y: auto;   /* shows scrollbar at max-height; JS auto-grows below that */
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  -webkit-appearance: none;
+  appearance: none;
+  background-clip: padding-box; /* Safari default border hack */
+  min-height: 36px;
+  max-height: min(calc(1.4em * 5 + 14px), 40svh);
+  -webkit-overflow-scrolling: touch;
+}
+#browserQuery:focus { border-color: var(--accent); }
+/* Clear button inside the textarea wrapper */
+.browser-query-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  padding: 0;
+  line-height: 1;
+  touch-action: manipulation;
+}
+.browser-query-clear.visible { display: flex; }
+.browser-query-clear:hover { color: var(--text); }
 .browser-search-row input[type="search"] {
   flex: 1;
   min-width: 0;
@@ -1307,13 +1360,16 @@ html.phase-6 .p6-feature { display: revert !important; }
   padding: 4px;
 }
 .browser-results {
-  display: flex;
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 10px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
   padding-bottom: 6px;
   min-height: 80px;
+}
+@media (max-width: 399px) {
+  .browser-results {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 .browser-more-btn {
   align-self: flex-start;
@@ -1325,29 +1381,59 @@ html.phase-6 .p6-feature { display: revert !important; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
+  gap: 4px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  position: relative;
 }
 .browser-card-img {
-  width: 80px;
+  width: 100%;
   border-radius: 5px;
   display: block;
   transition: transform .12s;
+  -webkit-user-drag: none;
 }
 .browser-card-slot:active .browser-card-img { transform: scale(.95); }
+.browser-card-slot.hold-active .browser-card-img {
+  outline: 2px solid var(--accent, #f97316);
+  outline-offset: 1px;
+}
 .browser-card-slot.illegal-card .browser-card-img {
   box-shadow: 0 0 0 2px #ef4444, 0 0 8px 1px rgba(239,68,68,.5);
 }
 .browser-card-name {
-  font-size: .68rem;
+  font-size: .72rem;
   color: var(--dim);
   text-align: center;
-  max-width: 80px;
+  width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Count badge on browser search results */
+.browser-card-count {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: var(--accent, #f97316);
+  color: #fff;
+  font-size: .65rem;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  pointer-events: none;
+  display: none;
+}
+.browser-card-count.visible { display: block; }
+/* Hint bar above results */
+.browser-results-hint {
+  font-size: .75rem;
+  color: var(--muted);
+  padding: 4px 0;
+  text-align: center;
 }
 
 /* Diamond indicators */
@@ -1445,10 +1531,13 @@ html.phase-6 .p6-feature { display: revert !important; }
   border-radius: 16px 16px 0 0;
   width: 100%;
   max-width: 600px;
-  max-height: 85dvh;
+  /* Anchored to bottom: take as much content height as needed up to 92dvh.
+     Subtract safe-area-top + 8px so it never overlaps a notch/status bar. */
+  max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top, 0px) - 8px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  margin-bottom: 0;
 }
 .stats-modal-header {
   display: flex;
@@ -1537,19 +1626,54 @@ html.phase-6 .p6-feature { display: revert !important; }
 }
 
 /* Mana curve in stats modal */
+.stats-curve-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* Legend row */
+.stats-curve-legend {
+  display: flex;
+  gap: 12px;
+  font-size: .68rem;
+  color: var(--muted);
+}
+.stats-curve-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.legend-swatch.creature    { background: #f97316; }
+.legend-swatch.noncreature { background: #3b82f6; }
+/* Plot area: fixed height with overflow:hidden so tallest bar never clips header */
+.stats-curve-plot {
+  position: relative;
+  height: 120px;
+  overflow: hidden;
+}
 .stats-curve-bars {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: flex-end;
-  height: 90px;
+  height: 100%;
 }
 .stats-curve-col {
   flex: 1;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
   height: 100%;
+  /* reserve 18px at bottom for label, 16px at top for count */
+  padding-bottom: 18px;
+  padding-top: 16px;
+  box-sizing: border-box;
   justify-content: flex-end;
 }
 .stats-curve-bar {
@@ -1561,8 +1685,11 @@ html.phase-6 .p6-feature { display: revert !important; }
   border-radius: 3px 3px 0 0;
   overflow: hidden;
   flex-shrink: 0;
-  /* height is set via inline style in JS (pct% of 90px container)
-     so % fills inside always have a resolved parent height on iOS */
+  /* height is set via inline style in JS */
+}
+.stats-curve-bar.empty-bucket {
+  background: var(--border);
+  opacity: 0.5;
 }
 .bar-fill {
   width: 100%;
@@ -1571,14 +1698,26 @@ html.phase-6 .p6-feature { display: revert !important; }
 .bar-creature    { background: #f97316; }
 .bar-noncreature { background: #3b82f6; }
 .stats-curve-label {
-  font-size: .68rem;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: .65rem;
   color: var(--muted);
-  margin-top: 2px;
+  height: 18px;
+  line-height: 18px;
 }
 .stats-curve-count {
-  font-size: .68rem;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: .65rem;
   color: var(--dim);
-  min-height: .9em;
+  height: 16px;
+  line-height: 16px;
 }
 
 /* Color chips in stats modal */
@@ -2252,12 +2391,19 @@ body.modal-open {
 
 /* ── 8-option color filter strip ────────────────────────────────────── */
 .browser-color-row {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  display: flex;
   align-items: center;
   gap: 3px;
   padding: 4px 0;
   position: relative;
+  flex-wrap: nowrap;
+}
+/* Each color-strip-btn takes equal space; land open button is auto-width */
+.browser-color-row .color-strip-btn {
+  flex: 1;
+}
+.browser-color-row .color-strip-land-open {
+  flex-shrink: 0;
 }
 .color-strip {
   display: grid;
@@ -2403,8 +2549,9 @@ body.modal-open {
   transition: background .12s, border-color .12s, color .12s;
 }
 .adv-chip[aria-pressed="true"] {
-  background: var(--accent, #f97316);
-  border-color: var(--accent, #f97316);
+  /* #7c3aed is WCAG AA compliant (5.7:1) with white — #9b5de5 falls short at 4.1:1 */
+  background: #7c3aed;
+  border-color: #7c3aed;
   color: #fff;
 }
 .adv-mv-chip {
@@ -2594,4 +2741,166 @@ body.modal-open {
 .stats-color-chip .mana-sym-img {
   width: 22px;
   height: 22px;
+}
+
+/* Land strip button — open-popover affordance (not a toggle) */
+.color-strip-land-open {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background: var(--elevated);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.65;
+  transition: opacity .15s, border-color .15s;
+  touch-action: manipulation;
+  padding: 4px 5px;
+}
+.color-strip-land-open img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: block;
+}
+.color-strip-land-open:hover { opacity: 0.9; }
+.color-strip-land-open.popover-open {
+  border-color: var(--accent, #f97316);
+  opacity: 1;
+}
+
+/* ── Typeahead (shared for Subtype + Set) ──────────────────────────── */
+.typeahead-wrap {
+  position: relative;
+}
+/* chips + input */
+.typeahead-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 5px 8px;
+  min-height: 36px;
+  cursor: text;
+}
+.typeahead-field:focus-within {
+  border-color: var(--accent);
+}
+.typeahead-chip {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--accent, #f97316);
+  color: #fff;
+  font-size: .72rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.typeahead-chip-remove {
+  background: none;
+  border: none;
+  color: rgba(255,255,255,.8);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin-left: 2px;
+  width: 14px;
+  height: 14px;
+  touch-action: manipulation;
+}
+.typeahead-chip-remove:hover { color: #fff; }
+.typeahead-input {
+  flex: 1;
+  min-width: 60px;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-size: 16px;
+  font-family: inherit;
+  padding: 0;
+  line-height: 1.4;
+  min-height: 26px;
+}
+/* Dropdown */
+.typeahead-dropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(0,0,0,.45);
+  overflow: hidden;
+  overflow-y: auto;
+  max-height: min(280px, 40svh);
+  -webkit-overflow-scrolling: touch;
+}
+/* Position above when at bottom of page */
+.typeahead-dropdown.drop-up {
+  bottom: calc(100% + 4px);
+  top: auto;
+}
+.typeahead-dropdown.drop-down {
+  top: calc(100% + 4px);
+  bottom: auto;
+}
+.typeahead-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: .82rem;
+  color: var(--text);
+  transition: background .1s;
+  -webkit-tap-highlight-color: transparent;
+}
+.typeahead-option:hover,
+.typeahead-option.active {
+  background: var(--elevated);
+}
+.typeahead-option-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.typeahead-option-icon img,
+.typeahead-option-icon svg {
+  width: 20px;
+  height: 20px;
+}
+.typeahead-option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.typeahead-option-group {
+  font-size: .68rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.typeahead-no-results {
+  padding: 10px 12px;
+  font-size: .82rem;
+  color: var(--muted);
 }
