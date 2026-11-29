@@ -1623,6 +1623,9 @@ function initPairModal() {
   if (!modal || !pairBtn) return;
 
   async function openPairModal() {
+    // Close account modal if open so they don't stack
+    const accountM = document.getElementById('accountModal');
+    if (accountM) accountM.hidden = true;
     pairMsg.textContent = '';
     codeInput.value = '';
     modal.hidden = false;
@@ -2683,17 +2686,46 @@ function showToast(msg) {
 // Current session state (populated after sign-in / restored from session cookie)
 let _p8User = null; // { id, username } or null
 
+// ── Bearer token helpers (cross-origin iOS Safari ITP workaround) ─────────────
+// Store the better-auth session token in localStorage so it can be sent via
+// Authorization: Bearer on API calls instead of relying on third-party cookies.
+const _AUTH_TOKEN_KEY = 'spellscape-auth-token';
+
+function _getAuthToken() {
+  try { return localStorage.getItem(_AUTH_TOKEN_KEY) || null; } catch (e) { return null; }
+}
+function _saveAuthToken(token) {
+  try { if (token) localStorage.setItem(_AUTH_TOKEN_KEY, token); } catch (e) {}
+}
+function _clearAuthToken() {
+  try { localStorage.removeItem(_AUTH_TOKEN_KEY); } catch (e) {}
+}
+
 // Helper: call API, return { ok, data, error }
+// Automatically attaches Authorization: Bearer if a token is in localStorage,
+// and auto-captures the set-auth-token header or token body field on sign-in.
 async function apiCall(path, opts = {}) {
   try {
+    const token = _getAuthToken();
     const res = await fetch(API_BASE + path, {
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        ...(opts.headers || {}),
+      },
       ...opts,
       body: opts.body ? JSON.stringify(opts.body) : undefined,
     });
+    // Capture token from better-auth sign-in/register response header
+    const headerToken = res.headers.get('set-auth-token');
+    if (headerToken) _saveAuthToken(headerToken);
+
     let data = null;
     try { data = await res.json(); } catch (e) { /* text body — ignore */ }
+    // Capture token from passkey-authenticate response body
+    if (data?.token) _saveAuthToken(data.token);
+
     if (res.ok) return { ok: true, data };
     return { ok: false, error: data?.error || data?.message || res.statusText };
   } catch (e) {
@@ -2747,6 +2779,7 @@ async function maybeRestoreSession() {
 async function signOut() {
   await apiCall('/api/auth/sign-out', { method: 'POST' });
   _p8User = null;
+  _clearAuthToken();
   updateAccountBtn();
 }
 
@@ -2787,18 +2820,19 @@ async function registerPasskey() {
   if (!optsRes.ok) return { ok: false, error: optsRes.error };
 
   // Browser prompt
+  // optsRes.data is { options: { ... } } — unwrap to pass the options object directly.
   let cred;
   try {
-    cred = await window.startRegistration({ optionsJSON: optsRes.data });
+    cred = await window.startRegistration({ optionsJSON: optsRes.data.options });
   } catch (e) {
     if (e.name === 'NotAllowedError') return { ok: false, error: 'Cancelled' };
     return { ok: false, error: e.message };
   }
 
-  // Send to server
+  // Send to server — API expects { credential: RegistrationResponseJSON }
   const verifyRes = await apiCall('/api/passkey/register', {
     method: 'POST',
-    body: cred,
+    body: { credential: cred },
   });
   if (!verifyRes.ok) return { ok: false, error: verifyRes.error };
   return { ok: true };
@@ -2815,15 +2849,17 @@ async function authenticateWithPasskey() {
 
   let cred;
   try {
-    cred = await window.startAuthentication({ optionsJSON: optsRes.data });
+    // optsRes.data is { options: { ... } } — unwrap to pass the options object directly.
+    cred = await window.startAuthentication({ optionsJSON: optsRes.data.options });
   } catch (e) {
     if (e.name === 'NotAllowedError') return { ok: false, error: 'Cancelled' };
     return { ok: false, error: e.message };
   }
 
+  // API expects { credential: AuthenticationResponseJSON }
   const verifyRes = await apiCall('/api/passkey/authenticate', {
     method: 'POST',
-    body: cred,
+    body: { credential: cred },
   });
   if (!verifyRes.ok) return { ok: false, error: verifyRes.error };
 
@@ -2849,9 +2885,11 @@ function initP8() {
   const accountBtn = document.getElementById('accountBtn');
   if (!modal) return;
 
-  // Open modal
+  // Open modal — close pair modal first so they don't stack
   if (accountBtn) {
     accountBtn.addEventListener('click', () => {
+      const pairM = document.getElementById('pairModal');
+      if (pairM) pairM.hidden = true;
       if (_p8User) {
         document.getElementById('accountUsername').textContent = _p8User.username;
         showAccountView('accountViewSignedIn');
