@@ -16,6 +16,7 @@
       </div>
       <div class="deck-info" id="deckInfo"></div>
       <button class="btn-ghost" id="editBtn" hidden>Edit Deck</button>
+      <button class="btn-ghost" id="copyBtn" hidden>Copy</button>
       <div class="settings-wrapper" id="settingsWrapper">
         <button class="btn-icon" id="settingsBtn"
                 title="Deck settings" aria-label="Deck settings">
@@ -57,6 +58,11 @@
           <button class="btn-primary" id="loadBtn">Load Deck</button>
           <span class="import-hint">or paste — the deck loads automatically</span>
         </div>
+        <!-- P2: recent decks quick-load -->
+        <div class="recent-decks" id="recentDecks" hidden>
+          <span class="import-label">Recent</span>
+          <div class="recent-list" id="recentList"></div>
+        </div>
       </div>
     </div>
 
@@ -64,17 +70,8 @@
     <div id="loadingBar"  class="status-bar loading"  hidden>Loading cards from Scryfall…</div>
     <div id="notFoundBar" class="status-bar warning"  hidden></div>
 
-    <!-- P1: deck stats strip (curve + color distribution) -->
-    <div class="stats-strip" id="statsStrip" hidden>
-      <div class="stats-block">
-        <span class="stats-label">Curve</span>
-        <div class="curve-bars" id="curveBars" aria-label="Mana curve"></div>
-      </div>
-      <div class="stats-block">
-        <span class="stats-label">Colors</span>
-        <div class="color-pips" id="colorPips" aria-label="Color distribution"></div>
-      </div>
-    </div>
+    <!-- P1+: deck stats strip (content built by JS per phase) -->
+    <div class="stats-strip" id="statsStrip" hidden></div>
 
     <div class="deck-layout" id="deckLayout" hidden>
       <div class="columns-scroll-area" id="columnsArea"></div>

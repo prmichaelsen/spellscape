@@ -352,17 +352,28 @@ function updateDeckInfo(decklist) {
   info.appendChild(countEl);
 }
 
-// ── P1: Deck stats (curve + color distribution) ──────────────────────────────
+// ── P1 + P2: Deck stats strip ────────────────────────────────────────────────
 const COLOR_META = {
-  W: { name: 'White',    hex: '#f5f0e0' },
-  U: { name: 'Blue',     hex: '#3b82f6' },
-  B: { name: 'Black',    hex: '#6d6875' },
-  R: { name: 'Red',      hex: '#ef4444' },
-  G: { name: 'Green',    hex: '#22c55e' },
+  W: { name: 'White',     hex: '#f5f0e0' },
+  U: { name: 'Blue',      hex: '#3b82f6' },
+  B: { name: 'Black',     hex: '#6d6875' },
+  R: { name: 'Red',       hex: '#ef4444' },
+  G: { name: 'Green',     hex: '#22c55e' },
   C: { name: 'Colorless', hex: '#94a3b8' },
 };
 
-function computeCurve(mainEntries, cardMap) {
+function makeBlock(labelText) {
+  const block = document.createElement('div');
+  block.className = 'stats-block';
+  const label = document.createElement('span');
+  label.className = 'stats-label';
+  label.textContent = labelText;
+  block.appendChild(label);
+  return block;
+}
+
+// P1: Mana curve histogram
+function makeCurveBlock(mainEntries, cardMap) {
   const keys = ['1','2','3','4','5','6+'];
   const curve = Object.fromEntries(keys.map(k => [k, 0]));
   for (const entry of mainEntries) {
@@ -372,35 +383,12 @@ function computeCurve(mainEntries, cardMap) {
     const key = cmc <= 1 ? '1' : cmc >= 6 ? '6+' : String(cmc);
     curve[key] += entry.qty;
   }
-  return curve;
-}
-
-function computeColors(mainEntries, cardMap) {
-  const counts = {};
-  for (const entry of mainEntries) {
-    const card = cardMap.get(entry.name.toLowerCase());
-    if (!card || isLand(card)) continue;
-    const colors = card.colors || [];
-    if (colors.length === 0) {
-      counts['C'] = (counts['C'] || 0) + entry.qty;
-    } else {
-      for (const c of colors) {
-        counts[c] = (counts[c] || 0) + entry.qty;
-      }
-    }
-  }
-  return counts;
-}
-
-function renderStats(mainEntries, cardMap) {
-  const strip = document.getElementById('statsStrip');
-  if (!strip) return;
-
-  // Curve bars
-  const curve = computeCurve(mainEntries, cardMap);
   const maxCount = Math.max(1, ...Object.values(curve));
-  const curveBars = document.getElementById('curveBars');
-  curveBars.innerHTML = '';
+
+  const block = makeBlock('Curve');
+  const bars = document.createElement('div');
+  bars.className = 'curve-bars';
+  bars.setAttribute('aria-label', 'Mana curve');
   for (const [key, count] of Object.entries(curve)) {
     const pct = Math.round((count / maxCount) * 100);
     const bar = document.createElement('div');
@@ -409,29 +397,163 @@ function renderStats(mainEntries, cardMap) {
     const fill = document.createElement('div');
     fill.className = 'curve-bar-fill';
     fill.style.height = pct + '%';
-    const label = document.createElement('div');
-    label.className = 'curve-bar-label';
-    label.textContent = key;
-    bar.append(fill, label);
-    curveBars.appendChild(bar);
+    const lbl = document.createElement('div');
+    lbl.className = 'curve-bar-label';
+    lbl.textContent = key;
+    bar.append(fill, lbl);
+    bars.appendChild(bar);
+  }
+  block.appendChild(bars);
+  return block;
+}
+
+// P1: Color distribution pips
+function makeColorBlock(mainEntries, cardMap) {
+  const counts = {};
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    if (!card || isLand(card)) continue;
+    const colors = card.colors || [];
+    if (colors.length === 0) {
+      counts['C'] = (counts['C'] || 0) + entry.qty;
+    } else {
+      for (const c of colors) counts[c] = (counts[c] || 0) + entry.qty;
+    }
   }
 
-  // Color pips
-  const colorCounts = computeColors(mainEntries, cardMap);
-  const colorPips = document.getElementById('colorPips');
-  colorPips.innerHTML = '';
+  const block = makeBlock('Colors');
+  const pips = document.createElement('div');
+  pips.className = 'color-pips';
+  pips.setAttribute('aria-label', 'Color distribution');
   for (const [key, meta] of Object.entries(COLOR_META)) {
-    const count = colorCounts[key] || 0;
+    const count = counts[key] || 0;
     if (count === 0) continue;
     const pip = document.createElement('div');
     pip.className = 'color-pip';
     pip.setAttribute('title', `${meta.name}: ${count} card${count === 1 ? '' : 's'}`);
     pip.style.setProperty('--pip-color', meta.hex);
     pip.textContent = key;
-    colorPips.appendChild(pip);
+    pips.appendChild(pip);
+  }
+  block.appendChild(pips);
+  return block;
+}
+
+// P2: Total deck price (Scryfall USD, already in fetched data)
+function makePriceBlock(mainEntries, cardMap) {
+  let total = 0;
+  let missing = 0;
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    const price = parseFloat(card?.prices?.usd ?? '');
+    if (isNaN(price)) { missing++; continue; }
+    total += price * entry.qty;
+  }
+
+  const block = makeBlock('Price');
+  const val = document.createElement('div');
+  val.className = 'stats-price' + (missing > 0 ? ' partial' : '');
+  val.textContent = (missing > 0 ? '~' : '') + '$' + total.toFixed(2);
+  if (missing > 0) {
+    val.setAttribute('title',
+      `${missing} card${missing === 1 ? '' : 's'} missing price data`);
+  }
+  block.appendChild(val);
+  return block;
+}
+
+// P2: Format legality (using Scryfall legalities, already in fetched data)
+const LEGALITY_FORMATS = ['standard','pioneer','modern'];
+const LEGALITY_LABELS  = { standard: 'Std', pioneer: 'Pio', modern: 'Mod' };
+
+function makeLegalityBlock(mainEntries, cardMap) {
+  const status = Object.fromEntries(LEGALITY_FORMATS.map(f => [f, 'legal']));
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    if (!card) continue;
+    const leg = card.legalities || {};
+    for (const fmt of LEGALITY_FORMATS) {
+      if (leg[fmt] === 'banned')    status[fmt] = 'banned';
+      else if (leg[fmt] !== 'legal' && status[fmt] === 'legal')
+        status[fmt] = leg[fmt] || 'not_legal';
+    }
+  }
+
+  const block = makeBlock('Legal');
+  const badges = document.createElement('div');
+  badges.className = 'legality-badges';
+  for (const fmt of LEGALITY_FORMATS) {
+    const badge = document.createElement('span');
+    const s = status[fmt];
+    badge.className = 'legality-badge ' +
+      (s === 'legal' ? 'legal' : s === 'banned' ? 'banned' : 'not-legal');
+    badge.textContent = LEGALITY_LABELS[fmt];
+    badge.setAttribute('title',
+      `${fmt.charAt(0).toUpperCase() + fmt.slice(1)}: ${s.replace(/_/g,' ')}`);
+    badges.appendChild(badge);
+  }
+  block.appendChild(badges);
+  return block;
+}
+
+// Master stats renderer — builds strip from scratch each call
+function renderStats(mainEntries, cardMap) {
+  const strip = document.getElementById('statsStrip');
+  if (!strip) return;
+  strip.innerHTML = '';
+
+  strip.appendChild(makeCurveBlock(mainEntries, cardMap));
+  strip.appendChild(makeColorBlock(mainEntries, cardMap));
+
+  if (PHASE >= 2) {
+    strip.appendChild(makePriceBlock(mainEntries, cardMap));
+    strip.appendChild(makeLegalityBlock(mainEntries, cardMap));
   }
 
   strip.hidden = false;
+}
+
+// ── P2: Recent decks (localStorage) ─────────────────────────────────────────
+const RECENT_KEY = 'spellscape-recent-decks';
+const RECENT_MAX = 5;
+
+function saveRecentDeck(text, decklist) {
+  try {
+    const name = decklist.name ||
+      (decklist.main[0]
+        ? `${decklist.main[0].qty}× ${decklist.main[0].name} …`
+        : 'Unnamed deck');
+    const existing = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    const filtered  = existing.filter(d => d.text !== text);
+    filtered.unshift({ name, text, at: new Date().toISOString() });
+    localStorage.setItem(RECENT_KEY,
+      JSON.stringify(filtered.slice(0, RECENT_MAX)));
+    renderRecentDecks();
+  } catch (e) { /* private browsing or quota */ }
+}
+
+function renderRecentDecks() {
+  const container = document.getElementById('recentDecks');
+  const listEl    = document.getElementById('recentList');
+  if (!container || !listEl) return;
+  let recents = [];
+  try { recents = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); }
+  catch (e) { /* ignore */ }
+  if (recents.length === 0) { container.hidden = true; return; }
+
+  listEl.innerHTML = '';
+  for (const deck of recents) {
+    const btn = document.createElement('button');
+    btn.className = 'recent-deck-btn';
+    btn.textContent = deck.name;
+    btn.setAttribute('title', new Date(deck.at).toLocaleDateString());
+    btn.addEventListener('click', () => {
+      document.getElementById('decklistInput').value = deck.text;
+      loadDeck(deck.text);
+    });
+    listEl.appendChild(btn);
+  }
+  container.hidden = false;
 }
 
 // ── URL hash ─────────────────────────────────────────────────────────────────
@@ -506,6 +628,11 @@ async function loadDeck(text) {
     deckLayout.hidden = false;
     importPanel.classList.add('import-hidden');
     editBtn.hidden = false;
+    if (PHASE >= 2) {
+      const copyBtn = document.getElementById('copyBtn');
+      if (copyBtn) copyBtn.hidden = false;
+      saveRecentDeck(text, decklist);
+    }
 
     pushHash(text);
 
@@ -608,6 +735,39 @@ function initApp() {
 
   // Buy Me a Coffee modal
   initBmc();
+
+  // P2 features
+  if (PHASE >= 2) initP2();
+}
+
+// ── P2: Copy deck button + recent decks init ─────────────────────────────────
+function initP2() {
+  // Copy deck button
+  const copyBtn = document.getElementById('copyBtn');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', () => {
+      const text = document.getElementById('decklistInput').value.trim();
+      if (!text) return;
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+        }).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    });
+  }
+
+  // Show any saved recent decks in the import panel
+  renderRecentDecks();
+}
+
+function fallbackCopy(text) {
+  const ta = document.getElementById('decklistInput');
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  try { document.execCommand('copy'); } catch (e) { /* ignore */ }
 }
 
 // ── Buy Me a Coffee modal ────────────────────────────────────────────────────
