@@ -1432,24 +1432,25 @@ function renderCloudDecks() {
     btn.textContent = deck.name;
     btn.setAttribute('title', new Date(deck.updated_at).toLocaleDateString());
     btn.addEventListener('click', async () => {
-      // Load full deck text from cloud
+      // Try in-memory cache first (deck saved this session)
+      const cached = _cloudDecksText[deck.id];
+      if (cached) {
+        document.getElementById('decklistInput').value = cached;
+        loadDeck(cached);
+        return;
+      }
+      // Fall back to fetching full deck from Worker
       try {
-        const id  = getDeviceId();
-        const res = await fetch(`${API_BASE}/decks/${id}`);
+        const id  = await ensureDevice();
+        const res = await fetch(`${API_BASE}/decks/${id}/${deck.id}`);
         if (!res.ok) return;
         const data = await res.json();
-        const found = (data.decks || []).find(d => d.id === deck.id);
-        // Backend only returns name+id+updated_at in list; re-fetch full deck
-        // by using the same endpoint. Actually the list endpoint returns those fields.
-        // We need a separate GET for the full text — but our API doesn't have that.
-        // We stored the text in the deck row's dataset during save.
-        const textarea = document.getElementById('decklistInput');
-        const textFromCache = btn.dataset.text;
-        if (textFromCache) {
-          textarea.value = textFromCache;
-          loadDeck(textFromCache);
+        if (data.text) {
+          _cloudDecksText[deck.id] = data.text;
+          document.getElementById('decklistInput').value = data.text;
+          loadDeck(data.text);
         }
-      } catch (e) { /* ignore */ }
+      } catch (e) { /* non-fatal */ }
     });
 
     // Store text if we have it in memory
