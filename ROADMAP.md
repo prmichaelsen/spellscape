@@ -35,7 +35,7 @@ controls when to graduate the public default.
 
 ---
 
-## P0 — MVP (live today)
+## P0 — MVP (released 2026-11-29)
 
 **Goal:** a working Arena deck viewer anyone can use.
 
@@ -55,7 +55,7 @@ controls when to graduate the public default.
 
 ---
 
-## P1 — Useful deck analysis
+## P1 — Useful deck analysis (released 2026-11-29)
 
 **Goal:** show the deck's shape at a glance without extra work.
 
@@ -70,7 +70,7 @@ controls when to graduate the public default.
 
 ---
 
-## P2 — Richer interaction
+## P2 — Richer interaction (released 2026-11-29)
 
 **Goal:** deck research without leaving the page.
 
@@ -85,7 +85,7 @@ controls when to graduate the public default.
 
 ---
 
-## P3 — Power-user features
+## P3 — Power-user features (released 2026-11-29)
 
 **Goal:** workflows for serious deck builders.
 
@@ -100,7 +100,7 @@ controls when to graduate the public default.
 
 ---
 
-## P4 — Mature product
+## P4 — Mature product (released 2026-11-29)
 
 **Goal:** a tool collectors and grinders can rely on.
 
@@ -116,7 +116,7 @@ controls when to graduate the public default.
 
 ---
 
-## P5 — Fully featured production app
+## P5 — Fully featured production app (released 2026-11-29)
 
 **Goal:** feels like a mature app that's been live for years.
 
@@ -138,7 +138,7 @@ These features require a backend (suggested: Cloudflare Workers + D1).
 
 ---
 
-## P6 — Cloud backend (shipped)
+## P6 — Cloud backend (released 2026-11-29)
 
 **Goal:** save decks and collection across devices without an account.
 
@@ -153,7 +153,7 @@ Backend: `spellscape-api.michaelsenpatrick.workers.dev` (Cloudflare Workers + D1
 
 ---
 
-## P7 — Deck builder
+## P7 — Deck builder (released 2026-11-29)
 
 **Goal:** build and edit decks inside the app, without pasting text.
 
@@ -177,7 +177,7 @@ Backend: `spellscape-api.michaelsenpatrick.workers.dev` (Cloudflare Workers + D1
 
 ---
 
-## P8 — Passkey accounts
+## P8 — Passkey accounts (released 2026-11-29)
 
 **Goal:** sign-in without passwords; named decks synced across devices.
 
@@ -197,7 +197,7 @@ Backend: `spellscape-api` Worker with better-auth + D1 + @simplewebauthn.
 
 ---
 
-## P9 — AI features
+## P9 — AI features (preview — use ?p=10 to try)
 
 **Goal:** Claude-powered deck intelligence (key pending at account
 creation; all AI shows "coming soon" until `agent/secrets/anthropic.api_key`
@@ -220,7 +220,7 @@ Backend: `spellscape-ai` route on `spellscape-api` Worker.
 
 ---
 
-## P10 — Meta
+## P10 — Meta (preview — use ?p=10 to try)
 
 **Goal:** weekly Standard meta snapshot + "Popular on Spellscape" view.
 

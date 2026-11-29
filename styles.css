@@ -32,14 +32,17 @@ input, textarea, select { font-size: max(16px, 1rem); }
 }
 
 /* ── Base ───────────────────────────────────────────────────── */
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  overflow-x: clip; /* clip (not hidden) so we don't create a scroll container */
+}
 body {
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
                'Helvetica Neue', Arial, sans-serif;
   min-height: 100dvh;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 a { color: var(--accent2); }
 a:hover { text-decoration: underline; }
@@ -1348,6 +1351,9 @@ html.phase-6 .p6-feature { display: revert !important; }
   display: flex;
   flex-direction: column;
   gap: 6px;
+  /* Contain horizontal overflow: the grid must not widen the page. */
+  min-width: 0;
+  overflow-x: hidden;
 }
 .browser-status {
   font-size: .82rem;
@@ -1431,6 +1437,10 @@ html.phase-6 .p6-feature { display: revert !important; }
 }
 .browser-card-img {
   width: 100%;
+  /* Fixed aspect ratio ensures DFCs (card_faces images) render at the same
+     size as single-faced cards regardless of intrinsic image dimensions. */
+  aspect-ratio: 63 / 88;
+  object-fit: contain;
   border-radius: 5px;
   display: block;
   transition: transform .12s;
@@ -1449,9 +1459,14 @@ html.phase-6 .p6-feature { display: revert !important; }
   color: var(--dim);
   text-align: center;
   width: 100%;
+  /* Allow up to 2 lines; long DFC names clamp with ellipsis so they
+     cannot widen the card slot beyond the grid column. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
 }
 /* Count badge on browser search results */
 .browser-card-count {
@@ -2262,6 +2277,29 @@ html.phase-6 .p6-feature { display: revert !important; }
   font-size: .88rem;
   font-weight: 600;
   border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.img-preview-options {
+  padding: 8px 16px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  flex-shrink: 0;
+}
+.img-toggle-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+.img-toggle-label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
   flex-shrink: 0;
 }
 .img-preview-body {

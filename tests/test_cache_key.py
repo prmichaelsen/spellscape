@@ -1,0 +1,78 @@
+"""
+Regression guard: app.js and styles.css must be loaded with ?v=<hex-hash>
+query strings in index.html, where the hash is the sha256 of each file's
+content. This ensures browsers re-fetch files when they change, rather
+than serving stale versions from cache.
+
+Fails if:
+- ?v= is missing from either asset reference
+- ?v= is a constant like 'new' or 'new-deck' (a known regression)
+- ?v= does not match the sha256 of the actual file
+
+Run with:
+  /mnt/ext/reflection/.venv/bin/python -I -m pytest tests/test_cache_key.py -v
+"""
+
+import hashlib
+import os
+import re
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _sha256_prefix(filepath: str, length: int = 8) -> str:
+    """Return the first `length` hex chars of the sha256 of a file."""
+    h = hashlib.sha256()
+    with open(filepath, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()[:length]
+
+
+def _read_index() -> str:
+    path = os.path.join(REPO_ROOT, "index.html")
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+HEX_HASH_RE = re.compile(r"^[0-9a-f]{7,}$")
+
+
+def test_app_js_cache_key():
+    """app.js is loaded with ?v=<sha256-hex-hash> matching the file content."""
+    index = _read_index()
+
+    m = re.search(r'src=["\']app\.js\?v=([^"\']+)["\']', index)
+    assert m, "app.js is loaded without a ?v= cache key in index.html"
+
+    param = m.group(1)
+    assert HEX_HASH_RE.match(param), (
+        f"app.js ?v= param is '{param}' — expected a hex hash. "
+        "Run scripts/bump-assets.sh to fix."
+    )
+
+    expected = _sha256_prefix(os.path.join(REPO_ROOT, "app.js"))
+    assert param == expected, (
+        f"app.js ?v={param} does not match content hash {expected}. "
+        "Run scripts/bump-assets.sh to fix."
+    )
+
+
+def test_styles_css_cache_key():
+    """styles.css is loaded with ?v=<sha256-hex-hash> matching the file content."""
+    index = _read_index()
+
+    m = re.search(r'href=["\']styles\.css\?v=([^"\']+)["\']', index)
+    assert m, "styles.css is loaded without a ?v= cache key in index.html"
+
+    param = m.group(1)
+    assert HEX_HASH_RE.match(param), (
+        f"styles.css ?v= param is '{param}' — expected a hex hash. "
+        "Run scripts/bump-assets.sh to fix."
+    )
+
+    expected = _sha256_prefix(os.path.join(REPO_ROOT, "styles.css"))
+    assert param == expected, (
+        f"styles.css ?v={param} does not match content hash {expected}. "
+        "Run scripts/bump-assets.sh to fix."
+    )

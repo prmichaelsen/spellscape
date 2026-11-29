@@ -37,6 +37,11 @@ Commander, Companion, About/Name sections are also handled.
 If Spellscape is useful to you, consider buying me a coffee:
 [buymeacoffee.com/prmichaelsen](https://buymeacoffee.com/prmichaelsen)
 
+## Phases
+
+P0–P8 released 2026-11-29. P9 (AI card search) and P10 (meta view)
+are preview — append `?p=10` to try them.
+
 ## Notes
 
 - Card data and images from [Scryfall](https://scryfall.com)

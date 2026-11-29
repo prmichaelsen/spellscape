@@ -10,7 +10,7 @@
   <!-- prevent Dark Reader from inverting card-art colors (we're already dark) -->
   <meta name="darkreader-lock" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=a1b8c3f" />
+  <link rel="stylesheet" href="styles.css?v=50215a9e" />
 </head>
 <body>
   <!-- Skip navigation for keyboard users -->
@@ -534,6 +534,12 @@
           </svg>
         </button>
       </div>
+      <div class="img-preview-options" id="imgPreviewOptions">
+        <label class="img-toggle-label">
+          <input type="checkbox" id="imgIncludeSideboard" checked />
+          Include sideboard
+        </label>
+      </div>
       <div class="img-preview-body" id="imgPreviewBody">
         <div class="img-preview-loading" id="imgPreviewLoading">
           <span>Generating image…</span>
@@ -695,6 +701,6 @@
     }).catch(() => { /* non-fatal — passkeys will show an error if unavailable */ });
   </script>
 
-  <script src="app.js?v=new-deck"></script>
+  <script src="app.js?v=5a1b5148"></script>
 </body>
 </html>

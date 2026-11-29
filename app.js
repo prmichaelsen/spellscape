@@ -3,7 +3,7 @@
 // ── Phase detection ──────────────────────────────────────────────────────────
 // ?p=N enables all features from P0 through PN.
 // No parameter → P0 (public default). One constant to raise the default later.
-const DEFAULT_PHASE = 0;
+const DEFAULT_PHASE = 8;
 const PHASE = (() => {
   try {
     const raw = new URLSearchParams(location.search).get('p');
@@ -335,6 +335,7 @@ function manaSymbol(sym, size) {
 // ── Preview ──────────────────────────────────────────────────────────────────
 let previewOpen = false;
 let _previewTrigger = null; // element that opened the preview (for focus return)
+let _previewOpenedAt = 0;  // timestamp; prevents hold-release from closing immediately
 
 function showPreview(url, name, card) {
   if (!url) return;
@@ -359,6 +360,7 @@ function showPreview(url, name, card) {
 
   overlay.hidden = false;
   previewOpen = true;
+  _previewOpenedAt = Date.now();
   document.body.classList.add('modal-open');
 
   // P5: move focus into the overlay so keyboard users can read and Tab/Escape
@@ -1294,12 +1296,15 @@ function initApp() {
     }
   });
 
-  // Preview overlay — backdrop tap to dismiss (inner content stops propagation)
-  previewOverlay.addEventListener('click', e => {
-    if (e.target === previewOverlay) hidePreview();
+  // Preview overlay — tap anywhere (card, panels, backdrop) to dismiss.
+  // Guard: ignore events fired within 300ms of opening so a press-and-hold
+  // release does not immediately close the preview it just opened.
+  previewOverlay.addEventListener('click', () => {
+    if (Date.now() - _previewOpenedAt < 300) return;
+    hidePreview();
   });
-  const previewInner = document.getElementById('previewInner');
-  if (previewInner) previewInner.addEventListener('click', e => e.stopPropagation());
+  // Buttons inside the preview (future keyword panel controls etc.) must stop
+  // propagation so they don't also close the overlay.
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && previewOpen) hidePreview();
   });
@@ -1402,8 +1407,8 @@ function initApp() {
   // P8 features
   if (PHASE >= 8) initP8();
 
-  // P9 features (AI search — gated at p=5 per originator directive)
-  if (PHASE >= 5) initP9();
+  // P9 features (AI search — gated at p=9; not shown in public default P8)
+  if (PHASE >= 9) initP9();
 }
 
 // ── P2: Copy deck button + recent decks init ─────────────────────────────────
@@ -2412,7 +2417,7 @@ function _showZeroOrError(resultsEl, msg) {
     actions.appendChild(tryBtn);
   }
 
-  if (_lastRawSearchText && PHASE >= 5) {
+  if (_lastRawSearchText && PHASE >= 9) {
     const aiBtn    = document.createElement('button');
     aiBtn.type     = 'button';
     aiBtn.className = 'btn-ghost browser-no-results-btn';
@@ -4798,15 +4803,83 @@ function _outlinedText(ctx, text, x, y) {
 }
 
 /**
+ * Draw one stacked column of cards onto ctx.
+ * items = [{entry, card}]. x, y are top-left of column.
+ * Returns the y position after the column (y + colHeight).
+ */
+async function _drawCardColumn(ctx, items, x, colTop, CARD_W, CARD_H, REV) {
+  const colHeight = items.length <= 1 ? CARD_H : REV * (items.length - 1) + CARD_H;
+  let y = colTop;
+  for (let i = 0; i < items.length; i++) {
+    const { entry, card } = items[i];
+    const isLast   = i === items.length - 1;
+    const visibleH = isLast ? CARD_H : REV;
+    const url      = getImageUrl(card);
+    const imgEl    = await _loadCrossOriginImage(url);
+
+    ctx.save();
+    const isFirst = i === 0;
+    const topR    = isFirst ? 6 : 0;
+    const botR    = isLast ? 6 : 0;
+    ctx.beginPath();
+    ctx.moveTo(x + topR, y);
+    ctx.lineTo(x + CARD_W - topR, y);
+    ctx.arcTo(x + CARD_W, y, x + CARD_W, y + topR, topR);
+    ctx.lineTo(x + CARD_W, y + visibleH - botR);
+    ctx.arcTo(x + CARD_W, y + visibleH, x + CARD_W - botR, y + visibleH, botR);
+    ctx.lineTo(x + botR, y + visibleH);
+    ctx.arcTo(x, y + visibleH, x, y + visibleH - botR, botR);
+    ctx.lineTo(x, y + topR);
+    ctx.arcTo(x, y, x + topR, y, topR);
+    ctx.closePath();
+    ctx.clip();
+
+    if (imgEl) {
+      ctx.drawImage(imgEl, x, y, CARD_W, CARD_H);
+    } else {
+      ctx.fillStyle = '#252236';
+      ctx.fillRect(x, y, CARD_W, visibleH);
+      ctx.textAlign    = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font         = `10px -apple-system, sans-serif`;
+      ctx.fillStyle    = '#9896b2';
+      const label = entry.name.length > 16 ? entry.name.slice(0, 15) + '…' : entry.name;
+      ctx.fillText(label, x + CARD_W / 2, y + Math.min(visibleH / 2, REV / 2));
+    }
+    ctx.restore();
+
+    // Quantity badge
+    {
+      const badgeText = `x${entry.qty}`;
+      const badgeX    = x + CARD_W - 5;
+      const badgeY    = y + Math.min(26, visibleH - 18);
+      ctx.textAlign    = 'right';
+      ctx.textBaseline = 'top';
+      ctx.font         = `800 15px -apple-system, sans-serif`;
+      ctx.fillStyle    = '#fff';
+      _outlinedText(ctx, badgeText, badgeX, badgeY);
+      ctx.textBaseline = 'alphabetic';
+    }
+
+    y += visibleH;
+  }
+  return colHeight;
+}
+
+/**
  * Generate a shareable PNG blob of the deck.
- * @param {Array}  mainEntries  - [{qty, name, ...}]
- * @param {Array}  sbEntries    - [{qty, name, ...}]
- * @param {Map}    cardMap      - name-lowercase → Scryfall card object
- * @param {Object} meta         - { deckName, username, cardCount }
+ * @param {Array}  mainEntries       - [{qty, name, ...}]
+ * @param {Array}  sbEntries         - [{qty, name, ...}]
+ * @param {Map}    cardMap           - name-lowercase → Scryfall card object
+ * @param {Object} meta             - { deckName, username, cardCount }
+ * @param {Object} [options]        - { includeSideboard: true }
  * @returns {Promise<Blob>}
  */
-async function generateDeckImage(mainEntries, sbEntries, cardMap, meta) {
+async function generateDeckImage(mainEntries, sbEntries, cardMap, meta, options) {
   const { deckName = '', username = '', cardCount = 0 } = meta || {};
+  const { includeSideboard = true } = options || {};
+
+  const activeSb = (includeSideboard && sbEntries.length > 0) ? sbEntries : [];
 
   // ── 1. Group main deck into mana-value columns ──────────────────
   const groups = {};
@@ -4820,50 +4893,71 @@ async function generateDeckImage(mainEntries, sbEntries, cardMap, meta) {
     .filter(([, v]) => v.length > 0);
   const numCols = colEntries.length || 1;
 
-  // ── 2. Pre-fetch all card images (crossOrigin=anonymous) ────────
+  // ── 2. Group sideboard into stacked columns (up to 8 cards each) ─
+  const SB_MAX_PER_COL = 8;
+  const sbColData = [];   // each element: [{entry,card}]
+  if (activeSb.length > 0) {
+    let col = [];
+    for (const entry of activeSb) {
+      const card = cardMap.get(entry.name.toLowerCase());
+      col.push({ entry, card });
+      if (col.length >= SB_MAX_PER_COL) { sbColData.push(col); col = []; }
+    }
+    if (col.length > 0) sbColData.push(col);
+  }
+  const numSbCols = sbColData.length;
+
+  // ── 3. Pre-fetch all card images (crossOrigin=anonymous) ────────
   const allImgUrls = new Set();
-  for (const entry of [...mainEntries, ...sbEntries]) {
+  for (const entry of [...mainEntries, ...activeSb]) {
     const url = getImageUrl(cardMap.get(entry.name.toLowerCase()));
     if (url) allImgUrls.add(url);
   }
   await Promise.all([...allImgUrls].map(_loadCrossOriginImage));
 
-  // ── 3. Layout constants ─────────────────────────────────────────
-  const DPR      = 2;             // 2× for crisp sharing
-  const CARD_W   = 148;           // canvas card width
-  const CARD_H   = Math.round(CARD_W * 680 / 488); // ≈ 206
-  const REV      = Math.round(CARD_W * 48 / 130);  // ≈ 55 (title + badge strip)
-  const COL_GAP  = 10;
-  const PAD      = 20;
-  const HDR_H    = 64;
-  const FTR_H    = 26;
+  // ── 4. Layout constants ─────────────────────────────────────────
+  const DPR     = 2;             // 2× for crisp sharing
+  const CARD_W  = 148;           // canvas card width
+  const CARD_H  = Math.round(CARD_W * 680 / 488); // ≈ 206
+  const REV     = Math.round(CARD_W * 48 / 130);  // ≈ 55 (title + badge strip)
+  const COL_GAP = 10;
+  const PAD     = 20;
+  const HDR_H   = 64;
+  const FTR_H   = 26;
+  const SB_DIV  = 24;  // divider gap between main and sideboard sections
 
-  // Column height: REV per stacked card, full CARD_H for the last
   const colHeight = items =>
     items.length <= 1 ? CARD_H : REV * (items.length - 1) + CARD_H;
   const maxMainH = Math.max(0, ...colEntries.map(([, v]) => colHeight(v)));
+  const maxSbH   = numSbCols > 0
+    ? Math.max(...sbColData.map(col => colHeight(col)))
+    : 0;
 
-  // Sideboard strip (compact thumbnails)
-  const SB_W     = Math.round(CARD_H * 0.33); // ≈ 68
-  const SB_H_IMG = Math.round(SB_W * 680 / 488); // ≈ 95
-  const SB_STRIP = sbEntries.length > 0 ? SB_H_IMG + 24 : 0;
+  // Canvas sizing: main cols | divider | sb cols
+  const mainColsW = numCols * (CARD_W + COL_GAP) - COL_GAP;
+  const sbColsW   = numSbCols > 0 ? SB_DIV + numSbCols * (CARD_W + COL_GAP) - COL_GAP : 0;
+  const rawW      = PAD + mainColsW + sbColsW + PAD;
+  const rawH      = HDR_H + PAD + Math.max(maxMainH, maxSbH) + FTR_H;
 
-  const canvasW = numCols * (CARD_W + COL_GAP) - COL_GAP + PAD * 2;
-  const canvasH = HDR_H + PAD + maxMainH + (SB_STRIP > 0 ? SB_STRIP + PAD : 0) + FTR_H;
+  // Apply 8192px per-side iOS canvas limit
+  const maxLogical = Math.floor(8192 / DPR);
+  const scale      = Math.min(1, maxLogical / Math.max(rawW, rawH));
+  const canvasW    = Math.round(rawW  * scale);
+  const canvasH    = Math.round(rawH  * scale);
 
-  // ── 4. Create off-screen canvas ─────────────────────────────────
+  // ── 5. Create off-screen canvas ─────────────────────────────────
   const canvas = document.createElement('canvas');
   canvas.width  = canvasW * DPR;
   canvas.height = canvasH * DPR;
   const ctx = canvas.getContext('2d');
-  ctx.scale(DPR, DPR);
+  ctx.scale(DPR * scale, DPR * scale);
 
   // Transparent background
-  ctx.clearRect(0, 0, canvasW, canvasH);
+  ctx.clearRect(0, 0, rawW, rawH);
 
-  // ── 5. Header background ────────────────────────────────────────
+  // ── 6. Header background ────────────────────────────────────────
   ctx.fillStyle = 'rgba(27,24,40,.9)';
-  _roundRectPath(ctx, 0, 0, canvasW, HDR_H, 10);
+  _roundRectPath(ctx, 0, 0, rawW, HDR_H, 10);
   ctx.fill();
 
   // Deck title (left side)
@@ -4874,23 +4968,23 @@ async function generateDeckImage(mainEntries, sbEntries, cardMap, meta) {
   ctx.fillStyle    = '#ede9f9';
   ctx.fillText(deckName || 'Untitled Deck', PAD, HDR_H * 0.38);
 
-  ctx.font         = `${Math.round(HDR_H * 0.26)}px -apple-system, sans-serif`;
-  ctx.fillStyle    = '#9896b2';
+  ctx.font      = `${Math.round(HDR_H * 0.26)}px -apple-system, sans-serif`;
+  ctx.fillStyle = '#9896b2';
   ctx.fillText(`${cardCount} Cards`, PAD, HDR_H * 0.72);
 
   // Spellscape wordmark (right side, accent colour)
   ctx.textAlign = 'right';
   ctx.font      = `800 ${Math.round(HDR_H * 0.38)}px -apple-system, sans-serif`;
   ctx.fillStyle = '#c084fc';
-  ctx.fillText('Spellscape', canvasW - PAD, HDR_H * 0.38);
+  ctx.fillText('Spellscape', rawW - PAD, HDR_H * 0.38);
 
   if (username) {
     ctx.font      = `${Math.round(HDR_H * 0.26)}px -apple-system, sans-serif`;
     ctx.fillStyle = '#9896b2';
-    ctx.fillText(`@${username}`, canvasW - PAD, HDR_H * 0.72);
+    ctx.fillText(`@${username}`, rawW - PAD, HDR_H * 0.72);
   }
 
-  // ── 6. Draw mana-value columns ──────────────────────────────────
+  // ── 7. Draw mana-value columns ──────────────────────────────────
   const colTop = HDR_H + PAD;
   let x = PAD;
 
@@ -4901,123 +4995,47 @@ async function generateDeckImage(mainEntries, sbEntries, cardMap, meta) {
     ctx.fillStyle    = '#6b6a8a';
     ctx.fillText(COLUMN_LABELS[key].toUpperCase(), x + CARD_W / 2, colTop - 7);
 
-    let y = colTop;
-    for (let i = 0; i < items.length; i++) {
-      const { entry, card } = items[i];
-      const isLast     = i === items.length - 1;
-      const visibleH   = isLast ? CARD_H : REV;
-      const url        = getImageUrl(card);
-      const imgEl      = await _loadCrossOriginImage(url);
-
-      // Clip card to its visible slice (rounded corners on overall stack)
-      ctx.save();
-      const isFirst    = i === 0;
-      const topR       = isFirst ? 6 : 0;
-      const botR       = isLast ? 6 : 0;
-      ctx.beginPath();
-      ctx.moveTo(x + topR, y);
-      ctx.lineTo(x + CARD_W - topR, y);
-      ctx.arcTo(x + CARD_W, y, x + CARD_W, y + topR, topR);
-      ctx.lineTo(x + CARD_W, y + visibleH - botR);
-      ctx.arcTo(x + CARD_W, y + visibleH, x + CARD_W - botR, y + visibleH, botR);
-      ctx.lineTo(x + botR, y + visibleH);
-      ctx.arcTo(x, y + visibleH, x, y + visibleH - botR, botR);
-      ctx.lineTo(x, y + topR);
-      ctx.arcTo(x, y, x + topR, y, topR);
-      ctx.closePath();
-      ctx.clip();
-
-      if (imgEl) {
-        ctx.drawImage(imgEl, x, y, CARD_W, CARD_H);
-      } else {
-        // Fallback: dark placeholder with card name
-        ctx.fillStyle = '#252236';
-        ctx.fillRect(x, y, CARD_W, visibleH);
-        ctx.textAlign    = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.font         = `10px -apple-system, sans-serif`;
-        ctx.fillStyle    = '#9896b2';
-        // Truncate long names
-        const label = entry.name.length > 16 ? entry.name.slice(0, 15) + '…' : entry.name;
-        ctx.fillText(label, x + CARD_W / 2, y + Math.min(visibleH / 2, REV / 2));
-      }
-      ctx.restore();
-
-      // Quantity badge: right edge of art strip (below title bar, in visible area)
-      // Show on every card in stack since the REVEAL now includes an art strip
-      {
-        const badgeText = `x${entry.qty}`;
-        const badgeX    = x + CARD_W - 5;
-        // 26px ≈ below the title bar in the art strip, within visibleH
-        const badgeY    = y + Math.min(26, visibleH - 18);
-        ctx.textAlign    = 'right';
-        ctx.textBaseline = 'top';
-        ctx.font         = `800 15px -apple-system, sans-serif`;
-        ctx.fillStyle    = '#fff';
-        _outlinedText(ctx, badgeText, badgeX, badgeY);
-        ctx.textBaseline = 'alphabetic';
-      }
-
-      y += visibleH;
-    }
-
+    await _drawCardColumn(ctx, items, x, colTop, CARD_W, CARD_H, REV);
     x += CARD_W + COL_GAP;
   }
 
-  // ── 7. Sideboard strip ──────────────────────────────────────────
-  if (sbEntries.length > 0) {
-    const sbTop = colTop + maxMainH + PAD;
+  // ── 8. Sideboard columns (to the right, separated by a divider) ──
+  if (numSbCols > 0) {
+    const sbContentX = PAD + mainColsW + SB_DIV;
 
-    // Section label
+    // Vertical divider line
+    const divX = PAD + mainColsW + SB_DIV / 2;
+    ctx.strokeStyle = '#3b3858';
+    ctx.lineWidth   = 1;
+    ctx.beginPath();
+    ctx.moveTo(divX, colTop - 12);
+    ctx.lineTo(divX, colTop + Math.max(maxMainH, maxSbH));
+    ctx.stroke();
+
+    // "Sideboard · N" header
+    const sbQty = activeSb.reduce((s, e) => s + e.qty, 0);
     ctx.textAlign    = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.font         = `600 10px -apple-system, sans-serif`;
     ctx.fillStyle    = '#6b6a8a';
-    ctx.fillText('SIDEBOARD', PAD, sbTop + 10);
+    ctx.fillText(`SIDEBOARD · ${sbQty}`, sbContentX, colTop - 7);
 
-    let sbX = PAD;
-    const sbCardTop = sbTop + 16;
-    for (const entry of sbEntries) {
-      if (sbX + SB_W > canvasW - PAD) break;
-      const card  = cardMap.get(entry.name.toLowerCase());
-      const url   = getImageUrl(card);
-      const imgEl = await _loadCrossOriginImage(url);
-
-      ctx.save();
-      _roundRectPath(ctx, sbX, sbCardTop, SB_W, SB_H_IMG, 4);
-      ctx.clip();
-      if (imgEl) {
-        ctx.drawImage(imgEl, sbX, sbCardTop, SB_W, SB_H_IMG);
-      } else {
-        ctx.fillStyle = '#252236';
-        ctx.fillRect(sbX, sbCardTop, SB_W, SB_H_IMG);
-      }
-      ctx.restore();
-
-      // Quantity badge on sideboard card
-      if (entry.qty > 1) {
-        const badgeX = sbX + SB_W - 3;
-        const badgeY = sbCardTop + 4;
-        ctx.textAlign    = 'right';
-        ctx.textBaseline = 'top';
-        ctx.font         = `800 11px -apple-system, sans-serif`;
-        ctx.fillStyle    = '#fff';
-        _outlinedText(ctx, `x${entry.qty}`, badgeX, badgeY);
-      }
-
-      sbX += SB_W + 4;
+    let sbX = sbContentX;
+    for (const col of sbColData) {
+      await _drawCardColumn(ctx, col, sbX, colTop, CARD_W, CARD_H, REV);
+      sbX += CARD_W + COL_GAP;
     }
   }
 
-  // ── 8. Footer ───────────────────────────────────────────────────
-  const footerY = canvasH - FTR_H / 2;
+  // ── 9. Footer ───────────────────────────────────────────────────
+  const footerY = rawH - FTR_H / 2;
   ctx.font         = `10px -apple-system, sans-serif`;
   ctx.textAlign    = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle    = 'rgba(255,255,255,.35)';
   ctx.fillText(
     'spellscape · prmichaelsen.github.io/spellscape · card data: scryfall.com',
-    canvasW / 2, footerY
+    rawW / 2, footerY
   );
 
   return new Promise(resolve => canvas.toBlob(blob => resolve(blob), 'image/png'));
@@ -5057,6 +5075,18 @@ function initGetImageModal() {
     errorEl.hidden      = false;
   }
 
+  // "Include sideboard" toggle — persist to localStorage
+  const sbToggle = document.getElementById('imgIncludeSideboard');
+  if (sbToggle) {
+    try {
+      const saved = localStorage.getItem('spellscape-img-include-sb');
+      if (saved === 'false') sbToggle.checked = false;
+    } catch (_) {}
+    sbToggle.addEventListener('change', () => {
+      try { localStorage.setItem('spellscape-img-include-sb', sbToggle.checked); } catch (_) {}
+    });
+  }
+
   async function openAndGenerate() {
     if (!_lastMainEntries || !_lastCardMap) {
       showToast('Load a deck first');
@@ -5066,9 +5096,10 @@ function initGetImageModal() {
     resetModal();
     _modalStore.openModal('imgPreviewModal', null);
 
-    const totalQty  = _lastMainEntries.reduce((s, e) => s + e.qty, 0);
-    const deckName  = _lastDeckName;
-    const username  = _p8User?.username || '';
+    const totalQty       = _lastMainEntries.reduce((s, e) => s + e.qty, 0);
+    const deckName       = _lastDeckName;
+    const username       = _p8User?.username || '';
+    const includeSideboard = sbToggle ? sbToggle.checked : true;
 
     let blob;
     try {
@@ -5076,7 +5107,8 @@ function initGetImageModal() {
         _lastMainEntries,
         _lastSbEntries || [],
         _lastCardMap,
-        { deckName, username, cardCount: totalQty }
+        { deckName, username, cardCount: totalQty },
+        { includeSideboard }
       );
     } catch (err) {
       showError('Image generation failed: ' + (err.message || 'Unknown error'));
