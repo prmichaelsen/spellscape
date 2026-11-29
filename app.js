@@ -191,11 +191,54 @@ function getColumnKey(card) {
   return String(cmc);
 }
 
+// ── P5: Mana symbol renderer ─────────────────────────────────────────────────
+// Parses {W}/{U}/{B}/{R}/{G}/{C}/{X}/{T}/{1}/{2}… in text and renders each
+// as a colored inline circle.  Single-color symbols get their WUBRG color;
+// everything else (generic, tap, hybrid, phyrexian) gets gray.
+const MANA_COLOR_BG   = { W:'#f5f0de', U:'#3b82f6', B:'#2a1f38', R:'#ef4444', G:'#22c55e' };
+const MANA_COLOR_TEXT = { W:'rgba(0,0,0,.8)', U:'#fff', B:'#c8b8d0', R:'#fff', G:'rgba(0,0,0,.8)' };
+const MANA_LABEL = { T:'↷', Q:'↺', E:'◈', S:'❄', P:'Φ' };
+
+function renderManaText(text, container) {
+  // Split on {…} groups, keeping them as tokens
+  const parts = text.split(/(\{[^}]+\})/g);
+  for (const part of parts) {
+    if (!part) continue;
+    if (/^\{[^}]+\}$/.test(part)) {
+      const raw = part.slice(1, -1);           // inner: "W", "2/W", "T", …
+      const upper = raw.toUpperCase();
+      const span = document.createElement('span');
+      span.className = 'mana-sym';
+      span.setAttribute('aria-label', raw);
+      span.setAttribute('title', '{' + raw + '}');
+
+      // Apply color for single WUBRG symbols
+      const single = upper.length === 1 ? upper : null;
+      if (single && MANA_COLOR_BG[single]) {
+        span.style.background = MANA_COLOR_BG[single];
+        span.style.color      = MANA_COLOR_TEXT[single];
+        span.style.borderColor = 'rgba(255,255,255,.18)';
+      }
+
+      // Pick display label: special glyphs, short abbreviation, or the raw
+      const shortLabel = MANA_LABEL[upper] || (raw.length > 2 ? raw.slice(0, 2) : raw);
+      span.textContent = shortLabel;
+      container.appendChild(span);
+    } else {
+      container.appendChild(document.createTextNode(part));
+    }
+  }
+}
+
 // ── Preview ──────────────────────────────────────────────────────────────────
 let previewOpen = false;
+let _previewTrigger = null; // element that opened the preview (for focus return)
 
 function showPreview(url, name, card) {
   if (!url) return;
+  // P5: remember which element triggered the preview so we can return focus
+  if (PHASE >= 5) _previewTrigger = document.activeElement;
+
   const overlay = document.getElementById('previewOverlay');
   const img     = document.getElementById('previewImg');
   img.src = url;
@@ -214,12 +257,25 @@ function showPreview(url, name, card) {
 
   overlay.hidden = false;
   previewOpen = true;
+
+  // P5: move focus into the overlay so keyboard users can read and Tab/Escape
+  if (PHASE >= 5) {
+    img.setAttribute('tabindex', '0');
+    img.focus();
+  }
 }
+
 function hidePreview() {
   document.getElementById('previewOverlay').hidden = true;
   const details = document.getElementById('previewDetails');
   if (details) { details.innerHTML = ''; details.hidden = true; }
   previewOpen = false;
+
+  // P5: return focus to the element that opened the preview
+  if (PHASE >= 5 && _previewTrigger && _previewTrigger.isConnected) {
+    _previewTrigger.focus();
+    _previewTrigger = null;
+  }
 }
 
 // P3: build card detail panel
@@ -230,7 +286,8 @@ function renderPreviewDetails(card, panel) {
   if (face.mana_cost) {
     const el = document.createElement('div');
     el.className = 'pd-mana';
-    el.textContent = face.mana_cost;
+    if (PHASE >= 5) renderManaText(face.mana_cost, el);
+    else el.textContent = face.mana_cost;
     panel.appendChild(el);
   }
   const typeLine = face.type_line || card.type_line;
@@ -243,7 +300,8 @@ function renderPreviewDetails(card, panel) {
   if (face.oracle_text) {
     const el = document.createElement('div');
     el.className = 'pd-oracle';
-    el.textContent = face.oracle_text;
+    if (PHASE >= 5) renderManaText(face.oracle_text, el);
+    else el.textContent = face.oracle_text;
     panel.appendChild(el);
   }
   if (face.flavor_text) {
@@ -664,6 +722,48 @@ function makeAvgCmcBlock(mainEntries, cardMap) {
   return block;
 }
 
+// P5: Mana base advisor — compares actual land count to a heuristic target
+// based on the avg CMC of non-land spells in a 60-card deck.
+function makeManaBaseBlock(mainEntries, cardMap) {
+  let landCount = 0, totalCmc = 0, spellCount = 0;
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    if (isLand(card)) { landCount += entry.qty; continue; }
+    if (!card) continue;
+    totalCmc  += (card.cmc ?? 0) * entry.qty;
+    spellCount += entry.qty;
+  }
+  const avg = spellCount > 0 ? totalCmc / spellCount : 0;
+
+  // Heuristic target ranges for 60-card decks
+  let lo, hi;
+  if (avg < 1.5)      { lo = 18; hi = 20; }
+  else if (avg < 2.0) { lo = 20; hi = 22; }
+  else if (avg < 2.5) { lo = 22; hi = 24; }
+  else if (avg < 3.0) { lo = 24; hi = 26; }
+  else if (avg < 3.5) { lo = 25; hi = 27; }
+  else                { lo = 26; hi = 28; }
+
+  const block = makeBlock('Lands');
+  const val = document.createElement('div');
+  val.className = 'stats-mana-base';
+  val.setAttribute('title',
+    `Recommended ${lo}–${hi} lands for avg CMC ${avg.toFixed(1)} (non-lands)`);
+
+  if (landCount < lo) {
+    val.textContent = `${landCount} · need ~${lo}`;
+    val.classList.add('warn');
+  } else if (landCount > hi) {
+    val.textContent = `${landCount} · try ~${hi}`;
+    val.classList.add('warn');
+  } else {
+    val.textContent = `${landCount} ✓`;
+    val.classList.add('ok');
+  }
+  block.appendChild(val);
+  return block;
+}
+
 // Master stats renderer — builds strip from scratch each call
 function renderStats(mainEntries, cardMap) {
   const strip = document.getElementById('statsStrip');
@@ -677,6 +777,10 @@ function renderStats(mainEntries, cardMap) {
   if (PHASE >= 2) {
     strip.appendChild(makePriceBlock(mainEntries, cardMap));
     strip.appendChild(makeLegalityBlock(mainEntries, cardMap));
+  }
+
+  if (PHASE >= 5) {
+    strip.appendChild(makeManaBaseBlock(mainEntries, cardMap));
   }
 
   strip.hidden = false;
@@ -955,6 +1059,9 @@ function initApp() {
 
   // P4 features
   if (PHASE >= 4) initP4();
+
+  // P5 features
+  if (PHASE >= 5) initP5();
 }
 
 // ── P2: Copy deck button + recent decks init ─────────────────────────────────
@@ -1053,6 +1160,135 @@ function initP3() {
   document.querySelectorAll('.p3-feature').forEach(el => {
     el.style.removeProperty('display');
   });
+}
+
+// ── P5: In-app card search + accessibility ────────────────────────────────────
+function initP5() {
+  // Show the search button in the top bar
+  const searchBtn = document.getElementById('searchBtn');
+  if (searchBtn) searchBtn.hidden = false;
+
+  const searchModal   = document.getElementById('searchModal');
+  const searchClose   = document.getElementById('searchClose');
+  const searchInput   = document.getElementById('searchInput');
+  const searchResults = document.getElementById('searchResults');
+
+  if (!searchModal || !searchInput) return;
+
+  let searchTimer   = null;
+  let _searchTrigger = null;
+
+  // Open
+  if (searchBtn) {
+    searchBtn.addEventListener('click', () => {
+      _searchTrigger = document.activeElement;
+      searchModal.hidden = false;
+      searchInput.focus();
+    });
+  }
+
+  // Close
+  function closeSearch() {
+    searchModal.hidden = true;
+    searchResults.innerHTML = '';
+    searchInput.value = '';
+    if (_searchTrigger && _searchTrigger.isConnected) {
+      _searchTrigger.focus();
+      _searchTrigger = null;
+    }
+  }
+  if (searchClose) searchClose.addEventListener('click', closeSearch);
+  searchModal.addEventListener('click', e => {
+    if (e.target === searchModal) closeSearch();
+  });
+
+  // Escape key closes search modal (before preview escape handler fires)
+  searchInput.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.stopPropagation(); closeSearch(); }
+  });
+
+  // Autocomplete as user types (Scryfall /cards/autocomplete)
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    const q = searchInput.value.trim();
+    if (q.length < 2) { searchResults.innerHTML = ''; return; }
+    searchResults.innerHTML =
+      '<div class="search-result-item search-status">Searching…</div>';
+    searchTimer = setTimeout(() => runSearch(q), 350);
+  });
+
+  async function runSearch(q) {
+    try {
+      const res = await fetch(
+        'https://api.scryfall.com/cards/autocomplete?q=' +
+        encodeURIComponent(q)
+      );
+      if (!res.ok) throw new Error(res.statusText);
+      const data  = await res.json();
+      const names = (data.data || []).slice(0, 15);
+      searchResults.innerHTML = '';
+      if (names.length === 0) {
+        searchResults.innerHTML =
+          '<div class="search-result-item search-status">No results</div>';
+        return;
+      }
+      for (const name of names) {
+        const item = document.createElement('div');
+        item.className = 'search-result-item';
+        item.setAttribute('role', 'option');
+        item.setAttribute('tabindex', '0');
+        item.textContent = name;
+        item.addEventListener('click', () => selectResult(name));
+        item.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectResult(name); }
+        });
+        searchResults.appendChild(item);
+      }
+    } catch (e) {
+      searchResults.innerHTML =
+        '<div class="search-result-item search-status">Search error — try again</div>';
+    }
+  }
+
+  async function selectResult(name) {
+    closeSearch();
+    // Fetch the full card and open the preview overlay
+    try {
+      const res = await fetch(
+        'https://api.scryfall.com/cards/named?exact=' +
+        encodeURIComponent(name)
+      );
+      if (!res.ok) return;
+      const card = await res.json();
+      const url  = getImageUrl(card);
+      if (url) showPreview(url, card.name, card);
+    } catch (e) { /* non-fatal */ }
+  }
+
+  // ── Accessibility: focus trap inside preview overlay ────────────
+  const overlay = document.getElementById('previewOverlay');
+  if (overlay) {
+    overlay.addEventListener('keydown', e => {
+      if (e.key !== 'Tab') return;
+      const focusable = Array.from(
+        overlay.querySelectorAll(
+          'button, [href], input, [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter(el => !el.disabled && !el.hidden);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last  = focusable[focusable.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first) {
+          last.focus(); e.preventDefault();
+        }
+      } else {
+        if (document.activeElement === last) {
+          first.focus(); e.preventDefault();
+        }
+      }
+    });
+  }
 }
 
 // ── Buy Me a Coffee modal ────────────────────────────────────────────────────

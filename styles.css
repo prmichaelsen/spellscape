@@ -944,3 +944,124 @@ dialog.bmc-dialog iframe {
     aspect-ratio: 488 / 680;
   }
 }
+
+/* ── P5: Skip navigation ─────────────────────────────────────── */
+.skip-nav {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 9999;
+  background: var(--accent);
+  color: #fff;
+  padding: 8px 18px;
+  border-radius: 0 0 var(--radius) var(--radius);
+  font-size: .88rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.skip-nav:focus-visible { left: 50%; transform: translateX(-50%); }
+
+/* ── P5: Global focus-visible rings ──────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--accent2);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+/* Buttons already use border for highlight; keep outline subtle */
+button:focus-visible { outline-offset: 3px; }
+
+/* ── P5: .p5-feature gating ──────────────────────────────────── */
+.p5-feature { display: none !important; }
+html.phase-5 .p5-feature { display: revert !important; }
+
+/* ── P5: Mana symbols (inline in oracle text / mana cost) ────── */
+.mana-sym {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25em;
+  height: 1.25em;
+  border-radius: 50%;
+  font-size: .68em;
+  font-weight: 800;
+  vertical-align: middle;
+  margin: 0 1px;
+  line-height: 1;
+  letter-spacing: 0;
+  border: 1px solid rgba(255,255,255,.12);
+  background: #64748b;   /* default: colorless gray */
+  color: #fff;
+  flex-shrink: 0;
+  cursor: default;
+}
+
+/* ── P5: Stats mana base advisor ─────────────────────────────── */
+.stats-mana-base {
+  font-size: .82rem;
+  font-weight: 700;
+  letter-spacing: .01em;
+  padding-top: 4px;
+  line-height: 1;
+}
+.stats-mana-base.ok   { color: #4ade80; }
+.stats-mana-base.warn { color: var(--warn); }
+
+/* ── P5: Search modal ────────────────────────────────────────── */
+.search-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.72);
+  z-index: 998;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 56px 16px 16px;
+  -webkit-tap-highlight-color: transparent;
+}
+.search-modal-inner {
+  width: 100%;
+  max-width: 480px;
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: 0 12px 48px rgba(0,0,0,.72);
+}
+.search-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+#searchInput {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  color: var(--text);
+  font-size: .9rem;
+  outline: none;
+  font-family: inherit;
+}
+#searchInput::placeholder { color: var(--muted); }
+.search-results {
+  max-height: 60dvh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.search-result-item {
+  padding: 10px 16px;
+  font-size: .84rem;
+  cursor: pointer;
+  color: var(--text);
+  transition: background .1s;
+  -webkit-tap-highlight-color: transparent;
+}
+.search-result-item:hover { background: var(--surface); }
+.search-result-item:focus { background: var(--surface); outline: none; }
+.search-result-item.search-status {
+  color: var(--muted); font-style: italic; cursor: default;
+}
