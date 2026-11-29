@@ -4,6 +4,9 @@
 /* Force hidden attribute to always win over display:flex etc. */
 [hidden] { display: none !important; }
 
+/* ≥16px prevents iOS Safari from zooming the page on input focus */
+input, textarea, select { font-size: max(16px, 1rem); }
+
 /* ── Design tokens ──────────────────────────────────────────── */
 :root {
   --bg:       #12101c;
@@ -1087,7 +1090,7 @@ html.phase-5 .p5-feature { display: revert !important; }
   background: none;
   border: none;
   color: var(--text);
-  font-size: .9rem;
+  /* font-size governed by the global ≥16px rule above */
   outline: none;
   font-family: inherit;
 }

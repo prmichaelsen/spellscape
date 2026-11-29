@@ -1,0 +1,143 @@
+"""
+Regression guard: every visible form control on Spellscape must have a
+computed font-size >= 16px.  Below 16px, iOS Safari zooms the page on
+focus and does not zoom back out.
+
+Run with:
+  /mnt/ext/reflection/.venv/bin/python -I -m pytest tests/test_ios_font_size.py -v
+
+The test spins up a local HTTP server so it exercises the files on disk
+(before any push), not the live GitHub Pages URL.
+"""
+
+import http.server
+import os
+import threading
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+# ---------------------------------------------------------------------------
+# Local HTTP server fixture
+# ---------------------------------------------------------------------------
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _start_server():
+    """Start a SimpleHTTPServer rooted at REPO_ROOT; return (server, port)."""
+    orig_dir = os.getcwd()
+    os.chdir(REPO_ROOT)
+    server = http.server.HTTPServer(
+        ("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler
+    )
+    os.chdir(orig_dir)
+    port = server.server_address[1]
+
+    # Silence the per-request log lines
+    server.RequestHandlerClass.log_message = lambda *a: None
+
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    return server, port
+
+
+@pytest.fixture(scope="module")
+def base_url():
+    server, port = _start_server()
+    yield f"http://127.0.0.1:{port}"
+    server.shutdown()
+
+
+# ---------------------------------------------------------------------------
+# Helper
+# ---------------------------------------------------------------------------
+
+_JS_CHECK = """
+() => {
+    const els = Array.from(document.querySelectorAll('input, textarea, select'));
+    const bad = [];
+    for (const el of els) {
+        // offsetParent === null means display:none on el or an ancestor
+        if (el.offsetParent === null) continue;
+        const fs = parseFloat(getComputedStyle(el).fontSize);
+        if (fs < 16) {
+            bad.push({
+                tag:      el.tagName.toLowerCase(),
+                id:       el.id   || '(no id)',
+                name:     el.name || '(no name)',
+                type:     el.type || '',
+                fontSize: fs,
+            });
+        }
+    }
+    return bad;
+}
+"""
+
+
+def check_no_small_inputs(page, label):
+    """Fail if any visible form control has font-size < 16px."""
+    offenders = page.evaluate(_JS_CHECK)
+    assert offenders == [], (
+        f"[{label}] font-size < 16px on visible form controls "
+        f"(iOS Safari will autozoom): {offenders}"
+    )
+
+
+def _new_page(pw, base_url, phase=None):
+    """Launch Chromium at 390 × 844 (iPhone 14 viewport) and open the app."""
+    browser = pw.chromium.launch()
+    ctx = browser.new_context(viewport={"width": 390, "height": 844})
+    page = ctx.new_page()
+    url = base_url + "/"
+    if phase is not None:
+        url += f"?p={phase}"
+    page.goto(url, wait_until="domcontentloaded")
+    return browser, page
+
+
+# ---------------------------------------------------------------------------
+# Tests — one per phase / UI state
+# ---------------------------------------------------------------------------
+
+PHASES = [None, 1, 2, 3, 4, 5, 6]
+
+
+@pytest.mark.parametrize("phase", PHASES, ids=[f"p{p if p else 0}" for p in PHASES])
+def test_phase_default_state(base_url, phase):
+    """Default render (modals closed) for every phase."""
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url, phase)
+        label = f"phase={phase or 0} default"
+        check_no_small_inputs(page, label)
+        browser.close()
+
+
+def test_p5_search_modal_open(base_url):
+    """P5 search modal: open it and verify #searchInput is >= 16px."""
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url, phase=5)
+        # Search button is revealed by P5 JS; click it to open the modal
+        page.click("#searchBtn")
+        page.wait_for_selector("#searchInput", state="visible", timeout=3000)
+        check_no_small_inputs(page, "P5 search modal open")
+        browser.close()
+
+
+def test_p6_pair_modal_open(base_url):
+    """P6 pair devices modal: reveal it via JS and check pairCodeInput.
+
+    #pairCodeInput lives in #pairEnterPanel (the 'Enter code' tab), which is
+    also hidden by default. Remove hidden from both to exercise the input.
+    """
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url, phase=6)
+        # Reveal the modal and the 'Enter code' tab panel
+        page.evaluate("""() => {
+            document.getElementById('pairModal').removeAttribute('hidden');
+            document.getElementById('pairEnterPanel').removeAttribute('hidden');
+        }""")
+        page.wait_for_selector("#pairCodeInput", state="visible", timeout=3000)
+        check_no_small_inputs(page, "P6 pair modal open (enter-code tab)")
+        browser.close()
