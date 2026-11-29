@@ -66,6 +66,17 @@
           <circle cx="12" cy="7" r="4"/>
         </svg>
       </button>
+      <!-- Meta: Standard meta decklists button (always visible) -->
+      <button class="btn-icon" id="metaBtn"
+              title="Standard meta decklists" aria-label="Standard meta decklists">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+        </svg>
+      </button>
       <!-- P7: deck stats button (shown by initP7) -->
       <button class="btn-icon p7-feature" id="statsBtn" hidden
               title="Deck stats" aria-label="Deck stats">
@@ -584,6 +595,26 @@
     </div>
   </div>
 
+  <!-- Meta panel: Standard meta decklists bottom sheet -->
+  <div class="meta-overlay" id="metaOverlay" hidden aria-modal="true" role="dialog" aria-label="Standard meta decklists">
+    <div class="meta-sheet" id="metaSheet">
+      <div class="meta-header">
+        <span class="meta-title">Standard Meta</span>
+        <span class="meta-subtitle" id="metaSubtitle"></span>
+        <button class="meta-close" id="metaCloseBtn" aria-label="Close meta panel">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="meta-loading" id="metaLoading">Loading meta decklists...</div>
+      <div class="meta-grid" id="metaGrid" hidden></div>
+    </div>
+  </div>
+
   <!-- P8: simplewebauthn browser library (loaded as ES module, assigned to window) -->
   <script type="module">
     window._simpleWebAuthnReady = import(
@@ -594,6 +625,6 @@
     }).catch(() => { /* non-fatal — passkeys will show an error if unavailable */ });
   </script>
 
-  <script src="app.js?v=5c6579b"></script>
+  <script src="app.js?v=meta-panel"></script>
 </body>
 </html>

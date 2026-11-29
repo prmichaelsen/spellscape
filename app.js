@@ -1358,6 +1358,9 @@ function initApp() {
     });
   }
 
+  // Meta panel (always)
+  initMetaPanel();
+
   // P2 features
   if (PHASE >= 2) initP2();
 
@@ -4846,6 +4849,171 @@ function initGetImageModal() {
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     });
   }
+}
+
+// ── Meta panel ───────────────────────────────────────────────────────────────
+// Shows Standard meta decklists from spellscape-api /api/meta/decklists.
+// No auth required. Visible at all phases.
+
+let _metaOpen = false;
+let _metaLoaded = false;
+
+function metaDateLabel(fetched_at, source_url) {
+  // Extract the human-readable date from source_url slug, e.g.
+  // ".../traditional-standard-ranked-decklists-november-23-2026" → "Nov 23, 2026"
+  if (source_url) {
+    const m = source_url.match(/decklists[-–](\w+)-(\d+)-(\d{4})(?:[^0-9]|$)/);
+    if (m) {
+      const months = {
+        january:'Jan', february:'Feb', march:'Mar', april:'Apr',
+        may:'May', june:'Jun', july:'Jul', august:'Aug',
+        september:'Sep', october:'Oct', november:'Nov', december:'Dec',
+      };
+      const mon = months[m[1].toLowerCase()] || m[1];
+      return `${mon} ${parseInt(m[2], 10)}, ${m[3]}`;
+    }
+  }
+  if (fetched_at) {
+    return new Date(fetched_at).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
+  }
+  return 'Recent';
+}
+
+// Extract the top 4 non-land card names by quantity from a deck text
+function metaKeyCards(deckText) {
+  const lines = deckText.split('\n');
+  const cards = [];
+  let inMain = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    const up = line.toUpperCase();
+    if (up === 'DECK' || up === 'MAIN') { inMain = true; continue; }
+    if (up === 'SIDEBOARD' || up === 'COMMANDER' || up === 'COMPANION') { inMain = false; continue; }
+    if (!inMain) continue;
+    const m = line.match(/^(\d+)\s+(.+?)(?:\s+\([A-Za-z0-9]+\))?$/);
+    if (!m) continue;
+    const qty  = parseInt(m[1], 10);
+    const name = m[2].trim();
+    // Skip basic lands and modal lands
+    const BASIC = /^(Plains|Island|Swamp|Mountain|Forest|Wastes)$/i;
+    if (BASIC.test(name)) continue;
+    cards.push({ qty, name });
+  }
+  // Sort by qty desc, pick top 4
+  cards.sort((a, b) => b.qty - a.qty);
+  return cards.slice(0, 4).map(c => c.name);
+}
+
+async function loadMetaDecklists() {
+  const grid     = document.getElementById('metaGrid');
+  const loading  = document.getElementById('metaLoading');
+  const subtitle = document.getElementById('metaSubtitle');
+  if (!grid) return;
+
+  loading.hidden = false;
+  grid.hidden    = true;
+  grid.innerHTML = '';
+
+  try {
+    const result = await apiCall('/api/meta/decklists?limit=30');
+    if (!result.ok) throw new Error(result.error || 'API error');
+    const data = result.data;
+    loading.hidden = true;
+
+    if (!data.snapshot || data.decklists.length === 0) {
+      loading.textContent = 'No meta decklists available yet. Check back Sunday.';
+      loading.hidden = false;
+      return;
+    }
+
+    const dateLabel = metaDateLabel(data.snapshot.fetched_at, data.snapshot.source_url);
+    subtitle.textContent = `Standard — ${dateLabel} · ${data.total} decks`;
+
+    data.decklists.forEach((deck, idx) => {
+      const card = document.createElement('div');
+      card.className = 'meta-deck-card';
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('aria-label', `Load deck ${idx + 1} of ${data.total}`);
+
+      const keyCards = metaKeyCards(deck.text);
+
+      card.innerHTML = `
+        <div class="meta-deck-num">Deck ${idx + 1} of ${data.total}</div>
+        <div class="meta-deck-cards">
+          ${keyCards.length > 0
+            ? keyCards.map(n => `<div class="meta-deck-card-name">${n}</div>`).join('')
+            : '<div class="meta-deck-card-name" style="color:var(--muted)">Standard deck</div>'}
+        </div>
+        <div class="meta-deck-action">Load deck</div>`;
+
+      function loadMetaDeckItem() {
+        // Load the deck text into the main app
+        const input = document.getElementById('decklistInput');
+        if (input) input.value = deck.text;
+        loadDeck(deck.text);
+        closeMetaPanel();
+      }
+
+      card.addEventListener('click', loadMetaDeckItem);
+      card.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); loadMetaDeckItem(); }
+      });
+
+      grid.appendChild(card);
+    });
+
+    grid.hidden = false;
+    _metaLoaded = true;
+  } catch (err) {
+    loading.textContent = 'Could not load meta decklists.';
+    loading.hidden = false;
+  }
+}
+
+function openMetaPanel() {
+  const overlay = document.getElementById('metaOverlay');
+  const btn     = document.getElementById('metaBtn');
+  if (!overlay) return;
+  overlay.hidden = false;
+  _metaOpen = true;
+  if (btn) btn.classList.add('active');
+  _modalStore.openModal();
+  if (!_metaLoaded) loadMetaDecklists();
+}
+
+function closeMetaPanel() {
+  const overlay = document.getElementById('metaOverlay');
+  const btn     = document.getElementById('metaBtn');
+  if (!overlay) return;
+  overlay.hidden = true;
+  _metaOpen = false;
+  if (btn) btn.classList.remove('active');
+  _modalStore.closeModal();
+}
+
+function initMetaPanel() {
+  const metaBtn   = document.getElementById('metaBtn');
+  const overlay   = document.getElementById('metaOverlay');
+  const closeBtn  = document.getElementById('metaCloseBtn');
+  if (!metaBtn || !overlay) return;
+
+  metaBtn.addEventListener('click', () => {
+    if (_metaOpen) closeMetaPanel(); else openMetaPanel();
+  });
+
+  if (closeBtn) closeBtn.addEventListener('click', closeMetaPanel);
+
+  // Close on backdrop tap
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay) closeMetaPanel();
+  });
+
+  // Close on Escape
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && _metaOpen) closeMetaPanel();
+  });
 }
 
 document.addEventListener('DOMContentLoaded', initApp);
