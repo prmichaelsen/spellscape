@@ -88,13 +88,6 @@
           </svg>
         </button>
         <div class="settings-panel" id="settingsPanel" hidden>
-          <!-- P6: pair devices -->
-          <div class="settings-section p6-feature">
-            <span class="settings-label">Devices</span>
-            <div class="settings-options">
-              <button class="settings-opt" id="pairDevicesBtn">Pair</button>
-            </div>
-          </div>
         <div class="settings-section">
             <span class="settings-label">Deck layout</span>
             <div class="settings-options">
@@ -364,43 +357,6 @@
       </div>
       <div class="search-results" id="searchResults"
            role="listbox" aria-label="Search results"></div>
-    </div>
-  </div>
-
-  <!-- P6: device pairing modal -->
-  <div class="pair-modal p6-feature" id="pairModal" hidden
-       role="dialog" aria-modal="true" aria-label="Pair devices">
-    <div class="pair-modal-inner">
-      <div class="pair-header">
-        <span>Pair devices</span>
-        <button class="bmc-close" id="pairClose" aria-label="Close pairing">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
-               viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
-               aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18"/>
-            <line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
-        </button>
-      </div>
-      <div class="pair-tabs">
-        <button class="pair-tab active" id="pairTabShow">My code</button>
-        <button class="pair-tab" id="pairTabEnter">Enter code</button>
-      </div>
-      <div id="pairShowPanel">
-        <p class="pair-hint">On your other device, choose "Enter code" and type:</p>
-        <div class="pair-code" id="pairCodeDisplay">…</div>
-        <p class="pair-hint">Code expires in 10 minutes.</p>
-      </div>
-      <div id="pairEnterPanel" hidden>
-        <p class="pair-hint">Enter the 6-character code from your other device:</p>
-        <input type="text" id="pairCodeInput"
-               maxlength="6" placeholder="ABCDEF"
-               autocomplete="off" spellcheck="false"
-               aria-label="Pairing code" />
-        <button class="btn-primary pair-join-btn" id="pairJoinBtn">Link</button>
-      </div>
-      <p class="pair-msg" id="pairMsg" aria-live="polite"></p>
     </div>
   </div>
 

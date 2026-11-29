@@ -125,21 +125,17 @@ def test_p5_search_modal_open(base_url):
         browser.close()
 
 
-def test_p6_pair_modal_open(base_url):
-    """P6 pair devices modal: reveal it via JS and check pairCodeInput.
+def test_p6_account_modal_open(base_url):
+    """P6+P8: open the account modal via the account button and verify inputs.
 
-    #pairCodeInput lives in #pairEnterPanel (the 'Enter code' tab), which is
-    also hidden by default. Remove hidden from both to exercise the input.
+    Device pairing was removed (2026-11-29); account passkey modal is now
+    the primary P8 modal. Test it at P8 to cover sign-in form inputs.
     """
     with sync_playwright() as pw:
-        browser, page = _new_page(pw, base_url, phase=6)
-        # Reveal the modal and the 'Enter code' tab panel
-        page.evaluate("""() => {
-            document.getElementById('pairModal').removeAttribute('hidden');
-            document.getElementById('pairEnterPanel').removeAttribute('hidden');
-        }""")
-        page.wait_for_selector("#pairCodeInput", state="visible", timeout=3000)
-        check_no_small_inputs(page, "P6 pair modal open (enter-code tab)")
+        browser, page = _new_page(pw, base_url, phase=8)
+        page.click("#accountBtn")
+        page.wait_for_selector("#accountModal", state="visible", timeout=3000)
+        check_no_small_inputs(page, "P8 account modal open")
         browser.close()
 
 

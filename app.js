@@ -1287,14 +1287,13 @@ function initP5() {
   if (searchBtn) {
     searchBtn.addEventListener('click', () => {
       _searchTrigger = document.activeElement;
-      searchModal.hidden = false;
-      searchInput.focus();
+      _modalStore.openModal('searchModal', () => searchInput.focus());
     });
   }
 
   // Close
   function closeSearch() {
-    searchModal.hidden = true;
+    _modalStore.closeModal();
     searchResults.innerHTML = '';
     searchInput.value = '';
     if (_searchTrigger && _searchTrigger.isConnected) {
@@ -1306,11 +1305,7 @@ function initP5() {
   searchModal.addEventListener('click', e => {
     if (e.target === searchModal) closeSearch();
   });
-
-  // Escape key closes search modal (before preview escape handler fires)
-  searchInput.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { e.stopPropagation(); closeSearch(); }
-  });
+  // ESC handled globally by _modalStore
 
   // Autocomplete as user types (Scryfall /cards/autocomplete)
   searchInput.addEventListener('input', () => {
@@ -1396,6 +1391,57 @@ function initP5() {
   }
 }
 
+// ── Modal store (one modal open at a time) ────────────────────────────────────
+// Route all modal show/hide through openModal / closeModal.
+// Never set .hidden directly or call .showModal() on a modal outside this store;
+// the test/test_modal_store.py enforces this invariant.
+const _modalStore = (() => {
+  let _currentId = null;
+
+  function _doShow(el) {
+    if (el.tagName === 'DIALOG') el.showModal();
+    else el.hidden = false;
+  }
+
+  function _doHide(el) {
+    if (el.tagName === 'DIALOG') { try { el.close(); } catch (e) {} }
+    else el.hidden = true;
+  }
+
+  function openModal(id, initFn) {
+    // Close the currently open modal first (single-modal invariant)
+    if (_currentId && _currentId !== id) {
+      const prev = document.getElementById(_currentId);
+      if (prev) _doHide(prev);
+    }
+    _currentId = id;
+    const el = document.getElementById(id);
+    if (!el) return;
+    _doShow(el);
+    if (typeof initFn === 'function') initFn();
+  }
+
+  function closeModal() {
+    if (!_currentId) return;
+    const el = document.getElementById(_currentId);
+    if (el) _doHide(el);
+    _currentId = null;
+  }
+
+  function getCurrentId() { return _currentId; }
+
+  // Global ESC key handler (capture phase: fires before inner handlers).
+  // Only fires when a modal is open; leaves ESC free otherwise.
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && _currentId) {
+      e.stopPropagation();
+      closeModal();
+    }
+  }, { capture: true });
+
+  return { openModal, closeModal, getCurrentId };
+})();
+
 // ── Buy Me a Coffee modal ────────────────────────────────────────────────────
 function initBmc() {
   const dlg  = document.getElementById('bmcDialog');
@@ -1417,14 +1463,13 @@ function initBmc() {
           `https://www.buymeacoffee.com/widget/page/prmichaelsen` +
           `?description=${desc}&color=${color}`;
       }
-      dlg.showModal();
+      _modalStore.openModal('bmcDialog');
     });
   }
   // On non-github.io origins the link opens a new tab (default href behavior).
 
-  document.getElementById('bmcClose').addEventListener('click', () => dlg.close());
-  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
-  // Escape is handled natively by <dialog>.
+  document.getElementById('bmcClose').addEventListener('click', () => _modalStore.closeModal());
+  dlg.addEventListener('click', e => { if (e.target === dlg) _modalStore.closeModal(); });
 }
 
 // ── P6: Cloud backend ─────────────────────────────────────────────────────────
@@ -1612,123 +1657,6 @@ async function saveCurrentDeckToCloud() {
   }
 }
 
-// ── P6: Device pairing modal ──────────────────────────────────────────────────
-function initPairModal() {
-  const modal    = document.getElementById('pairModal');
-  const pairBtn  = document.getElementById('pairDevicesBtn');
-  const closeBtn = document.getElementById('pairClose');
-  const showTab  = document.getElementById('pairTabShow');
-  const enterTab = document.getElementById('pairTabEnter');
-  const codeDisp = document.getElementById('pairCodeDisplay');
-  const codeInput = document.getElementById('pairCodeInput');
-  const joinBtn  = document.getElementById('pairJoinBtn');
-  const pairMsg  = document.getElementById('pairMsg');
-
-  if (!modal || !pairBtn) return;
-
-  async function openPairModal() {
-    // Close account modal if open so they don't stack
-    const accountM = document.getElementById('accountModal');
-    if (accountM) accountM.hidden = true;
-    pairMsg.textContent = '';
-    codeInput.value = '';
-    modal.hidden = false;
-    // Activate "Show my code" tab by default
-    activateShowTab();
-  }
-
-  async function activateShowTab() {
-    showTab.classList.add('active');
-    enterTab.classList.remove('active');
-    document.getElementById('pairShowPanel').hidden = false;
-    document.getElementById('pairEnterPanel').hidden = true;
-    codeDisp.textContent = 'Generating…';
-    try {
-      const id = await ensureDevice();
-      const res = await fetch(`${API_BASE}/link/create/${id}`, { method: 'POST' });
-      if (!res.ok) throw new Error('Failed');
-      const data = await res.json();
-      codeDisp.textContent = data.code;
-      // Auto-refresh before expiry
-      const expiresIn = data.expires_at - Date.now();
-      if (expiresIn > 0) {
-        setTimeout(() => {
-          if (!modal.hidden) activateShowTab();
-        }, expiresIn - 5000);
-      }
-    } catch (e) {
-      codeDisp.textContent = 'Error — try again';
-    }
-  }
-
-  function activateEnterTab() {
-    enterTab.classList.add('active');
-    showTab.classList.remove('active');
-    document.getElementById('pairEnterPanel').hidden = false;
-    document.getElementById('pairShowPanel').hidden = true;
-    pairMsg.textContent = '';
-  }
-
-  function closePairModal() {
-    modal.hidden = true;
-  }
-
-  pairBtn.addEventListener('click', e => {
-    e.stopPropagation();
-    openPairModal();
-    // Close settings panel
-    const sp = document.getElementById('settingsPanel');
-    if (sp) sp.hidden = true;
-    document.getElementById('settingsBtn')?.classList.remove('active');
-  });
-  if (closeBtn) closeBtn.addEventListener('click', closePairModal);
-  modal.addEventListener('click', e => { if (e.target === modal) closePairModal(); });
-
-  if (showTab) showTab.addEventListener('click', activateShowTab);
-  if (enterTab) enterTab.addEventListener('click', activateEnterTab);
-
-  if (joinBtn) {
-    joinBtn.addEventListener('click', async () => {
-      const code = codeInput.value.trim().toUpperCase();
-      if (code.length !== 6) {
-        pairMsg.textContent = 'Enter a 6-character code.';
-        return;
-      }
-      pairMsg.textContent = 'Linking…';
-      try {
-        const id = await ensureDevice();
-        const res = await fetch(`${API_BASE}/link/join/${id}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code }),
-        });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          pairMsg.textContent = err.error || 'Invalid or expired code.';
-          return;
-        }
-        pairMsg.textContent = 'Linked! Your collection is now shared.';
-        // Pull merged collection
-        await pullCollectionFromCloud(id);
-        await loadCloudDecks();
-        // Re-render badges
-        document.querySelectorAll('.collect-badge').forEach(cb => {
-          const wrapper = cb.closest('.card-entry');
-          const nameLabel = wrapper?.querySelector('.card-name-label');
-          if (!nameLabel) return;
-          const owned = getCollectionStatus(nameLabel.textContent);
-          cb.classList.toggle('owned', owned);
-          cb.innerHTML = owned
-            ? '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>'
-            : '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>';
-        });
-      } catch (e) {
-        pairMsg.textContent = 'Error — check your connection.';
-      }
-    });
-  }
-}
-
 // ── P6: main init ─────────────────────────────────────────────────────────────
 function initP6() {
   // Show P6 feature elements
@@ -1784,9 +1712,6 @@ function initP6() {
 
   // Load cloud decks on startup
   loadCloudDecks();
-
-  // Pair devices modal
-  initPairModal();
 }
 
 // ── P7: Deck mutation helpers ─────────────────────────────────────────────────
@@ -2501,9 +2426,7 @@ function initP7() {
   if (statsBtn) {
     statsBtn.hidden = false;
     statsBtn.addEventListener('click', () => {
-      renderFullStats();
-      const modal = document.getElementById('statsModal');
-      if (modal) modal.hidden = false;
+      _modalStore.openModal('statsModal', renderFullStats);
     });
   }
 
@@ -2511,16 +2434,11 @@ function initP7() {
   const statsClose = document.getElementById('statsModalClose');
   const statsModal = document.getElementById('statsModal');
   if (statsClose && statsModal) {
-    statsClose.addEventListener('click', () => { statsModal.hidden = true; });
+    statsClose.addEventListener('click', () => _modalStore.closeModal());
     statsModal.addEventListener('click', e => {
-      if (e.target === statsModal) statsModal.hidden = true;
+      if (e.target === statsModal) _modalStore.closeModal();
     });
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !statsModal.hidden) {
-        e.stopPropagation();
-        statsModal.hidden = true;
-      }
-    });
+    // ESC handled globally by _modalStore
   }
 
   // Show browser panel when deck is visible
@@ -2888,8 +2806,79 @@ async function authenticateWithPasskey() {
   return { ok: true };
 }
 
+// Migrate anonymous device data into the signed-in account (once per device).
+async function migrateAnonymousData() {
+  if (!_p8User) return;
+  const deviceId = getDeviceId();
+  if (!deviceId) return;
+  // Client-side guard: skip if already migrated this device
+  const KEY = 'spellscape-migrated-' + deviceId;
+  try { if (localStorage.getItem(KEY)) return; } catch (e) { return; }
+  try {
+    const r = await apiCall('/api/migration/device-to-account', {
+      method: 'POST',
+      body: { device_id: deviceId },
+    });
+    if (r.ok && !r.data?.already) {
+      const n = r.data?.decks_moved || 0;
+      if (n > 0) showToast(`Moved ${n} deck${n === 1 ? '' : 's'} from this device`);
+    }
+    try { localStorage.setItem(KEY, '1'); } catch (e) {}
+  } catch (e) { /* non-fatal */ }
+}
+
+// Load and render the signed-in user's passkeys in the account modal.
+async function loadPasskeyList() {
+  const listEl = document.getElementById('accountPasskeyList');
+  if (!listEl || !_p8User) return;
+  listEl.innerHTML = '<p class="account-hint">Loading…</p>';
+  const r = await apiCall('/api/passkey/list');
+  if (!r.ok) { listEl.innerHTML = ''; return; }
+  const passkeys = r.data?.passkeys ?? [];
+  if (passkeys.length === 0) {
+    listEl.innerHTML = '<p class="account-hint account-no-passkeys">No passkeys yet.</p>';
+    return;
+  }
+  listEl.innerHTML = '';
+  for (const pk of passkeys) {
+    const item = document.createElement('div');
+    item.className = 'passkey-item';
+    const label = document.createElement('span');
+    label.className = 'passkey-label';
+    const created = new Date(pk.created_at).toLocaleDateString();
+    const lastUsed = pk.last_used
+      ? new Date(pk.last_used).toLocaleDateString()
+      : 'never';
+    label.textContent = (pk.name || (pk.device_type === 'platform' ? 'Device passkey' : 'Cross-device passkey')) +
+      ` — added ${created}, used ${lastUsed}`;
+    const removeBtn = document.createElement('button');
+    removeBtn.className = 'btn-ghost passkey-remove-btn';
+    removeBtn.textContent = 'Remove';
+    removeBtn.setAttribute('aria-label', 'Remove this passkey');
+    removeBtn.addEventListener('click', async () => {
+      removeBtn.disabled = true;
+      removeBtn.textContent = 'Removing…';
+      const dr = await apiCall(`/api/passkey/${pk.id}`, { method: 'DELETE' });
+      if (dr.ok) {
+        item.remove();
+        showToast('Passkey removed');
+        if (listEl.children.length === 0) {
+          listEl.innerHTML = '<p class="account-hint account-no-passkeys">No passkeys yet.</p>';
+        }
+      } else {
+        removeBtn.disabled = false;
+        removeBtn.textContent = 'Remove';
+        setAccountMsg('signInMsg', dr.error || 'Could not remove passkey');
+      }
+    });
+    item.append(label, removeBtn);
+    listEl.appendChild(item);
+  }
+}
+
 function initP8() {
-  // Show all P8 feature elements
+  // Show all P8 feature elements (buttons, labels, etc.) but keep the modal
+  // hidden until the user opens it; removeAttribute reveals non-modal features.
   document.querySelectorAll('.p8-feature').forEach(el => {
     if (el.tagName !== 'SCRIPT') el.removeAttribute('hidden');
   });
@@ -2899,28 +2888,32 @@ function initP8() {
   const accountBtn = document.getElementById('accountBtn');
   if (!modal) return;
 
-  // Open modal — close pair modal first so they don't stack
+  // The modal container itself must stay hidden until opened by the user.
+  // (The forEach above removed its hidden attribute; put it back.)
+  modal.hidden = true;
+
+  function closeAccountModal() { _modalStore.closeModal(); }
+
+  function openAccountModal() {
+    if (_p8User) {
+      const usernameEl = document.getElementById('accountUsername');
+      if (usernameEl) usernameEl.textContent = _p8User.username;
+      showAccountView('accountViewSignedIn');
+      loadPasskeyList();
+    } else {
+      showAccountView('accountViewSignIn');
+    }
+  }
+
   if (accountBtn) {
     accountBtn.addEventListener('click', () => {
-      const pairM = document.getElementById('pairModal');
-      if (pairM) pairM.hidden = true;
-      if (_p8User) {
-        document.getElementById('accountUsername').textContent = _p8User.username;
-        showAccountView('accountViewSignedIn');
-      } else {
-        showAccountView('accountViewSignIn');
-      }
-      modal.hidden = false;
+      _modalStore.openModal('accountModal', openAccountModal);
     });
   }
 
-  // Close modal
-  function closeModal() { modal.hidden = true; }
-  if (closeBtn) closeBtn.addEventListener('click', closeModal);
-  modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !modal.hidden) { e.stopPropagation(); closeModal(); }
-  });
+  if (closeBtn) closeBtn.addEventListener('click', closeAccountModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closeAccountModal(); });
+  // ESC handled globally by _modalStore
 
   // Switch views
   document.getElementById('accountShowRegisterBtn')?.addEventListener('click', () => {
@@ -2935,7 +2928,7 @@ function initP8() {
   // Sign out
   document.getElementById('accountSignOutBtn')?.addEventListener('click', async () => {
     await signOut();
-    closeModal();
+    closeAccountModal();
   });
 
   // Add passkey (while signed in)
@@ -2943,7 +2936,7 @@ function initP8() {
     setAccountMsg('signInMsg', '');
     const r = await registerPasskey();
     if (r.ok) {
-      closeModal();
+      closeAccountModal();
       showToast('Passkey added');
     } else if (r.error !== 'Cancelled') {
       setAccountMsg('signInMsg', r.error);
@@ -2955,7 +2948,8 @@ function initP8() {
     setAccountMsg('signInMsg', '');
     const r = await authenticateWithPasskey();
     if (r.ok) {
-      closeModal();
+      migrateAnonymousData();
+      closeAccountModal();
       showToast(`Signed in as ${_p8User?.username || 'you'}`);
     } else if (r.error !== 'Cancelled') {
       setAccountMsg('signInMsg', r.error);
@@ -2963,6 +2957,9 @@ function initP8() {
   });
 
   // Password sign-in
+  // On success: show signed-in view (don't close immediately) so user can
+  // add a passkey for this device. The user closes the modal when done.
+  const PASSKEY_OFFERED_KEY = 'spellscape-passkey-offered';
   document.getElementById('accountPasswordSignInBtn')?.addEventListener('click', async () => {
     setAccountMsg('signInMsg', '');
     const username = document.getElementById('signInUsername')?.value.trim();
@@ -2971,8 +2968,20 @@ function initP8() {
     if (!password) { setAccountMsg('signInMsg', 'Enter a password'); return; }
     const r = await signInWithPassword(username, password);
     if (r.ok) {
-      closeModal();
-      showToast(`Signed in as ${_p8User?.username || username}`);
+      migrateAnonymousData();
+      // On first sign-in with password, stay in modal to offer a passkey
+      const offered = (() => { try { return localStorage.getItem(PASSKEY_OFFERED_KEY); } catch (e) { return true; } })();
+      if (!offered) {
+        try { localStorage.setItem(PASSKEY_OFFERED_KEY, '1'); } catch (e) {}
+        const usernameEl = document.getElementById('accountUsername');
+        if (usernameEl) usernameEl.textContent = _p8User?.username || username;
+        showAccountView('accountViewSignedIn');
+        loadPasskeyList();
+        setAccountMsg('signInMsg', 'Signed in. Add a passkey for faster sign-in next time.');
+      } else {
+        closeAccountModal();
+        showToast(`Signed in as ${_p8User?.username || username}`);
+      }
     } else {
       setAccountMsg('signInMsg', r.error || 'Sign-in failed');
     }
@@ -2986,18 +2995,40 @@ function initP8() {
     if (!username) { setAccountMsg('registerMsg', 'Choose a username'); return; }
     if (username.length < 2) { setAccountMsg('registerMsg', 'Username too short'); return; }
 
-    // Create account first (better-auth username plugin)
+    // Create account first
     const r = await registerAccount(username, password || undefined);
-    if (!r.ok) { setAccountMsg('registerMsg', r.error || 'Registration failed'); return; }
+    if (!r.ok) {
+      // Map duplicate username/email error to a friendly message
+      const raw = r.error || '';
+      const isTaken = /user already exists|duplicate|unique/i.test(raw) ||
+                      /email.*taken|username.*taken/i.test(raw);
+      if (isTaken) {
+        const signInLink = document.getElementById('accountShowSignInBtn');
+        setAccountMsg('registerMsg', 'That username is taken. Try another, or sign in.');
+        if (signInLink) {
+          document.getElementById('signInUsername').value = username;
+          document.getElementById('registerMsg').innerHTML =
+            'That username is taken. Try another, or ' +
+            '<button class="account-link" id="registerToSignInBtn">sign in</button>.';
+          document.getElementById('registerToSignInBtn')?.addEventListener('click', () => {
+            document.getElementById('signInUsername').value = username;
+            showAccountView('accountViewSignIn');
+          });
+        }
+      } else {
+        setAccountMsg('registerMsg', raw || 'Registration failed');
+      }
+      return;
+    }
 
-    // Offer passkey registration (non-blocking — user may cancel)
+    // Offer passkey registration (non-blocking — user may cancel or platform may decline)
     setAccountMsg('registerMsg', 'Account created! Adding passkey…', true);
     const pk = await registerPasskey();
     if (!pk.ok && pk.error !== 'Cancelled') {
-      // Passkey failed but account was created — still success
       setAccountMsg('registerMsg', 'Account created (passkey skipped)', true);
     }
-    setTimeout(() => closeModal(), 800);
+    migrateAnonymousData();
+    closeAccountModal();
     showToast(`Welcome, ${username}`);
   });
 
@@ -3025,16 +3056,17 @@ function initP9() {
 
   function openAiModal() {
     _aiTrigger = document.activeElement;
-    aiModal.hidden = false;
-    aiInput.focus();
-    aiStatus.hidden = true;
-    aiStatus.className = 'ai-search-status';
-    aiStatus.textContent = '';
-    loadAiUsage();
+    _modalStore.openModal('aiSearchModal', () => {
+      aiInput.focus();
+      aiStatus.hidden = true;
+      aiStatus.className = 'ai-search-status';
+      aiStatus.textContent = '';
+      loadAiUsage();
+    });
   }
 
   function closeAiModal() {
-    aiModal.hidden = true;
+    _modalStore.closeModal();
     if (_aiTrigger && _aiTrigger.isConnected) {
       _aiTrigger.focus();
       _aiTrigger = null;
@@ -3046,12 +3078,7 @@ function initP9() {
   aiModal.addEventListener('click', e => {
     if (e.target === aiModal) closeAiModal();
   });
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !aiModal.hidden) {
-      e.stopPropagation();
-      closeAiModal();
-    }
-  });
+  // ESC handled globally by _modalStore
 
   async function loadAiUsage() {
     try {
