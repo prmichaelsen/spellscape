@@ -7,6 +7,8 @@
   <meta name="theme-color" content="#1b1828" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <!-- prevent Dark Reader from inverting card-art colors (we're already dark) -->
+  <meta name="darkreader-lock" />
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="styles.css?v=f3e34e4" />
 </head>
@@ -94,6 +96,15 @@
               <button class="settings-opt" data-layout="grid">Grid</button>
               <button class="settings-opt" data-layout="row">Row</button>
               <button class="settings-opt p3-feature" data-layout="list">List</button>
+            </div>
+          </div>
+          <div class="settings-section">
+            <span class="settings-label">Card size</span>
+            <div class="settings-options">
+              <button class="settings-opt card-size-opt" data-size="auto">Auto</button>
+              <button class="settings-opt card-size-opt" data-size="s">S</button>
+              <button class="settings-opt card-size-opt" data-size="m">M</button>
+              <button class="settings-opt card-size-opt" data-size="l">L</button>
             </div>
           </div>
         </div>

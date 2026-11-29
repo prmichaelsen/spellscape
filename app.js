@@ -40,6 +40,58 @@ Sideboard
 2 Sunspine Lynx
 1 Nova Hellkite`;
 
+// ── Card-size preference ──────────────────────────────────────────────────────
+const CARD_SIZE_KEY = 'spellscape-card-size';
+// Named sizes map to card widths in px
+const CARD_SIZES = { s: 130, m: 185, l: 260 };
+
+function computeAutoCardWidth() {
+  const w = window.innerWidth;
+  if (w <= 640)  return 130;
+  if (w <= 1024) return 165;
+  if (w <= 1600) return 210;
+  return 260;
+}
+
+function getCardSizePref() {
+  try { return localStorage.getItem(CARD_SIZE_KEY) || 'auto'; } catch (e) { return 'auto'; }
+}
+
+function applyCardWidth(cw) {
+  const ch  = Math.round(cw * 680 / 488);
+  const rev = Math.max(40, Math.round(cw * 48 / 130)); // scale reveal (min 40)
+  document.documentElement.style.setProperty('--cw',  cw + 'px');
+  document.documentElement.style.setProperty('--ch',  ch + 'px');
+  document.documentElement.style.setProperty('--rev', rev + 'px');
+}
+
+function resolveCardWidth(pref) {
+  if (pref && CARD_SIZES[pref]) return CARD_SIZES[pref];
+  return computeAutoCardWidth(); // 'auto' or unknown
+}
+
+// Apply on startup
+applyCardWidth(resolveCardWidth(getCardSizePref()));
+
+// Recompute on resize for 'auto' mode
+let _cwResizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(_cwResizeTimer);
+  _cwResizeTimer = setTimeout(() => {
+    if (getCardSizePref() === 'auto') {
+      applyCardWidth(computeAutoCardWidth());
+      // Sync active button state
+      syncCardSizeBtns('auto');
+    }
+  }, 200);
+});
+
+function syncCardSizeBtns(active) {
+  document.querySelectorAll('.card-size-opt').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.size === active);
+  });
+}
+
 // ── Layout preference ────────────────────────────────────────────────────────
 const LAYOUT_KEY = 'spellscape-deck-layout';
 
@@ -58,7 +110,7 @@ function applyLayout(layout) {
   currentLayout = layout;
   const area = document.getElementById('columnsArea');
   if (area) area.classList.toggle('layout-grid', layout === 'grid');
-  document.querySelectorAll('.settings-opt').forEach(btn => {
+  document.querySelectorAll('.settings-opt[data-layout]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.layout === layout);
   });
   try { localStorage.setItem(LAYOUT_KEY, layout); } catch (e) { /* ignore */ }
@@ -1101,7 +1153,7 @@ function initApp() {
     settingsBtn.classList.toggle('active', opening);
   });
 
-  document.querySelectorAll('.settings-opt').forEach(btn => {
+  document.querySelectorAll('.settings-opt[data-layout]').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
       applyLayout(btn.dataset.layout);
@@ -1109,6 +1161,19 @@ function initApp() {
       settingsBtn.classList.remove('active');
     });
   });
+
+  // Card-size buttons
+  document.querySelectorAll('.card-size-opt').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const size = btn.dataset.size;
+      try { localStorage.setItem(CARD_SIZE_KEY, size); } catch (err) { /* ignore */ }
+      applyCardWidth(resolveCardWidth(size));
+      syncCardSizeBtns(size);
+    });
+  });
+  // Reflect saved size in buttons on load
+  syncCardSizeBtns(getCardSizePref());
 
   // Close panel when clicking outside
   document.addEventListener('click', () => {
@@ -1237,34 +1302,15 @@ function fallbackCopy(text) {
   try { document.execCommand('copy'); } catch (e) { /* ignore */ }
 }
 
-// ── P3: Export, print, and oracle-text preview init ──────────────────────────
+// ── P3: Get Image modal + oracle-text preview init ────────────────────────────
 function initP3() {
-  // Export deck as .txt download
-  const exportBtn = document.getElementById('exportBtn');
-  if (exportBtn) {
-    exportBtn.addEventListener('click', () => {
-      const text = document.getElementById('decklistInput').value.trim();
-      if (!text) return;
-      const blob = new Blob([text], { type: 'text/plain' });
-      const url  = URL.createObjectURL(blob);
-      const a    = document.createElement('a');
-      a.href     = url;
-      a.download = 'deck.txt';
-      a.click();
-      URL.revokeObjectURL(url);
-    });
-  }
-
-  // Print
-  const printBtn = document.getElementById('printBtn');
-  if (printBtn) {
-    printBtn.addEventListener('click', () => window.print());
-  }
-
-  // Show List option in settings
+  // Show all P3-gated elements (List layout option, Share section)
   document.querySelectorAll('.p3-feature').forEach(el => {
     el.style.removeProperty('display');
   });
+
+  // Wire Get Image modal
+  initGetImageModal();
 }
 
 // ── P5: In-app card search + accessibility ────────────────────────────────────
@@ -3208,6 +3254,406 @@ function initP9() {
       runAiSearch();
     }
   });
+}
+
+// ── P3: Get Image — canvas deck image generation ─────────────────────────────
+
+/**
+ * Load an Image element with crossOrigin="anonymous", resolves to the element
+ * or null on error. Results are cached by URL.
+ */
+const _imgLoadCache = new Map();
+function _loadCrossOriginImage(url) {
+  if (!url) return Promise.resolve(null);
+  if (_imgLoadCache.has(url)) return _imgLoadCache.get(url);
+  const p = new Promise(resolve => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload  = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+  _imgLoadCache.set(url, p);
+  return p;
+}
+
+/**
+ * Draw a rounded-rect path (no fill/stroke).
+ */
+function _roundRectPath(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y,     x + w, y + r,     r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}
+
+/**
+ * Draw outlined text (dark stroke then white fill) for readability on any art.
+ */
+function _outlinedText(ctx, text, x, y) {
+  ctx.strokeStyle = 'rgba(0,0,0,.85)';
+  ctx.lineWidth   = 3;
+  ctx.lineJoin    = 'round';
+  ctx.strokeText(text, x, y);
+  ctx.fillText(text, x, y);
+}
+
+/**
+ * Generate a shareable PNG blob of the deck.
+ * @param {Array}  mainEntries  - [{qty, name, ...}]
+ * @param {Array}  sbEntries    - [{qty, name, ...}]
+ * @param {Map}    cardMap      - name-lowercase → Scryfall card object
+ * @param {Object} meta         - { deckName, username, cardCount }
+ * @returns {Promise<Blob>}
+ */
+async function generateDeckImage(mainEntries, sbEntries, cardMap, meta) {
+  const { deckName = '', username = '', cardCount = 0 } = meta || {};
+
+  // ── 1. Group main deck into mana-value columns ──────────────────
+  const groups = {};
+  for (const k of COLUMN_KEYS) groups[k] = [];
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    groups[getColumnKey(card)].push({ entry, card });
+  }
+  const colEntries = COLUMN_KEYS
+    .map(k => [k, groups[k]])
+    .filter(([, v]) => v.length > 0);
+  const numCols = colEntries.length || 1;
+
+  // ── 2. Pre-fetch all card images (crossOrigin=anonymous) ────────
+  const allImgUrls = new Set();
+  for (const entry of [...mainEntries, ...sbEntries]) {
+    const url = getImageUrl(cardMap.get(entry.name.toLowerCase()));
+    if (url) allImgUrls.add(url);
+  }
+  await Promise.all([...allImgUrls].map(_loadCrossOriginImage));
+
+  // ── 3. Layout constants ─────────────────────────────────────────
+  const DPR      = 2;             // 2× for crisp sharing
+  const CARD_W   = 148;           // canvas card width
+  const CARD_H   = Math.round(CARD_W * 680 / 488); // ≈ 206
+  const REV      = Math.round(CARD_W * 48 / 130);  // ≈ 55 (title + badge strip)
+  const COL_GAP  = 10;
+  const PAD      = 20;
+  const HDR_H    = 64;
+  const FTR_H    = 26;
+
+  // Column height: REV per stacked card, full CARD_H for the last
+  const colHeight = items =>
+    items.length <= 1 ? CARD_H : REV * (items.length - 1) + CARD_H;
+  const maxMainH = Math.max(0, ...colEntries.map(([, v]) => colHeight(v)));
+
+  // Sideboard strip (compact thumbnails)
+  const SB_W     = Math.round(CARD_H * 0.33); // ≈ 68
+  const SB_H_IMG = Math.round(SB_W * 680 / 488); // ≈ 95
+  const SB_STRIP = sbEntries.length > 0 ? SB_H_IMG + 24 : 0;
+
+  const canvasW = numCols * (CARD_W + COL_GAP) - COL_GAP + PAD * 2;
+  const canvasH = HDR_H + PAD + maxMainH + (SB_STRIP > 0 ? SB_STRIP + PAD : 0) + FTR_H;
+
+  // ── 4. Create off-screen canvas ─────────────────────────────────
+  const canvas = document.createElement('canvas');
+  canvas.width  = canvasW * DPR;
+  canvas.height = canvasH * DPR;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(DPR, DPR);
+
+  // Transparent background
+  ctx.clearRect(0, 0, canvasW, canvasH);
+
+  // ── 5. Header background ────────────────────────────────────────
+  ctx.fillStyle = 'rgba(27,24,40,.9)';
+  _roundRectPath(ctx, 0, 0, canvasW, HDR_H, 10);
+  ctx.fill();
+
+  // Deck title (left side)
+  const titleSize = Math.min(22, Math.round(HDR_H * 0.38));
+  ctx.textBaseline = 'middle';
+  ctx.textAlign    = 'left';
+  ctx.font         = `800 ${titleSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
+  ctx.fillStyle    = '#ede9f9';
+  ctx.fillText(deckName || 'Untitled Deck', PAD, HDR_H * 0.38);
+
+  ctx.font         = `${Math.round(HDR_H * 0.26)}px -apple-system, sans-serif`;
+  ctx.fillStyle    = '#9896b2';
+  ctx.fillText(`${cardCount} Cards`, PAD, HDR_H * 0.72);
+
+  // Spellscape wordmark (right side, accent colour)
+  ctx.textAlign = 'right';
+  ctx.font      = `800 ${Math.round(HDR_H * 0.38)}px -apple-system, sans-serif`;
+  ctx.fillStyle = '#c084fc';
+  ctx.fillText('Spellscape', canvasW - PAD, HDR_H * 0.38);
+
+  if (username) {
+    ctx.font      = `${Math.round(HDR_H * 0.26)}px -apple-system, sans-serif`;
+    ctx.fillStyle = '#9896b2';
+    ctx.fillText(`@${username}`, canvasW - PAD, HDR_H * 0.72);
+  }
+
+  // ── 6. Draw mana-value columns ──────────────────────────────────
+  const colTop = HDR_H + PAD;
+  let x = PAD;
+
+  for (const [key, items] of colEntries) {
+    // Column header label
+    ctx.textAlign    = 'center';
+    ctx.font         = `600 10px -apple-system, sans-serif`;
+    ctx.fillStyle    = '#6b6a8a';
+    ctx.fillText(COLUMN_LABELS[key].toUpperCase(), x + CARD_W / 2, colTop - 7);
+
+    let y = colTop;
+    for (let i = 0; i < items.length; i++) {
+      const { entry, card } = items[i];
+      const isLast     = i === items.length - 1;
+      const visibleH   = isLast ? CARD_H : REV;
+      const url        = getImageUrl(card);
+      const imgEl      = await _loadCrossOriginImage(url);
+
+      // Clip card to its visible slice (rounded corners on overall stack)
+      ctx.save();
+      const isFirst    = i === 0;
+      const topR       = isFirst ? 6 : 0;
+      const botR       = isLast ? 6 : 0;
+      ctx.beginPath();
+      ctx.moveTo(x + topR, y);
+      ctx.lineTo(x + CARD_W - topR, y);
+      ctx.arcTo(x + CARD_W, y, x + CARD_W, y + topR, topR);
+      ctx.lineTo(x + CARD_W, y + visibleH - botR);
+      ctx.arcTo(x + CARD_W, y + visibleH, x + CARD_W - botR, y + visibleH, botR);
+      ctx.lineTo(x + botR, y + visibleH);
+      ctx.arcTo(x, y + visibleH, x, y + visibleH - botR, botR);
+      ctx.lineTo(x, y + topR);
+      ctx.arcTo(x, y, x + topR, y, topR);
+      ctx.closePath();
+      ctx.clip();
+
+      if (imgEl) {
+        ctx.drawImage(imgEl, x, y, CARD_W, CARD_H);
+      } else {
+        // Fallback: dark placeholder with card name
+        ctx.fillStyle = '#252236';
+        ctx.fillRect(x, y, CARD_W, visibleH);
+        ctx.textAlign    = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font         = `10px -apple-system, sans-serif`;
+        ctx.fillStyle    = '#9896b2';
+        // Truncate long names
+        const label = entry.name.length > 16 ? entry.name.slice(0, 15) + '…' : entry.name;
+        ctx.fillText(label, x + CARD_W / 2, y + Math.min(visibleH / 2, REV / 2));
+      }
+      ctx.restore();
+
+      // Quantity badge: right edge of art strip (below title bar, in visible area)
+      // Show on every card in stack since the REVEAL now includes an art strip
+      {
+        const badgeText = `x${entry.qty}`;
+        const badgeX    = x + CARD_W - 5;
+        // 26px ≈ below the title bar in the art strip, within visibleH
+        const badgeY    = y + Math.min(26, visibleH - 18);
+        ctx.textAlign    = 'right';
+        ctx.textBaseline = 'top';
+        ctx.font         = `800 15px -apple-system, sans-serif`;
+        ctx.fillStyle    = '#fff';
+        _outlinedText(ctx, badgeText, badgeX, badgeY);
+        ctx.textBaseline = 'alphabetic';
+      }
+
+      y += visibleH;
+    }
+
+    x += CARD_W + COL_GAP;
+  }
+
+  // ── 7. Sideboard strip ──────────────────────────────────────────
+  if (sbEntries.length > 0) {
+    const sbTop = colTop + maxMainH + PAD;
+
+    // Section label
+    ctx.textAlign    = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font         = `600 10px -apple-system, sans-serif`;
+    ctx.fillStyle    = '#6b6a8a';
+    ctx.fillText('SIDEBOARD', PAD, sbTop + 10);
+
+    let sbX = PAD;
+    const sbCardTop = sbTop + 16;
+    for (const entry of sbEntries) {
+      if (sbX + SB_W > canvasW - PAD) break;
+      const card  = cardMap.get(entry.name.toLowerCase());
+      const url   = getImageUrl(card);
+      const imgEl = await _loadCrossOriginImage(url);
+
+      ctx.save();
+      _roundRectPath(ctx, sbX, sbCardTop, SB_W, SB_H_IMG, 4);
+      ctx.clip();
+      if (imgEl) {
+        ctx.drawImage(imgEl, sbX, sbCardTop, SB_W, SB_H_IMG);
+      } else {
+        ctx.fillStyle = '#252236';
+        ctx.fillRect(sbX, sbCardTop, SB_W, SB_H_IMG);
+      }
+      ctx.restore();
+
+      // Quantity badge on sideboard card
+      if (entry.qty > 1) {
+        const badgeX = sbX + SB_W - 3;
+        const badgeY = sbCardTop + 4;
+        ctx.textAlign    = 'right';
+        ctx.textBaseline = 'top';
+        ctx.font         = `800 11px -apple-system, sans-serif`;
+        ctx.fillStyle    = '#fff';
+        _outlinedText(ctx, `x${entry.qty}`, badgeX, badgeY);
+      }
+
+      sbX += SB_W + 4;
+    }
+  }
+
+  // ── 8. Footer ───────────────────────────────────────────────────
+  const footerY = canvasH - FTR_H / 2;
+  ctx.font         = `10px -apple-system, sans-serif`;
+  ctx.textAlign    = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle    = 'rgba(255,255,255,.35)';
+  ctx.fillText(
+    'spellscape · prmichaelsen.github.io/spellscape · card data: scryfall.com',
+    canvasW / 2, footerY
+  );
+
+  return new Promise(resolve => canvas.toBlob(blob => resolve(blob), 'image/png'));
+}
+
+/**
+ * Wire the Get Image button, the preview modal, and copy/save actions.
+ * Called by initP3().
+ */
+function initGetImageModal() {
+  const getImageBtn    = document.getElementById('getImageBtn');
+  const modal          = document.getElementById('imgPreviewModal');
+  const closeBtn       = document.getElementById('imgPreviewClose');
+  const loadingEl      = document.getElementById('imgPreviewLoading');
+  const previewImg     = document.getElementById('imgPreviewImg');
+  const errorEl        = document.getElementById('imgPreviewError');
+  const actionsEl      = document.getElementById('imgPreviewActions');
+  const copyBtn        = document.getElementById('imgCopyBtn');
+  const saveBtn        = document.getElementById('imgSaveBtn');
+
+  if (!getImageBtn || !modal) return;
+
+  let _lastBlob = null;
+
+  function resetModal() {
+    loadingEl.hidden  = false;
+    previewImg.hidden = true;
+    previewImg.src    = '';
+    errorEl.hidden    = true;
+    actionsEl.hidden  = true;
+    _lastBlob         = null;
+  }
+
+  function showError(msg) {
+    loadingEl.hidden = true;
+    errorEl.textContent = msg;
+    errorEl.hidden      = false;
+  }
+
+  async function openAndGenerate() {
+    if (!_lastMainEntries || !_lastCardMap) {
+      showToast('Load a deck first');
+      return;
+    }
+
+    resetModal();
+    _modalStore.openModal('imgPreviewModal', null);
+
+    const totalQty  = _lastMainEntries.reduce((s, e) => s + e.qty, 0);
+    const deckName  = _lastDeckName;
+    const username  = _p8User?.username || '';
+
+    let blob;
+    try {
+      blob = await generateDeckImage(
+        _lastMainEntries,
+        _lastSbEntries || [],
+        _lastCardMap,
+        { deckName, username, cardCount: totalQty }
+      );
+    } catch (err) {
+      showError('Image generation failed: ' + (err.message || 'Unknown error'));
+      return;
+    }
+
+    if (!blob) { showError('Could not render image.'); return; }
+
+    _lastBlob         = blob;
+    const objectUrl   = URL.createObjectURL(blob);
+    previewImg.onload = () => { loadingEl.hidden = true; };
+    previewImg.src    = objectUrl;
+    previewImg.hidden = false;
+    actionsEl.hidden  = false;
+  }
+
+  getImageBtn.addEventListener('click', openAndGenerate);
+
+  // Close
+  function closeImgModal() {
+    _modalStore.closeModal();
+    if (previewImg.src.startsWith('blob:')) URL.revokeObjectURL(previewImg.src);
+    resetModal();
+  }
+  if (closeBtn) closeBtn.addEventListener('click', closeImgModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closeImgModal(); });
+
+  // Copy image (ClipboardItem API — Chrome/Edge/Safari 15.4+)
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async () => {
+      if (!_lastBlob) return;
+      try {
+        if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+          await navigator.clipboard.write([
+            new ClipboardItem({ 'image/png': _lastBlob }),
+          ]);
+          showToast('Image copied');
+        } else {
+          showToast('Copy not supported on this browser — use Save instead');
+        }
+      } catch (err) {
+        showToast('Could not copy: ' + (err.message || 'permission denied'));
+      }
+    });
+  }
+
+  // Save image (share sheet on iOS, download elsewhere)
+  if (saveBtn) {
+    saveBtn.addEventListener('click', async () => {
+      if (!_lastBlob) return;
+      const filename = (_lastDeckName || 'deck').replace(/[^\w\s-]/g, '').trim() + '.png';
+      // iOS Safari: use Web Share API with file
+      if (navigator.share && navigator.canShare) {
+        const file = new File([_lastBlob], filename, { type: 'image/png' });
+        if (navigator.canShare({ files: [file] })) {
+          try { await navigator.share({ files: [file], title: _lastDeckName || 'Deck' }); return; }
+          catch (err) { /* user cancelled or share failed — fall through to download */ }
+        }
+      }
+      // Download fallback
+      const url = URL.createObjectURL(_lastBlob);
+      const a   = document.createElement('a');
+      a.href     = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    });
+  }
 }
 
 document.addEventListener('DOMContentLoaded', initApp);

@@ -24,10 +24,11 @@ input, textarea, select { font-size: max(16px, 1rem); }
 
   /* Card dimensions — Scryfall 'normal' images are 488×680px.
      Display at 130px wide → height = 130 × (680/488) ≈ 181px.
-     Stacked reveal = 34px shows the name/mana bar at card top. */
+     Stacked reveal = 48px: title bar (~20px) + art strip (~28px)
+     so the quantity badge sits in the art strip, below the name. */
   --cw:  130px;
   --ch:  181px;
-  --rev: 34px;
+  --rev: 48px;
 }
 
 /* ── Base ───────────────────────────────────────────────────── */
@@ -318,15 +319,17 @@ a:hover { text-decoration: underline; }
   pointer-events: none;
 }
 
-/* Quantity badge — Arena-style: left of title bar, away from mana
-   cost (top-right). White with dark outline so it reads on any art */
+/* Quantity badge — Arena-style: right edge, in the art strip below
+   the title bar. White with dark outline so it reads on any art.
+   top ~26px places it just below the name/mana title bar. */
 .qty-badge {
   position: absolute;
-  top: 2px;       /* title-bar zone, left side */
-  left: 4px;      /* left edge keeps badge away from mana cost (right) */
+  top: 26px;      /* below title bar, in art strip */
+  right: 5px;     /* right-aligned, keeps name fully readable */
+  left: auto;
   background: none;
   color: #fff;
-  font-size: .78rem;
+  font-size: 1rem;
   font-weight: 800;
   padding: 0;
   border-radius: 0;
