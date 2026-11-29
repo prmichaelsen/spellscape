@@ -1083,10 +1083,16 @@ function initP2() {
     copyBtn.addEventListener('click', () => {
       const text = document.getElementById('decklistInput').value.trim();
       if (!text) return;
+      function setCopyLabel(msg) {
+        // Update only the .btn-label span to preserve the SVG icon
+        const lbl = copyBtn.querySelector('.btn-label');
+        if (lbl) lbl.textContent = msg;
+        else copyBtn.textContent = msg;
+      }
       if (navigator.clipboard?.writeText) {
         navigator.clipboard.writeText(text).then(() => {
-          copyBtn.textContent = 'Copied!';
-          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+          setCopyLabel('Copied!');
+          setTimeout(() => setCopyLabel('Copy'), 1500);
         }).catch(() => fallbackCopy(text));
       } else {
         fallbackCopy(text);

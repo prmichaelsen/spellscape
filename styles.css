@@ -74,6 +74,23 @@ a:hover { text-decoration: underline; }
 }
 @media (max-width: 480px) { .brand-tagline { display: none; } }
 
+/* ── Mobile header: single-row, icon-only action buttons ────── */
+@media (max-width: 480px) {
+  .top-bar {
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 8px 10px;
+  }
+  /* Show icon buttons; hide text labels on small screens */
+  .btn-ghost {
+    padding: 0;
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .btn-ghost .btn-label { display: none; }
+}
+
 .deck-info {
   display: flex;
   align-items: center;
@@ -100,9 +117,14 @@ a:hover { text-decoration: underline; }
   font-size: .78rem;
   cursor: pointer;
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
   transition: border-color .15s, color .15s;
+  -webkit-tap-highlight-color: transparent;
 }
 .btn-ghost:hover { border-color: var(--accent); color: var(--accent2); }
+.btn-ghost svg { flex-shrink: 0; }
 
 /* ── Import panel ───────────────────────────────────────────── */
 .import-panel {
@@ -293,12 +315,12 @@ a:hover { text-decoration: underline; }
   pointer-events: none;
 }
 
-/* Quantity badge — Arena-style: text over art below the title bar,
-   no pill, white with dark outline so it reads on any art */
+/* Quantity badge — Arena-style: left of title bar, away from mana
+   cost (top-right). White with dark outline so it reads on any art */
 .qty-badge {
   position: absolute;
-  top: 20px;      /* below the card's title-bar zone in the image */
-  right: 6px;
+  top: 2px;       /* title-bar zone, left side */
+  left: 4px;      /* left edge keeps badge away from mana cost (right) */
   background: none;
   color: #fff;
   font-size: .78rem;
@@ -416,10 +438,13 @@ html.phase-3 .p3-feature { display: revert !important; }
 html.phase-4 .p4-feature { display: revert !important; }
 
 /* ── P4: Collection badge on card ────────────────────────────── */
+/* Hidden unless collect mode is active — avoids covering card text */
 .collect-badge {
   position: absolute;
-  bottom: 4px;
-  left: 4px;
+  top: 20px;      /* art area, below title bar — not over oracle text */
+  right: 4px;     /* right side, below mana cost zone */
+  bottom: unset;
+  left: unset;
   width: 22px;
   height: 22px;
   border-radius: 50%;
@@ -428,7 +453,7 @@ html.phase-4 .p4-feature { display: revert !important; }
   color: var(--muted);
   font-size: .64rem;
   font-weight: 800;
-  display: flex;
+  display: none;        /* hidden until collect-mode active */
   align-items: center;
   justify-content: center;
   cursor: pointer;
@@ -438,6 +463,8 @@ html.phase-4 .p4-feature { display: revert !important; }
   transition: background .15s, color .15s, border-color .15s;
   -webkit-tap-highlight-color: transparent;
 }
+/* Only show collection markers when tracking is in use */
+html.collect-mode .collect-badge { display: flex; }
 .collect-badge.owned {
   background: rgba(74,222,128,.88);
   color: #000;
@@ -736,6 +763,16 @@ dialog.bmc-dialog iframe {
   scrollbar-width: none;
 }
 .stats-strip::-webkit-scrollbar { display: none; }
+/* On narrow screens, wrap stats into two rows — nothing gets clipped */
+@media (max-width: 480px) {
+  .stats-strip {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 10px 20px;
+    align-items: flex-start;
+    padding: 8px 16px;
+  }
+}
 
 .stats-block {
   display: flex;
