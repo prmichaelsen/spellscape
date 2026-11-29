@@ -402,6 +402,44 @@ a:hover { text-decoration: underline; }
 .p3-feature { display: none !important; }
 html.phase-3 .p3-feature { display: revert !important; }
 
+/* ── P4: .p4-feature hidden below P4 ────────────────────────── */
+.p4-feature { display: none !important; }
+html.phase-4 .p4-feature { display: revert !important; }
+
+/* ── P4: Collection badge on card ────────────────────────────── */
+.collect-badge {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255,255,255,.12);
+  background: rgba(0,0,0,.72);
+  color: var(--muted);
+  font-size: .64rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 2;
+  padding: 0;
+  line-height: 1;
+  transition: background .15s, color .15s, border-color .15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.collect-badge.owned {
+  background: rgba(74,222,128,.88);
+  color: #000;
+  border-color: transparent;
+}
+.collect-badge:not(.owned):hover {
+  background: rgba(155,93,229,.6);
+  color: #fff;
+  border-color: transparent;
+}
+
 /* ── P3: Print stylesheet ────────────────────────────────────── */
 @media print {
   .top-bar, .import-panel, .status-bar, .stats-strip,
@@ -762,6 +800,16 @@ dialog.bmc-dialog iframe {
   cursor: default;
   flex-shrink: 0;
   border: 1px solid rgba(255,255,255,.12);
+}
+
+/* ── P1: Avg CMC stat ────────────────────────────────────────── */
+.stats-avg-cmc {
+  font-size: .88rem;
+  font-weight: 700;
+  color: var(--accent2);
+  letter-spacing: .02em;
+  line-height: 1;
+  padding-top: 4px;
 }
 
 /* ── P2: Price block ─────────────────────────────────────────── */

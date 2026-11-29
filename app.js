@@ -300,6 +300,24 @@ function makeCardEntry(entry, card) {
 
   wrapper.append(img, nameLabel, badge);
   wrapper.addEventListener('click', () => showPreview(url, entry.name, card));
+
+  // P4: collection ownership badge (bottom-left corner)
+  if (PHASE >= 4) {
+    const cb = document.createElement('button');
+    cb.className = 'collect-badge' + (getCollectionStatus(entry.name) ? ' owned' : '');
+    cb.type = 'button';
+    cb.setAttribute('aria-label', `Mark ${entry.name} as owned`);
+    cb.textContent = getCollectionStatus(entry.name) ? '✓' : '·';
+    cb.addEventListener('click', e => {
+      e.stopPropagation();
+      toggleCollectionCard(entry.name);
+      const owned = getCollectionStatus(entry.name);
+      cb.classList.toggle('owned', owned);
+      cb.textContent = owned ? '✓' : '·';
+    });
+    wrapper.appendChild(cb);
+  }
+
   return wrapper;
 }
 
@@ -628,6 +646,24 @@ function makeLegalityBlock(mainEntries, cardMap) {
   return block;
 }
 
+// P1: Average CMC
+function makeAvgCmcBlock(mainEntries, cardMap) {
+  let totalCmc = 0, spellCount = 0;
+  for (const entry of mainEntries) {
+    const card = cardMap.get(entry.name.toLowerCase());
+    if (!card || isLand(card)) continue;
+    totalCmc  += (card.cmc ?? 0) * entry.qty;
+    spellCount += entry.qty;
+  }
+  const avg = spellCount > 0 ? (totalCmc / spellCount).toFixed(2) : '—';
+  const block = makeBlock('Avg CMC');
+  const val = document.createElement('div');
+  val.className = 'stats-avg-cmc';
+  val.textContent = avg;
+  block.appendChild(val);
+  return block;
+}
+
 // Master stats renderer — builds strip from scratch each call
 function renderStats(mainEntries, cardMap) {
   const strip = document.getElementById('statsStrip');
@@ -636,6 +672,7 @@ function renderStats(mainEntries, cardMap) {
 
   strip.appendChild(makeCurveBlock(mainEntries, cardMap));
   strip.appendChild(makeColorBlock(mainEntries, cardMap));
+  strip.appendChild(makeAvgCmcBlock(mainEntries, cardMap));  // P1
 
   if (PHASE >= 2) {
     strip.appendChild(makePriceBlock(mainEntries, cardMap));
@@ -686,6 +723,30 @@ function renderRecentDecks() {
     listEl.appendChild(btn);
   }
   container.hidden = false;
+}
+
+// ── P4: Collection tracking (localStorage) ──────────────────────────────────
+const COLLECTION_KEY = 'spellscape-collection';
+let _collectionCache = null;
+
+function getCollection() {
+  if (!_collectionCache) {
+    try { _collectionCache = JSON.parse(localStorage.getItem(COLLECTION_KEY) || '{}'); }
+    catch (e) { _collectionCache = {}; }
+  }
+  return _collectionCache;
+}
+function persistCollection() {
+  try { localStorage.setItem(COLLECTION_KEY, JSON.stringify(_collectionCache)); }
+  catch (e) { /* private browsing */ }
+}
+function getCollectionStatus(cardName) { return !!getCollection()[cardName.toLowerCase()]; }
+function toggleCollectionCard(cardName) {
+  const col = getCollection();
+  const key = cardName.toLowerCase();
+  if (col[key]) delete col[key];
+  else col[key] = true;
+  persistCollection();
 }
 
 // ── URL hash ─────────────────────────────────────────────────────────────────
@@ -872,11 +933,28 @@ function initApp() {
   // Buy Me a Coffee modal
   initBmc();
 
+  // P1: keyboard navigation — left/right arrows scroll the column area
+  if (PHASE >= 1) {
+    document.addEventListener('keydown', e => {
+      if (previewOpen) return;
+      if (['TEXTAREA','INPUT','SELECT'].includes(e.target.tagName)) return;
+      const layout = document.getElementById('deckLayout');
+      if (!layout || layout.hidden) return;
+      const area = document.getElementById('columnsArea');
+      if (!area) return;
+      if (e.key === 'ArrowRight') { e.preventDefault(); area.scrollBy({left: 160, behavior:'smooth'}); }
+      if (e.key === 'ArrowLeft')  { e.preventDefault(); area.scrollBy({left:-160, behavior:'smooth'}); }
+    });
+  }
+
   // P2 features
   if (PHASE >= 2) initP2();
 
   // P3 features
   if (PHASE >= 3) initP3();
+
+  // P4 features
+  if (PHASE >= 4) initP4();
 }
 
 // ── P2: Copy deck button + recent decks init ─────────────────────────────────
@@ -900,6 +978,44 @@ function initP2() {
 
   // Show any saved recent decks in the import panel
   renderRecentDecks();
+}
+
+// ── P4: Collection mode toggle, service worker registration ──────────────────
+function initP4() {
+  // Register service worker for offline support
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => { /* non-fatal */ });
+  }
+
+  // Collection mode toggle in settings
+  const toggle = document.getElementById('collectToggle');
+  let collectMode = false;
+  try { collectMode = localStorage.getItem('spellscape-collect-mode') === 'on'; }
+  catch (e) { /* ignore */ }
+
+  function applyCollectMode(on) {
+    collectMode = on;
+    document.documentElement.classList.toggle('collect-mode', on);
+    if (toggle) {
+      toggle.textContent = on ? 'On' : 'Off';
+      toggle.classList.toggle('active', on);
+    }
+    try { localStorage.setItem('spellscape-collect-mode', on ? 'on' : 'off'); }
+    catch (e) { /* ignore */ }
+  }
+  applyCollectMode(collectMode);
+
+  if (toggle) {
+    toggle.addEventListener('click', e => {
+      e.stopPropagation();
+      applyCollectMode(!collectMode);
+    });
+  }
+
+  // Show P4 feature elements (settings section)
+  document.querySelectorAll('.p4-feature').forEach(el => {
+    el.style.removeProperty('display');
+  });
 }
 
 function fallbackCopy(text) {
