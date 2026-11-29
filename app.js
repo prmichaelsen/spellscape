@@ -336,25 +336,82 @@ function manaSymbol(sym, size) {
 let previewOpen = false;
 let _previewTrigger = null; // element that opened the preview (for focus return)
 let _previewOpenedAt = 0;  // timestamp; prevents hold-release from closing immediately
+let _previewGen = 0;        // generation counter; async fills abort when stale
 
-function showPreview(url, name, card) {
+// ── Keyword data (lazy-loaded from data/keywords.json) ───────────────────────
+let _kwData = null;
+async function loadKeywords() {
+  if (_kwData) return _kwData;
+  try {
+    const r = await fetch('data/keywords.json');
+    _kwData = await r.json();
+  } catch {
+    _kwData = {};
+  }
+  return _kwData;
+}
+
+// Lucide-style inline SVG icons for keyword panel (14×14, stroke-based)
+const _KW_SVG = (() => {
+  const s = p => `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  return {
+    'flying':
+      s('<path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/>'),
+    'haste':
+      s('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'),
+    'deathtouch':
+      s('<circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><path d="M8 20v2h8v-2"/><path d="m12.5 17-.5-1-.5 1h1z"/><path d="M16 20a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20"/>'),
+    'lifelink':
+      s('<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>'),
+    'first-strike':
+      s('<polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/>'),
+    'trample':
+      s('<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>'),
+    'vigilance':
+      s('<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>'),
+    'reach':
+      s('<circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/>'),
+    'defender':
+      s('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),
+    'hexproof':
+      s('<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
+    'indestructible':
+      s('<polygon points="6 3 18 3 22 9 12 22 2 9 6 3"/><line x1="2" y1="9" x2="22" y2="9"/><line x1="12" y1="22" x2="6" y2="3"/><line x1="12" y1="22" x2="18" y2="3"/>'),
+    'menace':
+      s('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 3z"/>'),
+    'equip':
+      s('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>'),
+    'cycling':
+      s('<polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4-4.64 4.36A9 9 0 0 1 3.51 15"/>'),
+    'generic':
+      s('<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'),
+  };
+})();
+
+function _kwIconSvg(key) {
+  return _KW_SVG[key] || _KW_SVG['generic'];
+}
+
+function showPreview(url, name, card, aiReasoning) {
   if (!url) return;
   // P5: remember which element triggered the preview so we can return focus
   if (PHASE >= 5) _previewTrigger = document.activeElement;
+
+  _previewGen++; // invalidate any previous async fill
+  const gen = _previewGen;
 
   const overlay = document.getElementById('previewOverlay');
   const img     = document.getElementById('previewImg');
   img.src = url;
   img.alt = name || '';
 
-  // P3: render oracle / type / mana cost
+  // P3: keyword definitions + related tokens (async)
   const details = document.getElementById('previewDetails');
   if (details) {
+    details.innerHTML = '';
+    details.hidden = true;
     if (PHASE >= 3 && card) {
-      renderPreviewDetails(card, details);
-      details.hidden = false;
-    } else {
-      details.hidden = true;
+      _renderPreviewAsync(card, details, aiReasoning, gen);
     }
   }
 
@@ -371,6 +428,7 @@ function showPreview(url, name, card) {
 }
 
 function hidePreview() {
+  _previewGen++; // abort any in-flight async fill
   document.getElementById('previewOverlay').hidden = true;
   const details = document.getElementById('previewDetails');
   if (details) { details.innerHTML = ''; details.hidden = true; }
@@ -384,51 +442,127 @@ function hidePreview() {
   }
 }
 
-// P3: build card detail panel
-function renderPreviewDetails(card, panel) {
-  panel.innerHTML = '';
-  const face = card.card_faces?.[0] || card;
+// P3: keyword definitions + related tokens panel (async).
+// Replaces oracle-text repeat with definitions for card.keywords and
+// game-term matches in oracle text, plus token images from all_parts.
+// Never shows oracle text, flavor text, type line, mana cost, or stats
+// (those are already visible on the card image).
+async function _renderPreviewAsync(card, panel, aiReasoning, gen) {
+  const kwData = await loadKeywords();
+  if (_previewGen !== gen) return; // preview was closed or changed
 
-  if (face.mana_cost) {
-    const el = document.createElement('div');
-    el.className = 'pd-mana';
-    if (PHASE >= 5) renderManaText(face.mana_cost, el);
-    else el.textContent = face.mana_cost;
-    panel.appendChild(el);
+  panel.innerHTML = '';
+  const face   = card.card_faces?.[0] || card;
+  const oracle = [face.oracle_text, card.oracle_text].filter(Boolean).join('\n');
+
+  // ── 1. AI reasoning section (from AI recommendations) ──────────────────
+  if (aiReasoning) {
+    const sec = document.createElement('div');
+    sec.className = 'pd-ai-reason';
+    const lbl = document.createElement('div');
+    lbl.className = 'pd-ai-reason-label';
+    lbl.textContent = 'Why this card';
+    const txt = document.createElement('div');
+    txt.className = 'pd-ai-reason-text';
+    txt.textContent = aiReasoning;
+    sec.appendChild(lbl);
+    sec.appendChild(txt);
+    panel.appendChild(sec);
   }
-  const typeLine = face.type_line || card.type_line;
-  if (typeLine) {
-    const el = document.createElement('div');
-    el.className = 'pd-type';
-    el.textContent = typeLine;
-    panel.appendChild(el);
+
+  // ── 2. Keyword definitions ──────────────────────────────────────────────
+  const shownKeys = new Set();
+  const toShow    = [];
+
+  // From card.keywords (official keyword abilities, e.g. Flying, Haste)
+  for (const kw of (card.keywords || [])) {
+    const entry = kwData[kw];
+    if (entry) toShow.push({ name: kw, ...entry });
+    shownKeys.add(kw.toLowerCase());
   }
-  if (face.oracle_text) {
-    const el = document.createElement('div');
-    el.className = 'pd-oracle';
-    if (PHASE >= 5) renderManaText(face.oracle_text, el);
-    else el.textContent = face.oracle_text;
-    panel.appendChild(el);
+
+  // From oracle text — only game terms (cat === 't', e.g. Treasure, Food)
+  if (oracle) {
+    for (const [term, entry] of Object.entries(kwData)) {
+      if (entry.cat !== 't') continue;
+      if (shownKeys.has(term.toLowerCase())) continue;
+      const pat = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(`\\b${pat}\\b`, 'i').test(oracle)) {
+        toShow.push({ name: term, ...entry });
+        shownKeys.add(term.toLowerCase());
+      }
+    }
   }
-  if (face.flavor_text) {
-    const el = document.createElement('div');
-    el.className = 'pd-flavor';
-    el.textContent = face.flavor_text;
-    panel.appendChild(el);
+
+  if (toShow.length > 0) {
+    const sec = document.createElement('div');
+    sec.className = 'pd-kw-section';
+    for (const item of toShow) {
+      const row  = document.createElement('div');
+      row.className = 'pd-kw-row';
+      const icon = document.createElement('span');
+      icon.className = 'pd-kw-icon';
+      icon.innerHTML = _kwIconSvg(item.icon || 'generic');
+      const body = document.createElement('span');
+      body.className = 'pd-kw-body';
+      const nm = document.createElement('span');
+      nm.className = 'pd-kw-name';
+      nm.textContent = item.name;
+      const df = document.createElement('span');
+      df.className = 'pd-kw-def';
+      df.textContent = item.def;
+      body.appendChild(nm);
+      body.appendChild(df);
+      row.appendChild(icon);
+      row.appendChild(body);
+      sec.appendChild(row);
+    }
+    panel.appendChild(sec);
   }
-  const power = face.power ?? card.power;
-  const tough = face.toughness ?? card.toughness;
-  const loyal = face.loyalty ?? card.loyalty;
-  if (power !== undefined && tough !== undefined) {
-    const el = document.createElement('div');
-    el.className = 'pd-stat';
-    el.textContent = `${power}/${tough}`;
-    panel.appendChild(el);
-  } else if (loyal !== undefined) {
-    const el = document.createElement('div');
-    el.className = 'pd-stat';
-    el.textContent = `◆ ${loyal}`;
-    panel.appendChild(el);
+
+  // ── 3. Related tokens from all_parts ───────────────────────────────────
+  const tokenParts = (card.all_parts || []).filter(p =>
+    (p.component === 'token' || p.component === 'combo_piece') &&
+    p.uri !== card.uri
+  );
+  if (tokenParts.length > 0) {
+    const sec = document.createElement('div');
+    sec.className = 'pd-token-section';
+    const hdr = document.createElement('div');
+    hdr.className = 'pd-section-header';
+    hdr.textContent = 'Related Tokens';
+    sec.appendChild(hdr);
+    const grid = document.createElement('div');
+    grid.className = 'pd-token-grid';
+    sec.appendChild(grid);
+    panel.appendChild(sec);
+
+    // Fetch token cards sequentially (rate-friendly)
+    (async () => {
+      for (const part of tokenParts) {
+        if (_previewGen !== gen) return;
+        try {
+          const r = await fetch(part.uri + '?format=json');
+          if (!r.ok || _previewGen !== gen) continue;
+          const tc = await r.json();
+          if (_previewGen !== gen) return;
+          const imgUrl = tc.image_uris?.normal ||
+                         tc.card_faces?.[0]?.image_uris?.normal;
+          if (!imgUrl) continue;
+          const img = document.createElement('img');
+          img.className = 'pd-token-img';
+          img.src = imgUrl;
+          img.alt = tc.name || part.name;
+          img.setAttribute('draggable', 'false');
+          grid.appendChild(img);
+        } catch { /* skip failed token */ }
+      }
+    })();
+  }
+
+  // Show panel only if there's content
+  if (_previewGen === gen && panel.children.length > 0) {
+    panel.hidden = false;
   }
 }
 
