@@ -1077,7 +1077,7 @@ function _buildArchetypeChip(data) {
 
 async function _fetchArchetype(mainEntries, format) {
   if (PHASE < 9) return;
-  if (mainEntries.length < 40) return;    // too few cards; skip
+  if (mainEntries.reduce((s, e) => s + (e.qty || 0), 0) < 40) return; // skip tiny decks
 
   const hash = _deckHash(mainEntries);
   if (hash === _archetypeLastHash) return; // same deck; nothing to do
