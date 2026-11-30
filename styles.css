@@ -3435,6 +3435,10 @@ body.modal-open {
   min-height: 28px;
   display: inline-flex;
   align-items: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
 }
 .deck-name-btn:hover {
   background: var(--elevated);
@@ -3680,7 +3684,7 @@ body.modal-open {
   border-radius: var(--radius);
   padding: 10px 14px;
   font-size: .82rem;
-  color: var(--muted);
+  color: var(--text);
   line-height: 1.5;
   display: flex;
   gap: 8px;

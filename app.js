@@ -165,10 +165,16 @@ async function fetchAllCards(entries) {
     if (!seen.has(key)) { seen.add(key); unique.push(e); }
   }
 
+  // Multi-part card names (Rooms, split, adventure, DFC) look like
+  // "Central Elevator // Promising Stairs". Scryfall's /cards/collection
+  // does NOT match the full name — it returns them in not_found. Send
+  // only the front face (text before ' // ') as the lookup identifier;
+  // Scryfall returns the card with its full name, which the indexing
+  // below maps back to both the full name and the front face.
   const identifiers = unique.map(e =>
     e.setCode && e.collectorNumber
       ? { set: e.setCode.toLowerCase(), collector_number: e.collectorNumber }
-      : { name: e.name }
+      : { name: e.name.includes(' // ') ? e.name.split(' // ')[0].trim() : e.name }
   );
 
   const cardMap = new Map(); // name-lowercase → card
@@ -1462,7 +1468,13 @@ async function loadDeck(text) {
     for (const [k, v] of cardMap) _liveCardMap.set(k, v);
 
     if (notFound.length > 0) {
-      notFoundBar.textContent = `Not found on Scryfall: ${notFound.join(', ')}`;
+      const _nfMax = 3;
+      const _nfShown = notFound.slice(0, _nfMax).join(', ');
+      const _nfExtra = notFound.length - _nfMax;
+      let _nfMsg = `Couldn't find ${notFound.length} card${notFound.length === 1 ? '' : 's'}: ${_nfShown}`;
+      if (_nfExtra > 0) _nfMsg += ` and ${_nfExtra} more`;
+      _nfMsg += ' — they may be misspelled or too new for Scryfall.';
+      notFoundBar.textContent = _nfMsg;
       notFoundBar.hidden = false;
     }
 
