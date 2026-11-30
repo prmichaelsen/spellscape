@@ -10,7 +10,7 @@
   <!-- prevent Dark Reader from inverting card-art colors (we're already dark) -->
   <meta name="darkreader-lock" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=315e6395" />
+  <link rel="stylesheet" href="styles.css?v=37cf0fc6" />
 </head>
 <body>
   <!-- Skip navigation for keyboard users -->
@@ -102,9 +102,24 @@
           <line x1="6" y1="20" x2="6" y2="14"/>
         </svg>
       </button>
+      <!-- Mobile-only: More overflow menu button -->
+      <button class="btn-icon" id="moreMenuBtn"
+              title="More options" aria-label="More options"
+              aria-haspopup="true" aria-expanded="false">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <circle cx="12" cy="5" r="1" fill="currentColor"/>
+          <circle cx="12" cy="12" r="1" fill="currentColor"/>
+          <circle cx="12" cy="19" r="1" fill="currentColor"/>
+        </svg>
+      </button>
+      <!-- Settings button (desktop visible; mobile: hidden by CSS, action in More menu) -->
       <div class="settings-wrapper" id="settingsWrapper">
         <button class="btn-icon" id="settingsBtn"
-                title="Deck settings" aria-label="Deck settings">
+                title="Deck settings" aria-label="Deck settings"
+                aria-haspopup="true" aria-expanded="false">
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
                viewBox="0 0 24 24" fill="none" stroke="currentColor"
                stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
@@ -113,27 +128,29 @@
             <circle cx="12" cy="12" r="3"/>
           </svg>
         </button>
-        <div class="settings-panel" id="settingsPanel" hidden>
-        <div class="settings-section">
-            <span class="settings-label">Deck layout</span>
-            <div class="settings-options">
-              <button class="settings-opt" data-layout="grid">Grid</button>
-              <button class="settings-opt" data-layout="row">Row</button>
-              <button class="settings-opt p3-feature" data-layout="list">List</button>
-            </div>
-          </div>
-          <div class="settings-section">
-            <span class="settings-label">Card size</span>
-            <div class="settings-options">
-              <button class="settings-opt card-size-opt" data-size="auto">Auto</button>
-              <button class="settings-opt card-size-opt" data-size="s">S</button>
-              <button class="settings-opt card-size-opt" data-size="m">M</button>
-              <button class="settings-opt card-size-opt" data-size="l">L</button>
-            </div>
-          </div>
-        </div>
       </div>
     </header>
+
+    <!-- Settings panel: positioned by Popover class; lives here when closed -->
+    <div class="settings-panel" id="settingsPanel" hidden aria-hidden="true">
+      <div class="settings-section">
+        <span class="settings-label">Deck layout</span>
+        <div class="settings-options">
+          <button class="settings-opt" data-layout="grid">Grid</button>
+          <button class="settings-opt" data-layout="row">Row</button>
+          <button class="settings-opt p3-feature" data-layout="list">List</button>
+        </div>
+      </div>
+      <div class="settings-section" style="margin-top:10px">
+        <span class="settings-label">Card size</span>
+        <div class="settings-options">
+          <button class="settings-opt card-size-opt" data-size="auto">Auto</button>
+          <button class="settings-opt card-size-opt" data-size="s">S</button>
+          <button class="settings-opt card-size-opt" data-size="m">M</button>
+          <button class="settings-opt card-size-opt" data-size="l">L</button>
+        </div>
+      </div>
+    </div>
 
     <div class="import-panel" id="importPanel">
       <div class="import-inner">
@@ -674,6 +691,18 @@
         <p class="new-deck-save-warning" id="newDeckSaveWarning" hidden>
           Your current deck will be saved to Recent Decks first.
         </p>
+        <!-- P9: Generate deck with AI (gated) -->
+        <button class="new-deck-ai-btn p9-feature" id="newDeckAiGenBtn" type="button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+            <path d="M2 17l10 5 10-5"/>
+            <path d="M2 12l10 5 10-5"/>
+          </svg>
+          Start from a description
+        </button>
         <div class="new-deck-field">
           <label class="new-deck-label" for="newDeckNameInput">Deck name</label>
           <input type="text" id="newDeckNameInput"
@@ -728,6 +757,53 @@
     </div>
   </div>
 
+  <!-- P9: Generate deck with AI modal -->
+  <div class="gen-deck-modal p9-feature" id="genDeckModal" hidden
+       role="dialog" aria-modal="true" aria-labelledby="genDeckModalTitle">
+    <div class="gen-deck-sheet">
+      <div class="gen-deck-header">
+        <span class="gen-deck-title" id="genDeckModalTitle">Generate deck with AI</span>
+        <button class="bmc-close" id="genDeckClose" aria-label="Close">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="gen-deck-body">
+        <div>
+          <div class="gen-deck-label">Describe your deck</div>
+          <textarea id="genDeckDesc" class="gen-deck-input"
+                    placeholder="e.g. mono-red aggro with spiders, budget Golgari graveyard under $50"
+                    rows="3" autocomplete="off" spellcheck="false"
+                    autocorrect="off" autocapitalize="off"
+                    maxlength="500"></textarea>
+        </div>
+        <div>
+          <div class="gen-deck-label">Format</div>
+          <select id="genDeckFmt" class="new-deck-select" style="width:100%;font-size:16px">
+            <option value="">Standard (default)</option>
+            <option value="standard">Standard</option>
+            <option value="pioneer">Pioneer</option>
+            <option value="modern">Modern</option>
+            <option value="commander">Commander</option>
+            <option value="historic">Historic</option>
+            <option value="timeless">Timeless</option>
+          </select>
+        </div>
+        <div id="genDeckStatus" class="gen-deck-status" hidden></div>
+        <div id="genDeckBudget" class="gen-deck-budget-row" hidden></div>
+      </div>
+      <div class="gen-deck-footer">
+        <button class="btn-ghost" id="genDeckCancel">Cancel</button>
+        <button class="btn-primary" id="genDeckSubmit">Generate</button>
+      </div>
+    </div>
+  </div>
+
   <!-- P8: simplewebauthn browser library (loaded as ES module, assigned to window) -->
   <script type="module">
     window._simpleWebAuthnReady = import(
@@ -738,6 +814,6 @@
     }).catch(() => { /* non-fatal — passkeys will show an error if unavailable */ });
   </script>
 
-  <script src="app.js?v=0fdb9b9f"></script>
+  <script src="app.js?v=a036cc62"></script>
 </body>
 </html>

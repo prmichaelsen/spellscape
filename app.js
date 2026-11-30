@@ -126,6 +126,13 @@ function applyLayout(layout) {
 // Set by initNewDeck(); cleared when user manually loads a named deck.
 let _currentDeckName = null;
 
+// ── P9: Archetype detection state ────────────────────────────────────────────
+let _archetypePopover    = null;   // Popover instance for archetype summary
+let _archetypeDebounce   = null;   // debounce timer
+let _archetypeChipEl     = null;   // chip element in deckInfo
+let _archetypeData       = null;   // { archetype, macro_role, summary, key_cards }
+let _archetypeLastHash   = null;   // deck hash for cache
+
 // ── P7: live state ───────────────────────────────────────────────────────────
 // Cumulative card data — merged from every Scryfall fetch (collection or search)
 let _liveCardMap = new Map();
@@ -995,6 +1002,113 @@ function updateDeckInfo(decklist) {
   countEl.className = 'deck-count';
   countEl.textContent = `${totalQty} Cards`;
   info.appendChild(countEl);
+
+  // P9: archetype chip (only when archetype data is loaded)
+  if (PHASE >= 9 && _archetypeData) {
+    _archetypeChipEl = _buildArchetypeChip(_archetypeData);
+    info.appendChild(_archetypeChipEl);
+  }
+}
+
+// ── P9: Archetype chip helpers ───────────────────────────────────────────────
+
+function _deckHash(mainEntries) {
+  // Simple stable hash of sorted card names + counts
+  const str = mainEntries
+    .map(e => `${e.name.toLowerCase()}:${e.qty}`)
+    .sort()
+    .join('|');
+  let h = 0x811c9dc5 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+function _buildArchetypeChip(data) {
+  const chip = document.createElement('button');
+  chip.className = 'archetype-chip';
+  chip.type = 'button';
+  chip.setAttribute('aria-label', `Deck archetype: ${data.archetype}`);
+  chip.textContent = data.archetype;
+
+  // Build panel content
+  const panelContent = document.createElement('div');
+  panelContent.className = 'archetype-panel';
+  const title = document.createElement('div');
+  title.className = 'archetype-panel-title';
+  title.textContent = data.archetype;
+  const summary = document.createElement('div');
+  summary.className = 'archetype-panel-summary';
+  summary.textContent = data.summary;
+  panelContent.appendChild(title);
+  panelContent.appendChild(summary);
+  if (data.key_cards && data.key_cards.length > 0) {
+    const cardsRow = document.createElement('div');
+    cardsRow.className = 'archetype-panel-cards';
+    for (const name of data.key_cards.slice(0, 6)) {
+      const tag = document.createElement('span');
+      tag.className = 'archetype-card-tag';
+      tag.textContent = name;
+      cardsRow.appendChild(tag);
+    }
+    panelContent.appendChild(cardsRow);
+  }
+
+  const pop = new Popover({
+    anchor: chip,
+    content: panelContent,
+    preferSide: 'bottom',
+    preferAlign: 'start',
+    id: 'archetypePopoverWrap',
+    onClose: () => chip.classList.remove('active'),
+  });
+  _archetypePopover = pop;
+  chip.addEventListener('click', () => pop.toggle());
+  return chip;
+}
+
+async function _fetchArchetype(mainEntries, format) {
+  if (PHASE < 9) return;
+  if (mainEntries.length < 40) return;    // too few cards; skip
+
+  const hash = _deckHash(mainEntries);
+  if (hash === _archetypeLastHash) return; // same deck; nothing to do
+
+  _archetypeLastHash = hash;
+  _archetypeData     = null;
+  _archetypeChipEl   = null;
+
+  try {
+    const deck = mainEntries.map(e => ({ name: e.name, count: e.qty }));
+    const r = await apiCall('/api/ai/archetype', {
+      method: 'POST',
+      body: { deck, format: format || '' },
+    });
+    if (!r.ok || !r.data) return;
+    _archetypeData = r.data;
+    // Inject chip into existing deckInfo if it's already rendered
+    const info = document.getElementById('deckInfo');
+    if (info) {
+      const existing = info.querySelector('.archetype-chip');
+      if (existing) existing.remove();
+      const chip = _buildArchetypeChip(_archetypeData);
+      info.appendChild(chip);
+    }
+  } catch (_) { /* non-fatal */ }
+}
+
+// Clear archetype when deck changes (new deck, import)
+function _clearArchetype() {
+  _archetypeData     = null;
+  _archetypeLastHash = null;
+  if (_archetypePopover) { _archetypePopover.close(); _archetypePopover = null; }
+  const info = document.getElementById('deckInfo');
+  if (info) {
+    const chip = info.querySelector('.archetype-chip');
+    if (chip) chip.remove();
+  }
 }
 
 // ── P1 + P2: Deck stats strip ────────────────────────────────────────────────
@@ -1361,6 +1475,14 @@ async function loadDeck(text) {
     renderSideboard(sbEntries, cardMap);
     updateDeckInfo({ ...decklist, main: mainEntries });
     if (PHASE >= 1) renderStats(mainEntries, cardMap);
+    // P9: schedule archetype detection (3s debounce; only for 40+ card decks)
+    if (PHASE >= 9) {
+      _clearArchetype();
+      clearTimeout(_archetypeDebounce);
+      _archetypeDebounce = setTimeout(() => {
+        _fetchArchetype(mainEntries, _selectedFormat);
+      }, 3000);
+    }
     if (PHASE >= 7) {
       // Preselect color filter based on deck's color identity
       _applyDeckColors(mainEntries, cardMap);
@@ -1453,46 +1575,38 @@ function initApp() {
     sbAside.classList.toggle('collapsed');
   });
 
-  // ── Settings panel ──────────────────────────────────────────
+  // ── Settings panel (via Popover) ────────────────────────────
   const settingsBtn   = document.getElementById('settingsBtn');
   const settingsPanel = document.getElementById('settingsPanel');
 
-  settingsBtn.addEventListener('click', e => {
-    e.stopPropagation();
-    const opening = settingsPanel.hidden;
-    settingsPanel.hidden = !opening;
-    settingsBtn.classList.toggle('active', opening);
+  const _settingsPopover = new Popover({
+    anchor: settingsBtn,
+    content: settingsPanel,
+    preferSide: 'bottom',
+    preferAlign: 'end',
+    id: 'settingsPopoverWrap',
   });
+  settingsBtn.addEventListener('click', () => _settingsPopover.toggle());
 
   document.querySelectorAll('.settings-opt[data-layout]').forEach(btn => {
-    btn.addEventListener('click', e => {
-      e.stopPropagation();
+    btn.addEventListener('click', () => {
       applyLayout(btn.dataset.layout);
-      settingsPanel.hidden = true;
-      settingsBtn.classList.remove('active');
+      _settingsPopover.close();
     });
   });
 
   // Card-size buttons
   document.querySelectorAll('.card-size-opt').forEach(btn => {
-    btn.addEventListener('click', e => {
-      e.stopPropagation();
+    btn.addEventListener('click', () => {
       const size = btn.dataset.size;
       try { localStorage.setItem(CARD_SIZE_KEY, size); } catch (err) { /* ignore */ }
       applyCardWidth(resolveCardWidth(size));
       syncCardSizeBtns(size);
+      _settingsPopover.close();
     });
   });
   // Reflect saved size in buttons on load
   syncCardSizeBtns(getCardSizePref());
-
-  // Close panel when clicking outside
-  document.addEventListener('click', () => {
-    if (!settingsPanel.hidden) {
-      settingsPanel.hidden = true;
-      settingsBtn.classList.remove('active');
-    }
-  });
 
   // Apply saved/default layout
   applyLayout(currentLayout);
@@ -1541,8 +1655,11 @@ function initApp() {
   // P8 features
   if (PHASE >= 8) initP8();
 
-  // P9 features (AI search — gated at p=9; not shown in public default P8)
+  // P9 features (AI search + deck generation — gated at p=9)
   if (PHASE >= 9) initP9();
+
+  // More overflow menu (mobile only; always init so the button works at any phase)
+  initMoreMenu();
 }
 
 // ── P2: Copy deck button + recent decks init ─────────────────────────────────
@@ -1808,6 +1925,195 @@ const _modalStore = (() => {
 
   return { openModal, closeModal, getCurrentId };
 })();
+
+// ── Popover store (at most one open at a time) ────────────────────────────────
+const _popoverStore = (() => {
+  let _current = null;
+  function register(pop) {
+    if (_current && _current !== pop) _current.close();
+    _current = pop;
+  }
+  function unregister(pop) { if (_current === pop) _current = null; }
+  function closeAll() { if (_current) _current.close(); }
+  // ESC handling at capture phase (fires before any inner handlers)
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && _current) { e.stopPropagation(); _current.close(); }
+  }, { capture: true });
+  return { register, unregister, closeAll };
+})();
+
+// ── Popover ──────────────────────────────────────────────────────────────────
+// Viewport-aware popover. Stays on screen by measuring anchor + content +
+// visualViewport. Becomes a full-width bottom sheet on narrow screens.
+// Migrates all existing panels to this component; migrate new ones here too.
+//
+// Usage:
+//   const pop = new Popover({ anchor, content, preferSide:'bottom',
+//                              preferAlign:'end', onClose: fn });
+//   anchor.addEventListener('click', () => pop.toggle());
+class Popover {
+  constructor(opts) {
+    this._anchor   = opts.anchor;
+    this._content  = opts.content;
+    this._side     = opts.preferSide   || 'bottom';
+    this._align    = opts.preferAlign  || 'start';
+    this._sheetBp  = opts.sheetBreakpoint ?? 480;
+    this._onClose  = opts.onClose      || null;
+    this._id       = opts.id           || ('pop-' + Math.random().toString(36).slice(2));
+    this._el       = null;
+    this._backdrop = null;
+    this._open     = false;
+    this._ro       = null;
+    this._onOut    = this._handleOut.bind(this);
+    this._onScr    = this._pos.bind(this);
+    this._onRes    = this._pos.bind(this);
+  }
+
+  get isOpen() { return this._open; }
+  toggle() { if (this._open) this.close(); else this.open(); }
+
+  open() {
+    if (this._open) return;
+    _popoverStore.register(this);
+    this._content.removeAttribute('hidden');
+
+    this._el = document.createElement('div');
+    this._el.className = 'popover-wrap';
+    this._el.setAttribute('role', 'dialog');
+    this._el.setAttribute('aria-modal', 'false');
+    this._el.id = this._id;
+    this._el.appendChild(this._content);
+    document.body.appendChild(this._el);
+
+    this._anchor.setAttribute('aria-expanded', 'true');
+    this._anchor.setAttribute('aria-controls', this._id);
+    this._anchor.classList.add('active');
+
+    this._open = true;
+    this._pos();
+
+    // Focus first focusable element inside popover
+    const f = this._el.querySelector(
+      'button:not([disabled]),[href],input:not([disabled]),select,[tabindex]:not([tabindex="-1"])'
+    );
+    if (f) requestAnimationFrame(() => f.focus());
+
+    // Outside-click: tiny delay so this open-click doesn't immediately close
+    setTimeout(() => document.addEventListener('click', this._onOut, { capture: true }), 60);
+    document.addEventListener('scroll', this._onScr, { passive: true, capture: true });
+    window.addEventListener('resize', this._onRes);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', this._onRes);
+      window.visualViewport.addEventListener('scroll', this._onRes);
+    }
+    this._ro = new ResizeObserver(() => this._pos());
+    this._ro.observe(this._content);
+  }
+
+  close() {
+    if (!this._open) return;
+    this._open = false;
+    _popoverStore.unregister(this);
+
+    if (this._el) {
+      if (this._content.parentNode === this._el) this._el.removeChild(this._content);
+      if (this._el.parentNode) this._el.parentNode.removeChild(this._el);
+      this._el = null;
+    }
+    if (this._backdrop) {
+      if (this._backdrop.parentNode) this._backdrop.parentNode.removeChild(this._backdrop);
+      this._backdrop = null;
+    }
+
+    this._anchor.setAttribute('aria-expanded', 'false');
+    this._anchor.removeAttribute('aria-controls');
+    this._anchor.classList.remove('active');
+    this._anchor.focus();
+
+    document.removeEventListener('click', this._onOut, { capture: true });
+    document.removeEventListener('scroll', this._onScr, { capture: true });
+    window.removeEventListener('resize', this._onRes);
+    if (window.visualViewport) {
+      window.visualViewport.removeEventListener('resize', this._onRes);
+      window.visualViewport.removeEventListener('scroll', this._onRes);
+    }
+    if (this._ro) { this._ro.disconnect(); this._ro = null; }
+    if (this._onClose) this._onClose();
+  }
+
+  _vp() {
+    if (window.visualViewport) {
+      const vv = window.visualViewport;
+      return { l: vv.offsetLeft, t: vv.offsetTop, w: vv.width, h: vv.height };
+    }
+    return { l: 0, t: 0, w: window.innerWidth, h: window.innerHeight };
+  }
+
+  _pos() {
+    if (!this._el || !this._open) return;
+    const M  = 8;
+    const vp = this._vp();
+    const a  = this._anchor.getBoundingClientRect();
+    const cW0 = this._content.offsetWidth  || 160;
+    const cH0 = this._content.offsetHeight || 100;
+
+    // Bottom-sheet mode on narrow viewports
+    if (vp.w < this._sheetBp && cW0 >= vp.w - M * 2) {
+      this._applySheet(vp, M); return;
+    }
+
+    const cW = this._content.scrollWidth  || cW0;
+    const cH = this._content.scrollHeight || cH0;
+
+    let side = this._side;
+    if (side === 'bottom' && cH > vp.t + vp.h - a.bottom && cH <= a.top - vp.t) side = 'top';
+    if (side === 'top'    && cH > a.top - vp.t && cH <= vp.t + vp.h - a.bottom) side = 'bottom';
+
+    let left, top;
+    if (side === 'bottom' || side === 'top') {
+      if      (this._align === 'end')    left = a.right  - cW;
+      else if (this._align === 'center') left = a.left + (a.width - cW) / 2;
+      else                               left = a.left;
+      left = Math.max(vp.l + M, Math.min(left, vp.l + vp.w - cW - M));
+      top  = side === 'bottom' ? a.bottom + 6 : a.top - cH - 6;
+    } else {
+      left = side === 'right' ? a.right + 6 : a.left - cW - 6;
+      top  = a.top;
+      left = Math.max(vp.l + M, Math.min(left, vp.l + vp.w - cW - M));
+    }
+    top = Math.max(vp.t + M, Math.min(top, vp.t + vp.h - cH - M));
+
+    Object.assign(this._el.style, {
+      position: 'fixed', left: left + 'px', top: top + 'px',
+      bottom: '', width: '', zIndex: '1000',
+      maxHeight: (vp.t + vp.h - top - M) + 'px', overflowY: 'auto',
+    });
+    this._el.classList.remove('popover-sheet');
+    if (this._backdrop) { this._backdrop.remove(); this._backdrop = null; }
+  }
+
+  _applySheet(vp, M) {
+    Object.assign(this._el.style, {
+      position: 'fixed', left: (vp.l + M) + 'px', top: '',
+      bottom: M + 'px', width: (vp.w - M * 2) + 'px',
+      maxHeight: Math.round(vp.h * 0.65) + 'px', overflowY: 'auto', zIndex: '1000',
+    });
+    this._el.classList.add('popover-sheet');
+    if (!this._backdrop) {
+      this._backdrop = document.createElement('div');
+      this._backdrop.className = 'popover-backdrop';
+      this._backdrop.addEventListener('click', () => this.close());
+      document.body.insertBefore(this._backdrop, this._el);
+    }
+  }
+
+  _handleOut(e) {
+    if (!this._el) return;
+    if (this._el.contains(e.target)) return;
+    if (this._anchor.contains(e.target)) return;
+    this.close();
+  }
+}
 
 // ── Buy Me a Coffee modal ────────────────────────────────────────────────────
 function initBmc() {
@@ -3392,34 +3698,41 @@ function _buildColorPopover() {
   return pop;
 }
 
+// _colorPopoverInst: Popover instance, lazily created when land button first exists.
+let _colorPopoverInst = null;
+
+function _getOrCreateColorPopover() {
+  if (_colorPopoverInst) return _colorPopoverInst;
+  const anchor = document.getElementById('colorStripLandOpen');
+  if (!anchor) return null;
+  const content = _colorPopoverEl || _buildColorPopover();
+  _colorPopoverInst = new Popover({
+    anchor,
+    content,
+    preferSide: 'bottom',
+    preferAlign: 'start',
+    id: 'colorPopoverWrap',
+    onClose: () => {
+      const a = document.getElementById('colorStripLandOpen');
+      if (a) a.classList.remove('popover-open');
+    },
+  });
+  return _colorPopoverInst;
+}
+
 function _toggleColorPopover() {
-  const colorRow = document.getElementById('browserColorRow');
-  if (!colorRow) return;
-  let pop = document.getElementById('colorPopover');
-  if (!pop) {
-    pop = _buildColorPopover();
-    colorRow.appendChild(pop);
-  }
-  const isOpen = !pop.hidden;
-  pop.hidden = isOpen;
+  const pop = _getOrCreateColorPopover();
+  if (!pop) return;
+  pop.toggle();
   const landOpen = document.getElementById('colorStripLandOpen');
-  if (landOpen) landOpen.classList.toggle('popover-open', !isOpen);
+  if (landOpen) landOpen.classList.toggle('popover-open', pop.isOpen);
 }
 
 function _closeColorPopover() {
-  const pop = document.getElementById('colorPopover');
-  if (pop) pop.hidden = true;
+  if (_colorPopoverInst && _colorPopoverInst.isOpen) _colorPopoverInst.close();
   const landOpen = document.getElementById('colorStripLandOpen');
   if (landOpen) landOpen.classList.remove('popover-open');
 }
-
-// Close popover on outside click
-document.addEventListener('click', e => {
-  const pop = document.getElementById('colorPopover');
-  if (!pop || pop.hidden) return;
-  const colorRow = document.getElementById('browserColorRow');
-  if (colorRow && !colorRow.contains(e.target)) _closeColorPopover();
-});
 
 // ── Typeahead component ───────────────────────────────────────────────────────
 // Creates a reusable typeahead input with chips and a dropdown.
@@ -5054,6 +5367,177 @@ function initP9() {
       runAiSearch();
     }
   });
+
+  // ── P9: AI deck generation ───────────────────────────────────────────────
+  initAiDeckGen();
+}
+
+// ── P9: AI deck generation (gated; called from initP9) ───────────────────────
+function initAiDeckGen() {
+  // Open gen-deck modal from: "Start from a description" in new-deck modal
+  const newDeckAiGenBtn = document.getElementById('newDeckAiGenBtn');
+  const genDeckModal    = document.getElementById('genDeckModal');
+  const genDeckClose    = document.getElementById('genDeckClose');
+  const genDeckCancel   = document.getElementById('genDeckCancel');
+  const genDeckSubmit   = document.getElementById('genDeckSubmit');
+  const genDeckDesc     = document.getElementById('genDeckDesc');
+  const genDeckFmt      = document.getElementById('genDeckFmt');
+  const genDeckStatus   = document.getElementById('genDeckStatus');
+  const genDeckBudget   = document.getElementById('genDeckBudget');
+
+  if (!genDeckModal || !genDeckDesc || !genDeckSubmit) return;
+
+  // Open — from new-deck modal "Start from a description" button
+  if (newDeckAiGenBtn) {
+    newDeckAiGenBtn.addEventListener('click', () => {
+      // Close new-deck modal first
+      _modalStore.closeModal();
+      // Sync format from new-deck select if set
+      const ndFmt = document.getElementById('newDeckFmtSelect');
+      if (ndFmt && ndFmt.value && genDeckFmt) genDeckFmt.value = ndFmt.value;
+      openGenDeckModal();
+    });
+  }
+
+  function openGenDeckModal() {
+    _modalStore.openModal('genDeckModal', () => {
+      genDeckDesc.focus();
+      genDeckStatus.hidden = true;
+      genDeckStatus.textContent = '';
+      genDeckStatus.className = 'gen-deck-status';
+      genDeckSubmit.disabled = false;
+      _loadGenDeckBudget();
+    });
+  }
+
+  function closeGenDeckModal() {
+    _modalStore.closeModal();
+  }
+
+  if (genDeckClose)  genDeckClose.addEventListener('click',  closeGenDeckModal);
+  if (genDeckCancel) genDeckCancel.addEventListener('click', closeGenDeckModal);
+  genDeckModal.addEventListener('click', e => { if (e.target === genDeckModal) closeGenDeckModal(); });
+
+  async function _loadGenDeckBudget() {
+    if (!genDeckBudget) return;
+    const r = await apiCall('/api/ai/usage');
+    if (!r.ok || !r.data) { genDeckBudget.hidden = true; return; }
+    const u = r.data;
+    if (!u.ai_enabled) { genDeckBudget.hidden = true; return; }
+    const remaining = Math.max(0, u.monthly_limit_usd - u.cost_usd_this_month);
+    genDeckBudget.textContent =
+      `AI budget: $${remaining.toFixed(2)} remaining this month · 3 decks/day limit`;
+    genDeckBudget.hidden = false;
+  }
+
+  // Strategy banner (shown after generation on the loaded deck)
+  let _strategyBanner = null;
+
+  function _showStrategyBanner(deckName, strategy) {
+    if (_strategyBanner && _strategyBanner.parentNode) _strategyBanner.remove();
+    _strategyBanner = document.createElement('div');
+    _strategyBanner.className = 'gen-deck-strategy-banner';
+    _strategyBanner.textContent = strategy;
+    const dismiss = document.createElement('button');
+    dismiss.className = 'gen-deck-strategy-dismiss';
+    dismiss.type = 'button';
+    dismiss.setAttribute('aria-label', 'Dismiss strategy');
+    dismiss.textContent = 'x';
+    dismiss.addEventListener('click', () => _strategyBanner.remove());
+    _strategyBanner.appendChild(dismiss);
+    const deckLayout = document.getElementById('deckLayout');
+    if (deckLayout) deckLayout.parentNode.insertBefore(_strategyBanner, deckLayout);
+  }
+
+  async function runGenDeck() {
+    const description = genDeckDesc.value.trim();
+    if (!description) {
+      genDeckStatus.textContent = 'Please describe the deck you want to generate.';
+      genDeckStatus.className = 'gen-deck-status error';
+      genDeckStatus.hidden = false;
+      return;
+    }
+    const format = genDeckFmt ? genDeckFmt.value : '';
+
+    genDeckSubmit.disabled = true;
+    genDeckStatus.textContent = 'Generating your deck... (this takes ~15 seconds)';
+    genDeckStatus.className = 'gen-deck-status';
+    genDeckStatus.hidden = false;
+
+    let r;
+    try {
+      r = await apiCall('/api/ai/generate-deck', {
+        method: 'POST',
+        body: { description, format },
+      });
+    } catch (err) {
+      genDeckStatus.textContent = 'Network error. Try again.';
+      genDeckStatus.className = 'gen-deck-status error';
+      genDeckSubmit.disabled = false;
+      return;
+    }
+
+    if (!r.ok) {
+      const msg = r.data?.error || `Error ${r.status}`;
+      genDeckStatus.textContent = msg;
+      genDeckStatus.className = 'gen-deck-status error';
+      genDeckSubmit.disabled = false;
+      return;
+    }
+
+    const result = r.data;
+    if (!result.mainboard || result.mainboard.length === 0) {
+      genDeckStatus.textContent = 'AI could not generate a deck. Try rephrasing.';
+      genDeckStatus.className = 'gen-deck-status error';
+      genDeckSubmit.disabled = false;
+      return;
+    }
+
+    // Build Arena decklist text from result
+    let deckText = 'Deck\n';
+    for (const card of result.mainboard) {
+      deckText += `${card.count} ${card.name}\n`;
+    }
+    if (result.sideboard && result.sideboard.length > 0) {
+      deckText += '\nSideboard\n';
+      for (const card of result.sideboard) {
+        deckText += `${card.count} ${card.name}\n`;
+      }
+    }
+
+    // Set the deck name
+    _currentDeckName = result.name || description.slice(0, 60);
+
+    // Update usage display
+    if (result.usage && genDeckBudget) {
+      const remaining = Math.max(0, result.usage.monthly_limit_usd - result.usage.cost_usd_this_month);
+      genDeckBudget.textContent =
+        `Budget: $${remaining.toFixed(2)} remaining · cost: $${result.usage.cost_usd_this_request.toFixed(4)}`;
+    }
+
+    // Load the generated deck
+    const deckInput = document.getElementById('decklistInput');
+    if (deckInput) deckInput.value = deckText;
+
+    closeGenDeckModal();
+
+    if (result.changes && result.changes.length > 0) {
+      showToast(`Generated "${_currentDeckName}". Note: ${result.changes.join('; ')}`);
+    } else {
+      showToast(`Generated "${_currentDeckName}"`);
+    }
+
+    await loadDeck(deckText);
+
+    if (result.strategy) {
+      _showStrategyBanner(result.name, result.strategy);
+    }
+  }
+
+  genDeckSubmit.addEventListener('click', runGenDeck);
+  genDeckDesc.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runGenDeck(); }
+  });
 }
 
 // ── P3: Get Image — canvas deck image generation ─────────────────────────────
@@ -5892,6 +6376,74 @@ function initMetaPanel() {
 }
 
 // ── New deck modal ────────────────────────────────────────────────────────────
+// ── Mobile overflow more menu ─────────────────────────────────────────────────
+// Surfaced at ≤480px; wraps: copy, new deck, meta, settings.
+// Desktop buttons remain in the header; CSS hides them on mobile.
+function initMoreMenu() {
+  const moreBtn = document.getElementById('moreMenuBtn');
+  if (!moreBtn) return;
+
+  const panel = document.createElement('div');
+  panel.className = 'more-menu-panel';
+
+  function _makeItem(label, svgStr, onClick) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'more-menu-item';
+    btn.innerHTML = svgStr + '<span>' + label + '</span>';
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  panel.appendChild(_makeItem('Copy deck',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    () => {
+      const text = document.getElementById('decklistInput').value.trim();
+      if (text && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text);
+      }
+      _morePopover.close();
+    }
+  ));
+
+  panel.appendChild(_makeItem('New deck',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>',
+    () => {
+      _morePopover.close();
+      const btn = document.getElementById('newDeckBtn');
+      if (btn) btn.click();
+    }
+  ));
+
+  panel.appendChild(_makeItem('Meta decks',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
+    () => {
+      _morePopover.close();
+      const btn = document.getElementById('metaBtn');
+      if (btn) btn.click();
+    }
+  ));
+
+  panel.appendChild(_makeItem('Settings',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
+    () => {
+      _morePopover.close();
+      const btn = document.getElementById('settingsBtn');
+      if (btn) btn.click();
+    }
+  ));
+
+  const _morePopover = new Popover({
+    anchor: moreBtn,
+    content: panel,
+    preferSide: 'bottom',
+    preferAlign: 'end',
+    id: 'moreMenuPopoverWrap',
+  });
+
+  moreBtn.addEventListener('click', () => _morePopover.toggle());
+}
+
 function initNewDeck() {
   const btn      = document.getElementById('newDeckBtn');
   const modal    = document.getElementById('newDeckModal');
@@ -5957,6 +6509,16 @@ function initNewDeck() {
 
       // Reset live render state
       _lastMainEntries = null;
+
+      // Clear stats strip — empty deck shows no stale stats from prior deck
+      const statsStrip = document.getElementById('statsStrip');
+      if (statsStrip) { statsStrip.innerHTML = ''; statsStrip.hidden = true; }
+
+      // P9: clear archetype chip + cancel pending detection
+      if (PHASE >= 9) {
+        clearTimeout(_archetypeDebounce);
+        _clearArchetype();
+      }
 
       // Show import panel, hide deck layout
       const deckLayout  = document.getElementById('deckLayout');

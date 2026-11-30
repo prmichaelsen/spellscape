@@ -743,15 +743,12 @@ html.collect-mode .collect-badge { display: flex; }
 .btn-icon.active { border-color: var(--accent); color: var(--accent2); }
 
 .settings-panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
+  /* Positioned by Popover class; visual styling only */
   background: var(--elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 12px 14px;
   min-width: 150px;
-  z-index: 20;
   box-shadow: 0 8px 24px rgba(0,0,0,.5);
 }
 .settings-section {
@@ -2748,10 +2745,7 @@ body.modal-open {
 
 /* Color popover — appears below the strip */
 .color-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 50;
+  /* Positioned by Popover class; visual styling only */
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -3038,6 +3032,8 @@ body.modal-open {
   .btn-ghost, .btn-icon, .settings-wrapper {
     order: 1;
   }
+  /* More button is an icon button — keep on same row */
+  #moreMenuBtn { order: 1; }
 }
 
 /* Stats color chip — with mana symbol image */
@@ -3446,3 +3442,261 @@ body.modal-open {
 .deck-name-btn:focus-visible {
   outline: 2px solid var(--accent);
 }
+
+/* ── Popover ─────────────────────────────────────────────────────────────── */
+/* Container div appended to body by the Popover class. Visual styling lives  */
+/* on the content element (e.g. .settings-panel, .color-popover).             */
+.popover-wrap {
+  position: fixed;
+  z-index: 1000;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.popover-wrap.popover-sheet {
+  border-radius: 10px 10px 0 0;
+}
+.popover-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: rgba(0,0,0,.35);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ── Mobile header overflow ───────────────────────────────────────────────── */
+/* Show only on mobile; hidden on desktop.                                     */
+#moreMenuBtn { display: none; }
+
+@media (max-width: 480px) {
+  #moreMenuBtn     { display: flex; }
+  #copyBtn         { display: none !important; }
+  #newDeckBtn      { display: none !important; }
+  #metaBtn         { display: none !important; }
+  #settingsWrapper { display: none !important; }
+  #searchBtn       { display: none !important; }
+}
+
+/* ── More menu panel ─────────────────────────────────────────────────────── */
+.more-menu-panel {
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 0;
+  min-width: 170px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.5);
+}
+.more-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  background: none;
+  border: none;
+  color: var(--text);
+  padding: 11px 16px;
+  font-size: .88rem;
+  cursor: pointer;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .12s;
+}
+.more-menu-item:hover, .more-menu-item:focus {
+  background: rgba(255,255,255,.07);
+  outline: none;
+}
+.more-menu-item svg { flex-shrink: 0; color: var(--dim); }
+
+/* ── Archetype chip ──────────────────────────────────────────────────────── */
+.archetype-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--dim);
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 2px 8px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color .15s, color .15s;
+  white-space: nowrap;
+  min-height: 22px;
+}
+.archetype-chip:hover, .archetype-chip:focus {
+  border-color: var(--accent);
+  color: var(--accent2);
+  outline: none;
+}
+
+/* ── Archetype summary panel (inside popover) ────────────────────────────── */
+.archetype-panel {
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  max-width: 280px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.5);
+}
+.archetype-panel-title {
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .05em;
+  color: var(--accent2);
+  margin-bottom: 6px;
+}
+.archetype-panel-summary {
+  font-size: .82rem;
+  color: var(--muted);
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+.archetype-panel-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.archetype-card-tag {
+  font-size: .72rem;
+  background: rgba(155,93,229,.12);
+  border: 1px solid rgba(155,93,229,.3);
+  color: var(--accent2);
+  border-radius: 10px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+/* ── AI deck generation ──────────────────────────────────────────────────── */
+.new-deck-ai-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  background: rgba(155,93,229,.12);
+  border: 1px solid rgba(155,93,229,.35);
+  color: var(--accent2);
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  font-size: .84rem;
+  font-weight: 500;
+  cursor: pointer;
+  margin-bottom: 14px;
+  transition: background .15s, border-color .15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.new-deck-ai-btn:hover, .new-deck-ai-btn:focus {
+  background: rgba(155,93,229,.2);
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* Generate deck modal (full-screen overlay like aiSearchModal) */
+.gen-deck-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  background: rgba(0,0,0,.7);
+  padding: 16px;
+  overflow-y: auto;
+}
+.gen-deck-sheet {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  width: 100%;
+  max-width: 520px;
+  margin-top: 24px;
+  box-shadow: 0 16px 48px rgba(0,0,0,.7);
+}
+.gen-deck-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.gen-deck-title {
+  font-size: .95rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.gen-deck-body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.gen-deck-label {
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--dim);
+  text-transform: uppercase;
+  margin-bottom: 5px;
+}
+.gen-deck-input {
+  width: 100%;
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 16px;
+  padding: 9px 12px;
+  resize: vertical;
+  min-height: 72px;
+  font-family: inherit;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+.gen-deck-input:focus { outline: 2px solid var(--accent); }
+.gen-deck-status {
+  font-size: .82rem;
+  color: var(--dim);
+  min-height: 1.5em;
+}
+.gen-deck-status.error { color: #f87171; }
+.gen-deck-status.success { color: #4ade80; }
+.gen-deck-budget-row {
+  font-size: .75rem;
+  color: var(--dim);
+}
+.gen-deck-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--border);
+}
+.gen-deck-strategy-banner {
+  background: rgba(155,93,229,.1);
+  border: 1px solid rgba(155,93,229,.25);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  font-size: .82rem;
+  color: var(--muted);
+  line-height: 1.5;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.gen-deck-strategy-dismiss {
+  background: none;
+  border: none;
+  color: var(--dim);
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0 2px;
+  font-size: 1rem;
+  line-height: 1;
+}
+/* P9 gate: hide until P9 enabled */
+.p9-feature { display: none; }
+html.phase-9 .p9-feature { display: initial; }
