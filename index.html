@@ -264,6 +264,18 @@
         </svg>
         <span>AI Search</span>
       </button>
+      <!-- P9: AI chat button -->
+      <button class="btn-ghost browser-ai-btn p9-feature" id="browserAiChatBtn" hidden
+              title="AI deck chat" aria-label="AI deck chat">
+        <!-- Lucide message-square icon -->
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span>AI Chat</span>
+      </button>
       <div class="browser-color-row" id="browserColorRow">
         <button class="color-filter-btn color-w" data-color="w" aria-label="White" title="White">W</button>
         <button class="color-filter-btn color-u" data-color="u" aria-label="Blue"  title="Blue">U</button>
@@ -667,6 +679,79 @@
           From model training data; very new sets may be missing.
         </div>
         <div id="aiUsageBar" class="ai-usage-bar" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- P9: AI chat panel -->
+  <div class="ai-chat-panel" id="aiChatPanel" hidden
+       role="dialog" aria-modal="true" aria-labelledby="aiChatTitle">
+    <div class="ai-chat-inner">
+      <!-- Header -->
+      <div class="ai-chat-header">
+        <!-- Lucide message-square icon -->
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span id="aiChatTitle">AI Chat</span>
+        <div class="ai-chat-header-right">
+          <!-- New chat button -->
+          <button class="btn-ghost ai-chat-new-btn" id="aiChatNewBtn"
+                  title="New chat" aria-label="New chat">
+            <!-- Lucide plus icon -->
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"
+                 viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                 aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span class="btn-label">New</span>
+          </button>
+          <button class="bmc-close" id="aiChatClose" aria-label="Close">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+                 viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                 aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <!-- Usage bar (shown when loaded) -->
+      <div id="aiChatUsageBar" class="ai-chat-usage-bar" hidden></div>
+      <!-- Message list -->
+      <div class="ai-chat-messages" id="aiChatMessages"
+           role="log" aria-live="polite" aria-label="Chat messages">
+        <!-- Messages injected by JS -->
+      </div>
+      <!-- Typing indicator (hidden by default) -->
+      <div class="ai-chat-typing" id="aiChatTyping" hidden>
+        <div class="ai-chat-typing-dots">
+          <span></span><span></span><span></span>
+        </div>
+      </div>
+      <!-- Composer -->
+      <div class="ai-chat-composer">
+        <textarea id="aiChatInput" class="ai-chat-textarea"
+                  placeholder="Ask about your deck, add cards, strategy…"
+                  rows="1" maxlength="1000"
+                  aria-label="Chat message input"></textarea>
+        <button id="aiChatSend" class="ai-chat-send-btn"
+                aria-label="Send message">
+          <!-- Lucide send icon -->
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <path d="m22 2-7 20-4-9-9-4Z"/>
+            <path d="M22 2 11 13"/>
+          </svg>
+        </button>
       </div>
     </div>
   </div>

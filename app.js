@@ -5380,8 +5380,531 @@ function initP9() {
     }
   });
 
+  // ── P9: AI Chat ──────────────────────────────────────────────────────────
+  initAiChat();
+
   // ── P9: AI deck generation ───────────────────────────────────────────────
   initAiDeckGen();
+}
+
+// ── P9: AI Chat (gated; called from initP9) ───────────────────────────────────
+function initAiChat() {
+  const chatBtn      = document.getElementById('browserAiChatBtn');
+  const chatPanel    = document.getElementById('aiChatPanel');
+  const chatClose    = document.getElementById('aiChatClose');
+  const chatNewBtn   = document.getElementById('aiChatNewBtn');
+  const chatMessages = document.getElementById('aiChatMessages');
+  const chatTyping   = document.getElementById('aiChatTyping');
+  const chatUsage    = document.getElementById('aiChatUsageBar');
+  const chatInput    = document.getElementById('aiChatInput');
+  const chatSend     = document.getElementById('aiChatSend');
+
+  if (!chatBtn || !chatPanel || !chatInput || !chatSend) return;
+
+  // ── State ──────────────────────────────────────────────────────────────
+  let _chatMessages  = [];          // {role:'user'|'assistant', content:string}[]
+  let _chatUndoStack = [];          // per-turn undo callbacks
+  let _chatBusy      = false;
+  let _chatDeckId    = _newChatDeckId();
+  const CHAT_MAX_MSGS = 20;         // keep last 10 turns (20 messages) in context
+
+  function _newChatDeckId() {
+    // Stable per-deck key: hash of current decklist text, or random fallback
+    const deckText = document.getElementById('decklistInput')?.value || '';
+    if (!deckText.trim()) return 'anon-' + Math.random().toString(36).slice(2, 10);
+    let h = 5381;
+    for (let i = 0; i < Math.min(deckText.length, 2000); i++) {
+      h = ((h << 5) + h + deckText.charCodeAt(i)) >>> 0;
+    }
+    return 'deck-' + h.toString(16);
+  }
+
+  // ── Open / close ───────────────────────────────────────────────────────
+  let _chatTrigger = null;
+
+  function openChatPanel() {
+    _chatTrigger = document.activeElement;
+    // Re-key deck id on open (deck may have changed since last open)
+    const freshId = _newChatDeckId();
+    if (freshId !== _chatDeckId) {
+      _chatDeckId = freshId;
+      _chatMessages = [];
+      chatMessages.innerHTML = '';
+    }
+    chatPanel.removeAttribute('hidden');
+    chatInput.focus();
+    _loadChatHistory();
+    _loadChatUsage();
+  }
+
+  function closeChatPanel() {
+    chatPanel.hidden = true;
+    _saveChatHistory();
+    if (_chatTrigger && _chatTrigger.isConnected) {
+      _chatTrigger.focus();
+      _chatTrigger = null;
+    }
+  }
+
+  chatBtn.addEventListener('click', openChatPanel);
+  chatClose.addEventListener('click', closeChatPanel);
+  chatPanel.addEventListener('click', e => {
+    if (e.target === chatPanel) closeChatPanel();
+  });
+
+  // ── New chat ───────────────────────────────────────────────────────────
+  chatNewBtn.addEventListener('click', () => {
+    _deleteChatHistory(_chatDeckId);
+    _chatMessages = [];
+    _chatUndoStack = [];
+    _chatDeckId = 'anon-' + Math.random().toString(36).slice(2, 10);
+    chatMessages.innerHTML = '';
+  });
+
+  // ── Auto-grow textarea ─────────────────────────────────────────────────
+  chatInput.addEventListener('input', () => {
+    chatInput.style.height = 'auto';
+    chatInput.style.height = Math.min(chatInput.scrollHeight, 120) + 'px';
+  });
+
+  // ── Keyboard: Enter sends, Shift+Enter newline ─────────────────────────
+  chatInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      _sendMessage();
+    }
+  });
+
+  chatSend.addEventListener('click', _sendMessage);
+
+  // ── Usage bar ─────────────────────────────────────────────────────────
+  async function _loadChatUsage() {
+    const r = await apiCall('/api/ai/usage');
+    if (!r.ok) return;
+    _updateChatUsageBar(r.data);
+  }
+
+  function _updateChatUsageBar(u) {
+    if (!u?.monthly_limit_usd) return;
+    const remaining = Math.max(0, u.monthly_limit_usd - u.cost_usd_this_month);
+    chatUsage.hidden = false;
+    chatUsage.textContent =
+      `AI budget: $${remaining.toFixed(4)} remaining this month`;
+  }
+
+  // ── Message rendering ──────────────────────────────────────────────────
+  function _appendUserBubble(text) {
+    const el = document.createElement('div');
+    el.className = 'chat-msg chat-msg-user';
+    el.textContent = text;
+    chatMessages.appendChild(el);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+    return el;
+  }
+
+  function _appendAssistantTurn(text, cards, deckOps) {
+    const wrap = document.createElement('div');
+    wrap.className = 'chat-assistant-wrap';
+
+    if (text) {
+      const bubble = document.createElement('div');
+      bubble.className = 'chat-msg chat-msg-assistant';
+      bubble.textContent = text;
+      wrap.appendChild(bubble);
+    }
+
+    // Inline card widget
+    if (cards?.length) {
+      const row = _buildCardRow(cards);
+      wrap.appendChild(row);
+    }
+
+    // Deck action card
+    if (deckOps?.length) {
+      const actionCard = _buildActionCard(deckOps);
+      wrap.appendChild(actionCard);
+    }
+
+    chatMessages.appendChild(wrap);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+
+  function _buildCardRow(cards) {
+    const row = document.createElement('div');
+    row.className = 'chat-card-row';
+
+    // Resolve card objects from _liveCardMap or fetch async
+    const cardNames = cards.map(c => (typeof c === 'string' ? c : c.name));
+    const reasoningMap = new Map();
+    for (const c of cards) {
+      if (c.name && c.reasoning) reasoningMap.set(c.name.toLowerCase(), c.reasoning);
+    }
+
+    // Render slots for already-known cards immediately; fetch unknown ones
+    const toFetch = [];
+    for (const name of cardNames) {
+      const card = _liveCardMap.get(name.toLowerCase());
+      if (card) {
+        row.appendChild(_renderChatCardSlot(card, reasoningMap));
+      } else {
+        // Placeholder slot while we fetch
+        const ph = document.createElement('div');
+        ph.className = 'chat-card-slot';
+        ph.style.cssText = 'width:100px;height:140px;background:var(--surface);border-radius:6px;';
+        row.appendChild(ph);
+        toFetch.push({ name, ph, reasoningMap });
+      }
+    }
+
+    if (toFetch.length) {
+      scryfallCollectionFetch(toFetch.map(t => ({ name: t.name }))).then(data => {
+        const resolved = new Map((data.data || []).map(c => [c.name.toLowerCase(), c]));
+        for (const { name, ph, reasoningMap: rm } of toFetch) {
+          const card = resolved.get(name.toLowerCase());
+          if (card) {
+            _liveCardMap.set(name.toLowerCase(), card);
+            const slot = _renderChatCardSlot(card, rm);
+            ph.replaceWith(slot);
+          }
+        }
+      }).catch(() => {});
+    }
+
+    return row;
+  }
+
+  function _renderChatCardSlot(card, reasoningMap) {
+    const slot = document.createElement('div');
+    slot.className = 'chat-card-slot';
+    slot.dataset.name = card.name;
+
+    const img = document.createElement('img');
+    img.alt = card.name;
+    img.setAttribute('loading', 'lazy');
+    img.setAttribute('draggable', 'false');
+    const url = getImageUrl(card);
+    if (url) img.src = url;
+    img.addEventListener('error', () => { img.style.opacity = '.35'; });
+
+    const nameLabel = document.createElement('div');
+    nameLabel.className = 'chat-card-slot-name';
+    nameLabel.textContent = card.name;
+
+    const countBadge = document.createElement('div');
+    const initCount = getDeckCopyCount(card.name);
+    countBadge.className = 'chat-card-slot-count' + (initCount > 0 ? ' visible' : '');
+    countBadge.textContent = `×${initCount}`;
+
+    slot.append(img, nameLabel, countBadge);
+
+    // Long-press → preview
+    let _holdTimer = null, _holdFired = false;
+    let _hx = 0, _hy = 0;
+    const aiReason = reasoningMap?.get(card.name.toLowerCase()) || null;
+
+    slot.addEventListener('pointerdown', e => {
+      _hx = e.clientX; _hy = e.clientY;
+      _holdFired = false;
+      slot.classList.add('hold-active');
+      _holdTimer = setTimeout(() => {
+        _holdTimer = null;
+        _holdFired = true;
+        slot.classList.remove('hold-active');
+        showPreview(url, card.name, card, aiReason);
+      }, 400);
+    }, { passive: true });
+
+    slot.addEventListener('pointermove', e => {
+      if (!_holdTimer) return;
+      if (Math.abs(e.clientX - _hx) > 8 || Math.abs(e.clientY - _hy) > 8) {
+        clearTimeout(_holdTimer); _holdTimer = null;
+        slot.classList.remove('hold-active');
+      }
+    }, { passive: true });
+
+    const _cancelHold = () => {
+      clearTimeout(_holdTimer); _holdTimer = null;
+      slot.classList.remove('hold-active');
+    };
+    slot.addEventListener('pointerup', _cancelHold, { passive: true });
+    slot.addEventListener('pointercancel', _cancelHold, { passive: true });
+    slot.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      showPreview(url, card.name, card, aiReason);
+    });
+
+    // Tap = add one copy
+    const isUnlimited = (card.type_line || '').toLowerCase().includes('basic land') ||
+      (card.oracle_text || card.card_faces?.[0]?.oracle_text || '').toLowerCase()
+        .includes('a deck can have any number');
+    const maxCopies = isUnlimited ? Infinity : 4;
+
+    slot.addEventListener('click', () => {
+      if (_holdFired) { _holdFired = false; return; }
+      const atLimit = getDeckCopyCount(card.name) >= maxCopies;
+      if (!atLimit) {
+        deckAddCard(card.name, card, false);
+        const newCount = getDeckCopyCount(card.name);
+        countBadge.textContent = `×${newCount}`;
+        countBadge.classList.toggle('visible', newCount > 0);
+        slot.style.transition = 'outline .1s';
+        slot.style.outline = '2px solid var(--accent, #f97316)';
+        setTimeout(() => { slot.style.outline = ''; slot.style.transition = ''; }, 250);
+      } else {
+        slot.style.transition = 'outline .1s';
+        slot.style.outline = '2px solid #ef4444';
+        setTimeout(() => { slot.style.outline = ''; slot.style.transition = ''; }, 350);
+      }
+    });
+
+    return slot;
+  }
+
+  function _buildActionCard(deckOps) {
+    const card = document.createElement('div');
+    card.className = 'chat-action-card';
+
+    const summary = deckOps.map(op => {
+      const qty = op.quantity || op.count || 1;
+      const name = op.name;
+      if (op.op === 'add') return `Added ${qty}x ${name}`;
+      if (op.op === 'remove') return `Removed ${qty}x ${name}`;
+      if (op.op === 'move_to_sideboard') return `Moved ${qty}x ${name} to sideboard`;
+      if (op.op === 'set_count') return `Set ${name} to ${qty}`;
+      return `Changed ${name}`;
+    }).join('; ');
+
+    const textEl = document.createElement('span');
+    textEl.className = 'chat-action-text';
+    textEl.textContent = summary;
+
+    const undoBtn = document.createElement('button');
+    undoBtn.className = 'chat-undo-btn';
+    undoBtn.textContent = 'Undo';
+
+    // Capture inverse ops snapshot for undo
+    const inverseOps = _buildInverseOps(deckOps);
+    undoBtn.addEventListener('click', () => {
+      _applyDeckOps(inverseOps);
+      undoBtn.disabled = true;
+      undoBtn.textContent = 'Undone';
+    });
+
+    card.append(textEl, undoBtn);
+    return card;
+  }
+
+  // ── Deck op helpers ────────────────────────────────────────────────────
+  function _applyDeckOps(deckOps) {
+    for (const op of deckOps) {
+      const name = op.name;
+      const qty  = typeof op.quantity === 'number' ? op.quantity : 1;
+      const card = _liveCardMap.get(name.toLowerCase()) || { name };
+
+      if (op.op === 'add') {
+        for (let i = 0; i < qty; i++) deckAddCard(name, card, op.to_sideboard || false);
+      } else if (op.op === 'remove') {
+        for (let i = 0; i < qty; i++) deckRemoveCard(name, op.from_sideboard || false);
+      } else if (op.op === 'move_to_sideboard') {
+        for (let i = 0; i < qty; i++) {
+          deckRemoveCard(name, false);
+          deckAddCard(name, card, true);
+        }
+      } else if (op.op === 'set_count') {
+        const current = getDeckCopyCount(name);
+        const target  = qty;
+        const diff    = target - current;
+        if (diff > 0) {
+          for (let i = 0; i < diff;  i++) deckAddCard(name, card, op.to_sideboard || false);
+        } else if (diff < 0) {
+          for (let i = 0; i < -diff; i++) deckRemoveCard(name, op.from_sideboard || false);
+        }
+      }
+    }
+  }
+
+  function _buildInverseOps(deckOps) {
+    return deckOps.map(op => {
+      const qty = typeof op.quantity === 'number' ? op.quantity : 1;
+      if (op.op === 'add') {
+        return { op: 'remove', name: op.name, quantity: qty, from_sideboard: op.to_sideboard || false };
+      } else if (op.op === 'remove') {
+        return { op: 'add', name: op.name, quantity: qty, to_sideboard: op.from_sideboard || false };
+      } else if (op.op === 'move_to_sideboard') {
+        return { op: 'move_to_sideboard', name: op.name, quantity: qty, from: 'sideboard', to_sideboard: false };
+      } else {
+        // set_count: snapshot current count as the inverse
+        return { op: 'set_count', name: op.name, quantity: getDeckCopyCount(op.name) };
+      }
+    });
+  }
+
+  // ── Send message ────────────────────────────────────────────────────────
+  async function _sendMessage() {
+    const text = chatInput.value.trim();
+    if (!text || _chatBusy) return;
+
+    _chatBusy = true;
+    chatSend.disabled = true;
+    chatInput.value = '';
+    chatInput.style.height = '';
+
+    // Render user bubble
+    _appendUserBubble(text);
+
+    // Add to messages array
+    _chatMessages.push({ role: 'user', content: text });
+
+    // Trim to last CHAT_MAX_MSGS
+    if (_chatMessages.length > CHAT_MAX_MSGS) {
+      _chatMessages = _chatMessages.slice(-CHAT_MAX_MSGS);
+    }
+
+    // Show typing indicator
+    chatTyping.hidden = false;
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+
+    try {
+      // Build deck context
+      const deckText = document.getElementById('decklistInput')?.value || '';
+      const dl = parseDecklist(deckText);
+      const mainCards = (dl.main || []).map(e => ({ name: e.name, count: e.qty }));
+      const sbCards   = (dl.sideboard || []).map(e => ({ name: e.name, count: e.qty }));
+      const hasCommander = (dl.commander || []).length > 0;
+      const format = hasCommander ? 'commander' : '';
+
+      const r = await apiCall('/api/ai/chat', {
+        method: 'POST',
+        body: {
+          messages:  _chatMessages,
+          deck:      { main: mainCards, sideboard: sbCards },
+          format:    format || undefined,
+          deck_id:   _chatDeckId,
+        },
+      });
+
+      chatTyping.hidden = true;
+
+      if (!r.ok) {
+        const errBubble = document.createElement('div');
+        errBubble.className = 'chat-msg chat-msg-assistant';
+        errBubble.style.color = 'var(--error, #ef4444)';
+        errBubble.textContent = r.error || 'Something went wrong. Please try again.';
+        chatMessages.appendChild(errBubble);
+        // Pop the user message so retry works cleanly
+        _chatMessages.pop();
+        return;
+      }
+
+      const data = r.data;
+      const assistantText = data.text || '';
+      const cards    = Array.isArray(data.cards)    ? data.cards    : [];
+      const deckOps  = Array.isArray(data.deck_ops) ? data.deck_ops : [];
+
+      // Apply deck ops
+      if (deckOps.length) _applyDeckOps(deckOps);
+
+      // Render assistant turn
+      _appendAssistantTurn(assistantText, cards, deckOps.length ? deckOps : null);
+
+      // Store assistant turn in history
+      _chatMessages.push({ role: 'assistant', content: assistantText });
+
+      // Update usage bar
+      if (data.usage) _updateChatUsageBar(data.usage);
+
+      // Save history
+      _saveChatHistory();
+
+    } catch (err) {
+      chatTyping.hidden = true;
+      const errBubble = document.createElement('div');
+      errBubble.className = 'chat-msg chat-msg-assistant';
+      errBubble.style.color = 'var(--error, #ef4444)';
+      errBubble.textContent = 'Network error. Please try again.';
+      chatMessages.appendChild(errBubble);
+      _chatMessages.pop();
+    } finally {
+      _chatBusy = false;
+      chatSend.disabled = false;
+      chatInput.focus();
+    }
+  }
+
+  // ── Chat history ────────────────────────────────────────────────────────
+  const LS_KEY = () => `spellscape_chat_${_chatDeckId}`;
+
+  async function _loadChatHistory() {
+    // Try D1 first if signed in
+    const token = _getAuthToken();
+    if (token) {
+      try {
+        const r = await apiCall(`/api/ai/chat-history/${_chatDeckId}`);
+        if (r.ok && Array.isArray(r.data?.messages)) {
+          _chatMessages = r.data.messages;
+          _renderHistoryMessages(r.data.messages);
+          return;
+        }
+      } catch (e) { /* fall through to localStorage */ }
+    }
+    // localStorage fallback
+    try {
+      const raw = localStorage.getItem(LS_KEY());
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          _chatMessages = parsed;
+          _renderHistoryMessages(parsed);
+        }
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function _renderHistoryMessages(msgs) {
+    chatMessages.innerHTML = '';
+    for (const m of msgs) {
+      if (m.role === 'user') {
+        _appendUserBubble(m.content);
+      } else if (m.role === 'assistant') {
+        // History messages render as plain text bubbles (no card widgets — data not stored)
+        const bubble = document.createElement('div');
+        bubble.className = 'chat-msg chat-msg-assistant';
+        bubble.textContent = m.content;
+        chatMessages.appendChild(bubble);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      }
+    }
+  }
+
+  async function _saveChatHistory() {
+    if (!_chatMessages.length) return;
+    const toSave = _chatMessages.slice(-CHAT_MAX_MSGS);
+    const token = _getAuthToken();
+    if (token) {
+      try {
+        await apiCall(`/api/ai/chat-history/${_chatDeckId}`, {
+          method: 'PUT',
+          body: { messages: toSave },
+        });
+        return;
+      } catch (e) { /* fall through */ }
+    }
+    try {
+      localStorage.setItem(LS_KEY(), JSON.stringify(toSave));
+    } catch (e) { /* ignore */ }
+  }
+
+  async function _deleteChatHistory(deckId) {
+    const token = _getAuthToken();
+    if (token) {
+      try {
+        await apiCall(`/api/ai/chat-history/${deckId}`, { method: 'DELETE' });
+      } catch (e) { /* ignore */ }
+    }
+    try {
+      localStorage.removeItem(`spellscape_chat_${deckId}`);
+    } catch (e) { /* ignore */ }
+  }
 }
 
 // ── P9: AI deck generation (gated; called from initP9) ───────────────────────
