@@ -118,8 +118,9 @@ def test_p5_search_modal_open(base_url):
     """P5 search modal: open it and verify #searchInput is >= 16px."""
     with sync_playwright() as pw:
         browser, page = _new_page(pw, base_url, phase=5)
-        # Search button is revealed by P5 JS; click it to open the modal
-        page.click("#searchBtn")
+        # At <=480px searchBtn is hidden in the More menu.
+        # Use JS click to open the modal directly (purpose is font size, not UX flow).
+        page.evaluate("document.getElementById('searchBtn')?.click()")
         page.wait_for_selector("#searchInput", state="visible", timeout=3000)
         check_no_small_inputs(page, "P5 search modal open")
         browser.close()
@@ -222,7 +223,9 @@ def test_new_deck_modal_open(base_url):
     """New deck modal: name input and format select must be >= 16px."""
     with sync_playwright() as pw:
         browser, page = _new_page(pw, base_url)
-        page.click("#newDeckBtn")
+        # At <=480px newDeckBtn is hidden in the More menu.
+        # Use JS click to open the modal directly (purpose is font size, not UX flow).
+        page.evaluate("document.getElementById('newDeckBtn')?.click()")
         page.wait_for_selector("#newDeckModal", state="visible", timeout=3000)
         check_no_small_inputs(page, "New deck modal open")
         browser.close()
