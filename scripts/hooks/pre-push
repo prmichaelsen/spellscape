@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# pre-push — refuse to push if asset cache keys are stale.
+#
+# Runs tests/test_cache_key.py to verify that app.js?v=, styles.css?v=,
+# and sw.js CACHE_NAME all match the sha256 of their source files.
+# Blocks the push if any hash is wrong, forcing a corrective commit first.
+#
+# This is the safety net for the pre-commit stamp hook: if a commit was
+# made without that hook running (skipped, missing install, manual amend),
+# the push is blocked here before bad hashes reach GitHub Pages.
+#
+# To fix: run scripts/bump-assets.sh, git add index.html sw.js, re-commit.
+#
+# Install:
+#   cp scripts/hooks/pre-commit  .git/hooks/pre-commit
+#   cp scripts/hooks/pre-push    .git/hooks/pre-push
+#   chmod +x .git/hooks/pre-commit .git/hooks/pre-push
+
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+/mnt/ext/reflection/.venv/bin/python -I \
+  -m pytest tests/test_cache_key.py -q --tb=short

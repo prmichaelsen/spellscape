@@ -1,13 +1,18 @@
 """
 Regression guard: app.js and styles.css must be loaded with ?v=<hex-hash>
-query strings in index.html, where the hash is the sha256 of each file's
-content. This ensures browsers re-fetch files when they change, rather
-than serving stale versions from cache.
+query strings in index.html, and sw.js CACHE_NAME must carry the same hash,
+where the hash is the sha256 of each file's content. This ensures browsers
+re-fetch files when they change rather than serving stale versions from cache.
 
 Fails if:
 - ?v= is missing from either asset reference
 - ?v= is a constant like 'new' or 'new-deck' (a known regression)
 - ?v= does not match the sha256 of the actual file
+- sw.js CACHE_NAME version does not match the app.js hash
+
+This test is run by the pre-push hook before every push to origin.
+To fix a failure: run scripts/bump-assets.sh, git add index.html sw.js,
+then re-commit.
 
 Run with:
   /mnt/ext/reflection/.venv/bin/python -I -m pytest tests/test_cache_key.py -v
@@ -74,5 +79,28 @@ def test_styles_css_cache_key():
     expected = _sha256_prefix(os.path.join(REPO_ROOT, "styles.css"))
     assert param == expected, (
         f"styles.css ?v={param} does not match content hash {expected}. "
+        "Run scripts/bump-assets.sh to fix."
+    )
+
+
+def test_sw_js_cache_name():
+    """sw.js CACHE_NAME carries the app.js content hash."""
+    path = os.path.join(REPO_ROOT, "sw.js")
+    with open(path, "r", encoding="utf-8") as f:
+        src = f.read()
+
+    m = re.search(r"CACHE_NAME\s*=\s*'spellscape-v([0-9a-f]+)'", src)
+    assert m, "sw.js CACHE_NAME is missing or malformed (expected 'spellscape-v<hex>')"
+
+    param = m.group(1)
+    assert HEX_HASH_RE.match(param), (
+        f"sw.js CACHE_NAME version is '{param}' — expected a hex hash. "
+        "Run scripts/bump-assets.sh to fix."
+    )
+
+    expected = _sha256_prefix(os.path.join(REPO_ROOT, "app.js"))
+    assert param == expected, (
+        f"sw.js CACHE_NAME spellscape-v{param} does not match "
+        f"app.js content hash {expected}. "
         "Run scripts/bump-assets.sh to fix."
     )

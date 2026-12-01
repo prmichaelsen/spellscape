@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# pre-commit — stamp asset cache keys before every commit.
+#
+# Runs scripts/bump-assets.sh to rewrite the ?v= params in index.html
+# and the CACHE_NAME in sw.js to the current sha256 of app.js / styles.css,
+# then re-stages those two files so the bumped hashes are part of the commit.
+#
+# Install:
+#   cp scripts/hooks/pre-commit  .git/hooks/pre-commit
+#   cp scripts/hooks/pre-push    .git/hooks/pre-push
+#   chmod +x .git/hooks/pre-commit .git/hooks/pre-push
+#
+# Never skip with --no-verify on a deploy commit.
+
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+bash scripts/bump-assets.sh
+
+# Re-stage so the bumped files are included in the commit being made.
+git add index.html sw.js
