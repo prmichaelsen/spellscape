@@ -6616,7 +6616,7 @@ async function generateGridImage(mainEntries, sbEntries, cardMap, meta, options)
   // Auto column count: target ~4:3 landscape
   const autoNCols = Math.max(4, Math.min(12, Math.round(Math.sqrt(mainUnique.length) * 1.5)));
   const numCols   = typeof numColsOpt === 'number'
-    ? Math.max(4, Math.min(12, numColsOpt))
+    ? Math.max(1, Math.min(12, numColsOpt))
     : autoNCols;
 
   const tileW     = CARD_W;
@@ -6655,20 +6655,37 @@ async function generateGridImage(mainEntries, sbEntries, cardMap, meta, options)
     _roundRectPath(ctx, 0, 0, rawW, HDR_H, 10);
     ctx.fill();
 
-    const tSize = Math.min(20, Math.round(HDR_H * 0.38));
+    const tSize     = Math.min(20, Math.round(HDR_H * 0.38));
+    const brandSize = Math.round(HDR_H * 0.38);
+    const brandLabel = 'Spellscape';
     ctx.textBaseline = 'middle';
-    ctx.textAlign    = 'left';
-    ctx.font         = `800 ${tSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
-    ctx.fillStyle    = '#ede9f9';
-    ctx.fillText(deckName || 'Untitled Deck', PAD, HDR_H * 0.38);
+
+    // Measure brand first so we know how much room the deck name can use.
+    // This matters at narrow widths (e.g. 1 column = 188px canvas).
+    ctx.font = `800 ${brandSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
+    const brandW   = ctx.measureText(brandLabel).width;
+    const maxNameW = rawW - PAD * 3 - brandW; // PAD-left gap brand PAD-right
+
+    ctx.textAlign = 'left';
+    ctx.font      = `800 ${tSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
+    ctx.fillStyle = '#ede9f9';
+    let displayName = deckName || 'Untitled Deck';
+    if (ctx.measureText(displayName).width > maxNameW) {
+      while (displayName.length > 1 && ctx.measureText(displayName + '…').width > maxNameW) {
+        displayName = displayName.slice(0, -1);
+      }
+      displayName += '…';
+    }
+    ctx.fillText(displayName, PAD, HDR_H * 0.38);
+
     ctx.font      = `${Math.round(HDR_H * 0.28)}px -apple-system, sans-serif`;
     ctx.fillStyle = '#9896b2';
     ctx.fillText(`${cardCount} Cards`, PAD, HDR_H * 0.72);
 
     ctx.textAlign = 'right';
-    ctx.font      = `800 ${Math.round(HDR_H * 0.38)}px -apple-system, sans-serif`;
+    ctx.font      = `800 ${brandSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
     ctx.fillStyle = '#c084fc';
-    ctx.fillText('Spellscape', rawW - PAD, HDR_H * 0.38);
+    ctx.fillText(brandLabel, rawW - PAD, HDR_H * 0.38);
   }
 
   // ── 6. Draw tile helper ──────────────────────────────────────────
@@ -6918,7 +6935,7 @@ function initGetImageModal() {
   function _clampCols(fallback) {
     if (!colCountInput) return fallback;
     const v = parseInt(colCountInput.value, 10);
-    return isNaN(v) ? fallback : Math.max(4, Math.min(12, v));
+    return isNaN(v) ? fallback : Math.max(1, Math.min(12, v));
   }
 
   if (colCountInput) {
@@ -6926,7 +6943,7 @@ function initGetImageModal() {
     colCountInput.addEventListener('input', () => {
       const v = parseInt(colCountInput.value, 10);
       if (isNaN(v)) return; // let the user finish typing the number
-      const clamped = Math.max(4, Math.min(12, v));
+      const clamped = Math.max(1, Math.min(12, v));
       if (clamped !== v) colCountInput.value = clamped;
       clearTimeout(_colDebounce);
       _colDebounce = setTimeout(regenerate, 250);
@@ -6942,7 +6959,7 @@ function initGetImageModal() {
   if (colMinusBtn) {
     colMinusBtn.addEventListener('click', () => {
       if (!colCountInput) return;
-      colCountInput.value = Math.max(4, _clampCols(8) - 1);
+      colCountInput.value = Math.max(1, _clampCols(8) - 1);
       clearTimeout(_colDebounce);
       regenerate();
     });
