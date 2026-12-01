@@ -1533,13 +1533,22 @@ function initApp() {
   const sbToggle      = document.getElementById('sideboardToggle');
   const sbAside       = document.getElementById('sideboardAside');
 
-  // Seed textarea from URL hash or sample deck
-  const fromHash = decodeHash();
-  const initial  = fromHash || SAMPLE_DECK;
-  input.value    = initial;
+  // Check for shared deck URL param (?share=username/slug) first.
+  // loadSharedDeckFromUrl handles deck load internally, so skip normal seed.
+  const shareParam = new URLSearchParams(location.search).get('share');
+  if (shareParam) {
+    // Show loading state while fetching
+    input.value = '';
+    loadSharedDeckFromUrl();
+  } else {
+    // Seed textarea from URL hash or sample deck
+    const fromHash = decodeHash();
+    const initial  = fromHash || SAMPLE_DECK;
+    input.value    = initial;
 
-  // Load immediately on page open
-  loadDeck(initial);
+    // Load immediately on page open
+    loadDeck(initial);
+  }
 
   // Manual load
   loadBtn.addEventListener('click', () => {
@@ -2281,6 +2290,17 @@ function renderCloudDecks() {
     const inMemory = _cloudDecksText[deck.id];
     if (inMemory) btn.dataset.text = inMemory;
 
+    // Share button — only shown for authenticated users (they have a username)
+    if (_p8User) {
+      const shareBtn = document.createElement('button');
+      shareBtn.className = 'cloud-deck-share' + (deck.is_public ? ' shared' : '');
+      shareBtn.setAttribute('aria-label', (deck.is_public ? 'Sharing — ' : 'Share ') + deck.name);
+      shareBtn.setAttribute('title', deck.is_public ? 'Shared publicly — click to manage' : 'Share publicly');
+      shareBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
+      shareBtn.addEventListener('click', () => openShareDeckModal(deck));
+      row.appendChild(shareBtn);
+    }
+
     const delBtn = document.createElement('button');
     delBtn.className = 'cloud-deck-del';
     delBtn.setAttribute('aria-label', 'Delete ' + deck.name);
@@ -2304,6 +2324,175 @@ function renderCloudDecks() {
 
 // Cache of deck text by deck_id (populated on save)
 const _cloudDecksText = {};
+
+// ── Share deck modal ─────────────────────────────────────────────────────────
+
+function _slugify(name) {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60) || 'deck';
+}
+
+function openShareDeckModal(deck) {
+  const modal      = document.getElementById('shareDeckModal');
+  const nameEl     = document.getElementById('shareDeckName');
+  const slugInput  = document.getElementById('shareDeckSlug');
+  const linkRow    = document.getElementById('shareDeckLinkRow');
+  const linkInput  = document.getElementById('shareDeckLink');
+  const copyBtn    = document.getElementById('shareDeckCopy');
+  const statusEl   = document.getElementById('shareDeckStatus');
+  const publishBtn = document.getElementById('shareDeckPublish');
+  const privateBtn = document.getElementById('shareDeckMakePrivate');
+  const closeBtn   = document.getElementById('shareDeckClose');
+  if (!modal || !nameEl || !slugInput) return;
+
+  nameEl.textContent = deck.name;
+  slugInput.value = deck.slug || _slugify(deck.name);
+  statusEl.hidden = true;
+  statusEl.textContent = '';
+
+  if (deck.is_public && deck.slug && _p8User) {
+    const url = `https://prmichaelsen.github.io/spellscape/?share=${encodeURIComponent(_p8User.username)}/${encodeURIComponent(deck.slug)}`;
+    linkInput.value = url;
+    linkRow.hidden = false;
+    slugInput.disabled = false;
+    publishBtn.textContent = 'Update slug';
+    privateBtn.hidden = false;
+  } else {
+    linkRow.hidden = true;
+    slugInput.disabled = false;
+    publishBtn.textContent = 'Share publicly';
+    privateBtn.hidden = true;
+  }
+
+  // Replace publish button listener (avoid stacking)
+  const newPublish = publishBtn.cloneNode(true);
+  publishBtn.parentNode.replaceChild(newPublish, publishBtn);
+  newPublish.addEventListener('click', async () => {
+    newPublish.disabled = true;
+    statusEl.hidden = false;
+    statusEl.textContent = 'Saving…';
+    statusEl.className = 'share-deck-status';
+    const r = await apiCall(`/api/deck/${deck.id}/publish`, {
+      method: 'PUT',
+      body: { is_public: true, slug: slugInput.value.trim() },
+    });
+    newPublish.disabled = false;
+    if (!r.ok) {
+      statusEl.textContent = r.error || 'Could not share deck.';
+      statusEl.className = 'share-deck-status error';
+      return;
+    }
+    // Update local deck record
+    const idx = _cloudDecks.findIndex(d => d.id === deck.id);
+    if (idx >= 0) {
+      _cloudDecks[idx] = { ..._cloudDecks[idx], is_public: 1, slug: r.data.slug };
+      deck.is_public = 1;
+      deck.slug = r.data.slug;
+    }
+    if (r.data.share_url) {
+      linkInput.value = r.data.share_url;
+      linkRow.hidden = false;
+    }
+    newPublish.textContent = 'Update slug';
+    privateBtn.hidden = false;
+    statusEl.textContent = 'Shared! Copy link above.';
+    statusEl.className = 'share-deck-status ok';
+    renderCloudDecks();
+  });
+
+  // Replace private button listener
+  const newPrivate = privateBtn.cloneNode(true);
+  privateBtn.parentNode.replaceChild(newPrivate, privateBtn);
+  newPrivate.addEventListener('click', async () => {
+    newPrivate.disabled = true;
+    const r = await apiCall(`/api/deck/${deck.id}/publish`, {
+      method: 'PUT',
+      body: { is_public: false },
+    });
+    newPrivate.disabled = false;
+    if (!r.ok) {
+      statusEl.hidden = false;
+      statusEl.textContent = r.error || 'Could not make private.';
+      statusEl.className = 'share-deck-status error';
+      return;
+    }
+    const idx = _cloudDecks.findIndex(d => d.id === deck.id);
+    if (idx >= 0) {
+      _cloudDecks[idx] = { ..._cloudDecks[idx], is_public: 0, slug: null };
+      deck.is_public = 0;
+      deck.slug = null;
+    }
+    linkRow.hidden = true;
+    newPrivate.hidden = true;
+    document.getElementById('shareDeckPublish').textContent = 'Share publicly';
+    statusEl.hidden = false;
+    statusEl.textContent = 'Deck is now private.';
+    statusEl.className = 'share-deck-status ok';
+    renderCloudDecks();
+  });
+
+  // Copy link
+  copyBtn.addEventListener('click', () => {
+    if (!linkInput.value) return;
+    navigator.clipboard?.writeText(linkInput.value).then(() => {
+      const orig = copyBtn.textContent.trim();
+      copyBtn.textContent = 'Copied!';
+      setTimeout(() => { copyBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy'; }, 1800);
+    }).catch(() => {
+      linkInput.select();
+      document.execCommand('copy');
+    });
+  });
+
+  closeBtn.onclick = () => { modal.hidden = true; };
+  modal.addEventListener('click', e => { if (e.target === modal) modal.hidden = true; });
+
+  // ESC to close (listener is idempotent: checks hidden state)
+  if (!modal._escHandlerAttached) {
+    modal._escHandlerAttached = true;
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !modal.hidden) {
+        e.stopPropagation();
+        modal.hidden = true;
+      }
+    });
+  }
+
+  modal.hidden = false;
+  slugInput.focus();
+}
+
+// Load a shared deck from ?share=username/slug URL param
+async function loadSharedDeckFromUrl() {
+  const shareParam = new URLSearchParams(location.search).get('share');
+  if (!shareParam) return false;
+  const slash = shareParam.indexOf('/');
+  if (slash < 1) return false;
+  const username = shareParam.slice(0, slash);
+  const slug     = shareParam.slice(slash + 1);
+  if (!username || !slug) return false;
+
+  try {
+    const r = await apiCall(`/api/shared/${encodeURIComponent(username)}/${encodeURIComponent(slug)}`);
+    if (!r.ok || !r.data?.deck?.text) return false;
+    const deck = r.data.deck;
+    const input = document.getElementById('decklistInput');
+    if (input) input.value = deck.text;
+    loadDeck(deck.text);
+    // Show banner
+    const banner = document.createElement('div');
+    banner.className = 'shared-deck-banner';
+    banner.textContent = `Viewing "${deck.name}" shared by ${deck.username}`;
+    document.querySelector('.top-bar')?.after(banner);
+    setTimeout(() => banner.remove(), 6000);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 
 async function saveCurrentDeckToCloud() {
   const textarea = document.getElementById('decklistInput');

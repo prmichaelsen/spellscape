@@ -10,7 +10,7 @@
   <!-- prevent Dark Reader from inverting card-art colors (we're already dark) -->
   <meta name="darkreader-lock" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=37cf0fc6" />
+  <link rel="stylesheet" href="styles.css?v=ae98bdc4" />
 </head>
 <body>
   <!-- Skip navigation for keyboard users -->
@@ -889,6 +889,52 @@
     </div>
   </div>
 
+  <!-- P8: Share deck modal -->
+  <div class="share-deck-modal" id="shareDeckModal" hidden
+       role="dialog" aria-modal="true" aria-labelledby="shareDeckModalTitle">
+    <div class="share-deck-inner">
+      <div class="share-deck-header">
+        <span class="share-deck-title" id="shareDeckModalTitle">Share deck</span>
+        <button class="modal-close" id="shareDeckClose" aria-label="Close">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="share-deck-body">
+        <div class="share-deck-deck-name" id="shareDeckName"></div>
+        <div class="share-deck-row">
+          <label class="share-deck-label" for="shareDeckSlug">Link slug</label>
+          <input class="share-deck-slug" id="shareDeckSlug" type="text"
+                 autocomplete="off" autocorrect="off" spellcheck="false"
+                 maxlength="60" placeholder="my-deck-name"/>
+        </div>
+        <div class="share-deck-link-row" id="shareDeckLinkRow" hidden>
+          <input class="share-deck-link" id="shareDeckLink" type="text" readonly/>
+          <button class="btn-ghost share-deck-copy" id="shareDeckCopy" aria-label="Copy link">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"
+                 viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                 aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+            Copy
+          </button>
+        </div>
+        <div class="share-deck-status" id="shareDeckStatus" hidden></div>
+      </div>
+      <div class="share-deck-footer">
+        <button class="btn-ghost" id="shareDeckMakePrivate" hidden>Make private</button>
+        <button class="btn-primary" id="shareDeckPublish">Share publicly</button>
+      </div>
+    </div>
+  </div>
+
   <!-- P8: simplewebauthn browser library (loaded as ES module, assigned to window) -->
   <script type="module">
     window._simpleWebAuthnReady = import(
@@ -899,6 +945,6 @@
     }).catch(() => { /* non-fatal — passkeys will show an error if unavailable */ });
   </script>
 
-  <script src="app.js?v=a036cc62"></script>
+  <script src="app.js?v=dc6260c5"></script>
 </body>
 </html>

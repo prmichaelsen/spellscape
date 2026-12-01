@@ -229,3 +229,22 @@ def test_new_deck_modal_open(base_url):
         page.wait_for_selector("#newDeckModal", state="visible", timeout=3000)
         check_no_small_inputs(page, "New deck modal open")
         browser.close()
+
+
+def test_share_deck_modal_open(base_url):
+    """Share deck modal: slug input and link input must be >= 16px."""
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url, phase=8)
+        # Open share modal via JS (simulates having a deck to share)
+        page.evaluate("""() => {
+            const modal = document.getElementById('shareDeckModal');
+            if (modal) {
+                modal.removeAttribute('hidden');
+                // Also show the link row to cover the link input
+                const lr = document.getElementById('shareDeckLinkRow');
+                if (lr) lr.removeAttribute('hidden');
+            }
+        }""")
+        page.wait_for_selector("#shareDeckModal", state="visible", timeout=3000)
+        check_no_small_inputs(page, "Share deck modal open")
+        browser.close()
