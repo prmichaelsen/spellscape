@@ -6769,6 +6769,8 @@ function initGetImageModal() {
   let _lastBlob = null;
 
   function resetModal() {
+    // Revoke any existing blob URL to avoid memory leaks
+    if (previewImg.src.startsWith('blob:')) URL.revokeObjectURL(previewImg.src);
     loadingEl.hidden  = false;
     previewImg.hidden = true;
     previewImg.src    = '';
@@ -6796,6 +6798,14 @@ function initGetImageModal() {
     if (saved === 'grid') _layout = 'grid';
   } catch (_) {}
 
+  // Track what layout _lastBlob was actually rendered with (may differ from
+  // _layout if the user switched before the render finished).
+  let _renderedLayout = 'stacked';
+  // Incrementing render token — stale async renders are discarded.
+  let _renderToken = 0;
+  // Debounce timer for column-count input.
+  let _colDebounce = null;
+
   function _syncLayoutUI() {
     const isGrid = _layout === 'grid';
     if (stackedBtn) { stackedBtn.classList.toggle('active', !isGrid); stackedBtn.setAttribute('aria-pressed', String(!isGrid)); }
@@ -6804,17 +6814,6 @@ function initGetImageModal() {
   }
   _syncLayoutUI();
 
-  if (stackedBtn) stackedBtn.addEventListener('click', () => {
-    _layout = 'stacked';
-    _syncLayoutUI();
-    try { localStorage.setItem('spellscape-img-layout', 'stacked'); } catch (_) {}
-  });
-  if (gridBtn) gridBtn.addEventListener('click', () => {
-    _layout = 'grid';
-    _syncLayoutUI();
-    try { localStorage.setItem('spellscape-img-layout', 'grid'); } catch (_) {}
-  });
-
   // "Include sideboard" toggle — persist to localStorage
   const sbToggle = document.getElementById('imgIncludeSideboard');
   if (sbToggle) {
@@ -6822,31 +6821,37 @@ function initGetImageModal() {
       const saved = localStorage.getItem('spellscape-img-include-sb');
       if (saved === 'false') sbToggle.checked = false;
     } catch (_) {}
-    sbToggle.addEventListener('change', () => {
-      try { localStorage.setItem('spellscape-img-include-sb', sbToggle.checked); } catch (_) {}
-    });
   }
 
-  async function openAndGenerate() {
-    if (!_lastMainEntries || !_lastCardMap) {
-      showToast('Load a deck first');
-      return;
-    }
+  // ── Core render function ──────────────────────────────────────────
+  // Renders from current state (_layout, sbToggle, colCountInput).
+  // Guards against races: each call stamps a token and discards results
+  // from any render that is no longer the most-recent one.
+  async function regenerate() {
+    if (!_lastMainEntries || !_lastCardMap) return;
 
-    resetModal();
-    _modalStore.openModal('imgPreviewModal', null);
+    const token          = ++_renderToken;
+    const capturedLayout = _layout;
 
-    const totalQty       = _lastMainEntries.reduce((s, e) => s + e.qty, 0);
-    const deckName       = _lastDeckName;
-    const username       = _p8User?.username || '';
+    // Show spinner; disable Copy/Save so the user cannot act on a stale blob
+    loadingEl.hidden  = false;
+    previewImg.hidden = true;
+    errorEl.hidden    = true;
+    actionsEl.hidden  = true;
+    if (copyBtn) copyBtn.disabled = true;
+    if (saveBtn) saveBtn.disabled = true;
+
+    const totalQty        = _lastMainEntries.reduce((s, e) => s + e.qty, 0);
+    const deckName        = _lastDeckName;
+    const username        = _p8User?.username || '';
     const includeSideboard = sbToggle ? sbToggle.checked : true;
-    const numCols        = colCountInput
+    const numCols         = colCountInput
       ? parseInt(colCountInput.value, 10) || 8
       : 8;
 
     let blob;
     try {
-      if (_layout === 'grid') {
+      if (capturedLayout === 'grid') {
         blob = await generateGridImage(
           _lastMainEntries,
           _lastSbEntries || [],
@@ -6864,18 +6869,102 @@ function initGetImageModal() {
         );
       }
     } catch (err) {
+      if (token !== _renderToken) return; // stale — a newer render supersedes this one
       showError('Image generation failed: ' + (err.message || 'Unknown error'));
       return;
     }
 
+    if (token !== _renderToken) return; // stale
+
     if (!blob) { showError('Could not render image.'); return; }
 
-    _lastBlob         = blob;
+    _lastBlob       = blob;
+    _renderedLayout = capturedLayout; // record what the blob actually contains
+
+    if (previewImg.src.startsWith('blob:')) URL.revokeObjectURL(previewImg.src);
     const objectUrl   = URL.createObjectURL(blob);
     previewImg.onload = () => { loadingEl.hidden = true; };
     previewImg.src    = objectUrl;
     previewImg.hidden = false;
     actionsEl.hidden  = false;
+    if (copyBtn) copyBtn.disabled = false;
+    if (saveBtn) saveBtn.disabled = false;
+  }
+
+  if (stackedBtn) stackedBtn.addEventListener('click', () => {
+    _layout = 'stacked';
+    _syncLayoutUI();
+    try { localStorage.setItem('spellscape-img-layout', 'stacked'); } catch (_) {}
+    regenerate();
+  });
+  if (gridBtn) gridBtn.addEventListener('click', () => {
+    _layout = 'grid';
+    _syncLayoutUI();
+    try { localStorage.setItem('spellscape-img-layout', 'grid'); } catch (_) {}
+    regenerate();
+  });
+
+  if (sbToggle) {
+    sbToggle.addEventListener('change', () => {
+      try { localStorage.setItem('spellscape-img-include-sb', sbToggle.checked); } catch (_) {}
+      regenerate();
+    });
+  }
+
+  // ── Column stepper: ± buttons + input/change/clamp ────────────
+  const colMinusBtn = document.getElementById('imgColMinus');
+  const colPlusBtn  = document.getElementById('imgColPlus');
+
+  function _clampCols(fallback) {
+    if (!colCountInput) return fallback;
+    const v = parseInt(colCountInput.value, 10);
+    return isNaN(v) ? fallback : Math.max(4, Math.min(12, v));
+  }
+
+  if (colCountInput) {
+    // 'input' fires on every keystroke — debounce; ignore empty-while-typing
+    colCountInput.addEventListener('input', () => {
+      const v = parseInt(colCountInput.value, 10);
+      if (isNaN(v)) return; // let the user finish typing the number
+      const clamped = Math.max(4, Math.min(12, v));
+      if (clamped !== v) colCountInput.value = clamped;
+      clearTimeout(_colDebounce);
+      _colDebounce = setTimeout(regenerate, 250);
+    });
+    // 'change' fires on iOS after the number keyboard closes — always regen
+    colCountInput.addEventListener('change', () => {
+      colCountInput.value = _clampCols(8);
+      clearTimeout(_colDebounce);
+      regenerate();
+    });
+  }
+
+  if (colMinusBtn) {
+    colMinusBtn.addEventListener('click', () => {
+      if (!colCountInput) return;
+      colCountInput.value = Math.max(4, _clampCols(8) - 1);
+      clearTimeout(_colDebounce);
+      regenerate();
+    });
+  }
+  if (colPlusBtn) {
+    colPlusBtn.addEventListener('click', () => {
+      if (!colCountInput) return;
+      colCountInput.value = Math.min(12, _clampCols(8) + 1);
+      clearTimeout(_colDebounce);
+      regenerate();
+    });
+  }
+
+  async function openAndGenerate() {
+    if (!_lastMainEntries || !_lastCardMap) {
+      showToast('Load a deck first');
+      return;
+    }
+
+    resetModal();
+    _modalStore.openModal('imgPreviewModal', null);
+    regenerate();
   }
 
   getImageBtn.addEventListener('click', openAndGenerate);
@@ -6908,12 +6997,13 @@ function initGetImageModal() {
     });
   }
 
-  // Save image — filename includes layout suffix
+  // Save image — filename suffix uses _renderedLayout (what the blob actually
+  // contains), not _layout (current button state), so -grid.png means grid.
   if (saveBtn) {
     saveBtn.addEventListener('click', async () => {
       if (!_lastBlob) return;
       const baseName = (_lastDeckName || 'deck').replace(/[^\w\s-]/g, '').trim();
-      const suffix   = _layout === 'grid' ? '-grid' : '-stacked';
+      const suffix   = _renderedLayout === 'grid' ? '-grid' : '-stacked';
       const filename = baseName + suffix + '.png';
       // iOS Safari: use Web Share API with file
       if (navigator.share && navigator.canShare) {

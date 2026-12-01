@@ -10,7 +10,7 @@
   <!-- prevent Dark Reader from inverting card-art colors (we're already dark) -->
   <meta name="darkreader-lock" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=ae98bdc4" />
+  <link rel="stylesheet" href="styles.css?v=cddbf6f6" />
 </head>
 <body>
   <!-- Skip navigation for keyboard users -->
@@ -572,11 +572,26 @@
                   aria-pressed="false">Grid</button>
         </div>
         <!-- Grid column count (shown only in Grid layout) -->
-        <label class="img-toggle-label img-col-count-label" id="imgColCountLabel" hidden>
+        <div class="img-col-count-wrap" id="imgColCountLabel" hidden>
           <span>Columns</span>
-          <input type="number" id="imgGridCols" min="4" max="12" value="8"
-                 style="width:3.5em;text-align:center" />
-        </label>
+          <div class="img-col-stepper">
+            <button class="img-col-btn" id="imgColMinus" type="button" aria-label="Fewer columns">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+                   viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                   aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <input type="number" id="imgGridCols" min="4" max="12" value="8"
+                   inputmode="numeric"
+                   style="width:2.5em;text-align:center;font-size:16px" />
+            <button class="img-col-btn" id="imgColPlus" type="button" aria-label="More columns">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+                   viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                   aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+          </div>
+        </div>
         <label class="img-toggle-label">
           <input type="checkbox" id="imgIncludeSideboard" checked />
           Include sideboard
@@ -945,6 +960,6 @@
     }).catch(() => { /* non-fatal — passkeys will show an error if unavailable */ });
   </script>
 
-  <script src="app.js?v=dc6260c5"></script>
+  <script src="app.js?v=529e4e8d"></script>
 </body>
 </html>
