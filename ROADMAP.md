@@ -197,23 +197,39 @@ Backend: `spellscape-api` Worker with better-auth + D1 + @simplewebauthn.
 
 ---
 
-## P9 — AI features (preview — use ?p=10 to try)
+## P9 — AI features (preview — use ?p=9 to try)
 
-**Goal:** Claude-powered deck intelligence (key pending at account
-creation; all AI shows "coming soon" until `agent/secrets/anthropic.api_key`
-is provided by the originator).
+**Goal:** Claude-powered deck intelligence.
 
-Model: `claude-opus-5-5`, `@anthropic-ai/sdk`, structured outputs,
+Model: `claude-opus-5-5`, structured outputs,
 `output_config: {effort: "low"}`, prompt caching, server-side fallback.
-Backend: `spellscape-ai` route on `spellscape-api` Worker.
+Backend: `spellscape-ai` routes on `spellscape-api` Worker.
+
+Abuse controls enforced server-side:
+- Sign-in required for all AI routes
+- Allowlist gate (pre-launch vetting)
+- Global daily cost cap: $3/day across all users (KV)
+- Per-user monthly budget: $1.00 (D1 `ai_usage`)
+- AI search: 10/day per user (KV `ai:search:{username}:{date}`)
+- Deck generation: 3/day per user (KV `ai:deck-gen:{username}:{date}`)
+
+| Feature                                                           | Backend? | Status   |
+|-------------------------------------------------------------------|----------|----------|
+| AI card search: describe a card → ranked card recommendations    | **yes**  | shipped  |
+| AI chat with deck ops: converse about / modify deck              | **yes**  | shipped  |
+| Cloud-synced AI chat history per deck                            | **yes**  | shipped  |
+| Archetype detection (auto on deck load, cached by deck hash)     | **yes**  | shipped  |
+| Card recommendations widget (sign-in; 10/day limit)              | **yes**  | shipped  |
+| Deck generation from prompt (sign-in; 3/day limit)               | **yes**  | shipped  |
+
+---
+
+## P9.1 — AI features (next batch)
+
+**Goal:** deeper AI integration building on P9's foundation.
 
 | Feature                                                           | Backend? |
 |-------------------------------------------------------------------|----------|
-| AI card search: describe a card → Scryfall query + explanation   | **yes**  |
-| Turnstile + per-IP rate limit + daily KV cap (500/day global)    | **yes**  |
-| Archetype detection (auto on deck load, cached by deck hash)     | **yes**  |
-| Card recommendations (sign-in; 10/day limit)                     | **yes**  |
-| Deck generation from prompt (sign-in; 3/day limit)               | **yes**  |
 | "Explain this card / interaction" overlay                        | **yes**  |
 | Sideboard guide vs. pasted opponent list                         | **yes**  |
 | Upgrade path ranked by price impact                              | **yes**  |
