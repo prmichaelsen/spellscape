@@ -359,3 +359,203 @@ def test_undo_reverts_deck_mutation(base_url):
             f"Expected quantity line removed after Undo. Got:\n{deck_after_undo}"
         )
         browser.close()
+
+
+# ---------------------------------------------------------------------------
+# 6. Markdown rendering in assistant messages
+# ---------------------------------------------------------------------------
+
+# A chat response whose 'text' contains bold, a bullet list, and a raw
+# <script> tag that must be escaped rather than executed.
+_MOCK_CHAT_MARKDOWN = json.dumps({
+    "text": (
+        "**Feed the Swarm** is a solid pick.\n\n"
+        "- **Duress**: disruption\n"
+        "- Inquisition of Kozilek: also good\n\n"
+        "<script>document.title='XSS'</script>\n\n"
+        "Consider these options."
+    ),
+    "deck_ops": [],
+    "cards": [],
+    "hidden_cards": [],
+    "usage": {
+        "cost_usd_this_request": 0.0003,
+        "cost_usd_this_month": 0.0022,
+        "monthly_limit_usd": 1.0,
+        "requests_this_month": 6,
+    },
+})
+
+
+def test_markdown_rendering(base_url):
+    """
+    Assistant message text must render markdown:
+      - **bold** becomes <strong>
+      - bullet list items become <li> inside <ul>
+      - raw <script> is HTML-escaped, not executed
+    """
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url)
+        _mock_common_routes(page, _MOCK_CHAT_MARKDOWN)
+        _open_chat_panel(page)
+
+        _send_chat_message(page, "what removal should I add?")
+
+        # Wait for assistant bubble
+        page.wait_for_selector(".chat-msg-assistant", timeout=10000)
+
+        bubble_html = page.evaluate("""() => {
+            const el = document.querySelector('.chat-msg-assistant');
+            return el ? el.innerHTML : '';
+        }""")
+
+        # Bold rendered as <strong>
+        assert "<strong>" in bubble_html, (
+            f"Expected <strong> tag for bold markdown. Got HTML:\n{bubble_html}"
+        )
+
+        # Bullet list rendered as <ul><li>
+        assert "<ul>" in bubble_html, (
+            f"Expected <ul> for bullet list. Got HTML:\n{bubble_html}"
+        )
+        assert "<li>" in bubble_html, (
+            f"Expected <li> inside bullet list. Got HTML:\n{bubble_html}"
+        )
+
+        # <script> tag must be escaped, not executed
+        assert "<script>" not in bubble_html, (
+            f"Raw <script> tag must be escaped in assistant message. Got HTML:\n{bubble_html}"
+        )
+        assert "&lt;script&gt;" in bubble_html or "script" in bubble_html, (
+            f"Escaped script tag not found. Got HTML:\n{bubble_html}"
+        )
+        # Title must NOT have been changed by an injected script
+        title = page.title()
+        assert title != "XSS", "XSS via <script> in markdown text must not execute"
+
+        browser.close()
+
+
+# ---------------------------------------------------------------------------
+# 7. Legality filtering: illegal Standard cards hidden with notice
+# ---------------------------------------------------------------------------
+
+# Scryfall legalities mock: Counterspell is legal in Legacy but not Standard;
+# Lightning Bolt is also not legal in Standard (banned/not_legal).
+# We use one card legal in Standard and one not legal.
+_MOCK_SCRYFALL_LEGALITY_COLLECTION = json.dumps({
+    "data": [
+        {
+            "name": "Opt",
+            "type_line": "Instant",
+            "image_uris": {
+                "normal": "https://cards.scryfall.io/normal/front/0/0/00image.jpg"
+            },
+            "oracle_text": "Scry 1, then draw a card.",
+            "keywords": [],
+        },
+        {
+            "name": "Tear Asunder",
+            "type_line": "Instant",
+            "image_uris": {
+                "normal": "https://cards.scryfall.io/normal/front/0/1/01image.jpg"
+            },
+            "oracle_text": "Exile target artifact or enchantment.",
+            "keywords": [],
+        },
+    ],
+    "not_found": [],
+})
+
+# API response: Opt (legal in Standard) + Tear Asunder (illegal in Standard)
+# Server-side filtering has already run; Tear Asunder moved to hidden_cards.
+_MOCK_CHAT_LEGALITY_FILTERED = json.dumps({
+    "text": "Here are some suggestions.",
+    "deck_ops": [],
+    "cards": [
+        {"name": "Opt", "reasoning": "Cheap cantrip."},
+    ],
+    "hidden_cards": [
+        {"name": "Tear Asunder", "reasoning": "Good removal."},
+    ],
+    "usage": {
+        "cost_usd_this_request": 0.0003,
+        "cost_usd_this_month": 0.0025,
+        "monthly_limit_usd": 1.0,
+        "requests_this_month": 7,
+    },
+})
+
+
+def test_legality_filtering_standard(base_url):
+    """
+    When the server returns hidden_cards (cards filtered for format legality),
+    the client must:
+      1. Show only the legal card in .chat-card-row
+      2. Show a notice line naming the hidden card and the format
+    """
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url)
+
+        # Route the chat endpoint and scryfall collection
+        page.route("**/api/ai/chat", lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=_MOCK_CHAT_LEGALITY_FILTERED,
+        ))
+        page.route("**/api/ai/usage", lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=_USAGE_MOCK,
+        ))
+        page.route("**/api/ai/chat-history/**", lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=_HISTORY_MOCK,
+        ))
+        page.route("**/api.scryfall.com/cards/collection", lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=_MOCK_SCRYFALL_LEGALITY_COLLECTION,
+        ))
+
+        # Set format in localStorage BEFORE the page reloads, so app.js reads
+        # it on init (let _selectedFormat = localStorage.getItem('spellscape-format')).
+        # _new_page already did one goto; we write localStorage on that page then
+        # reload, so the second load sees 'standard' from the start.
+        page.evaluate("() => { localStorage.setItem('spellscape-format', 'standard'); }")
+        page.goto(f"{base_url}/?p=9", wait_until="domcontentloaded")
+
+        _open_chat_panel(page)
+        _send_chat_message(page, "suggest some blue cards")
+
+        # Wait for the assistant turn to appear
+        page.wait_for_selector(".chat-msg-assistant", timeout=10000)
+
+        # --- 1. Only the legal card (Opt) should appear in the card row ---
+        page.wait_for_selector(".chat-card-row", timeout=5000)
+        slot_names = page.evaluate("""() => {
+            return Array.from(document.querySelectorAll('.chat-card-slot'))
+                .map(el => el.dataset.name || el.textContent.trim());
+        }""")
+        assert any("Opt" in n for n in slot_names), (
+            f"Expected 'Opt' (legal Standard card) in card row. Slots: {slot_names}"
+        )
+        assert not any("Tear Asunder" in n for n in slot_names), (
+            f"'Tear Asunder' (illegal in Standard) must NOT appear in card row. Slots: {slot_names}"
+        )
+
+        # --- 2. A notice must name Tear Asunder and Standard ---
+        notice_text = page.evaluate("""() => {
+            const el = document.querySelector('.chat-hidden-notice');
+            return el ? el.textContent : '';
+        }""")
+        assert notice_text, "Expected a .chat-hidden-notice element for filtered cards"
+        assert "Tear Asunder" in notice_text, (
+            f"Notice must name the hidden card. Got: {notice_text!r}"
+        )
+        assert "standard" in notice_text.lower() or "Standard" in notice_text, (
+            f"Notice must name the format. Got: {notice_text!r}"
+        )
+
+        browser.close()

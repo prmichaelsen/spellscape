@@ -5626,6 +5626,59 @@ function initP9() {
   initAiDeckGen();
 }
 
+// ── Safe markdown renderer (P9 AI Chat) ──────────────────────────────────────
+// Supported subset: paragraphs, **bold**, *italic*, `code`, bullet and numbered
+// lists, inline https:// links, line breaks. All HTML is escaped before pattern
+// application — no raw HTML pass-through, no images.
+function _renderMarkdown(raw) {
+  if (!raw) return '';
+
+  function esc(s) {
+    return s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // Apply inline patterns to already-escaped text
+  function inline(s) {
+    return s
+      .replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*\n]+?)\*/g,     '<em>$1</em>')
+      .replace(/`([^`\n]+?)`/g,       '<code>$1</code>')
+      .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,
+        '<a href="$2" rel="noopener noreferrer" target="_blank">$1</a>');
+  }
+
+  const escapedText = esc(raw).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const blocks = escapedText.split(/\n{2,}/);
+
+  return blocks.map(block => {
+    if (!block.trim()) return '';
+    const lines = block.split('\n');
+
+    // Bullet list (all lines start with - or *)
+    if (lines.every(l => /^[ \t]*[-*] /.test(l))) {
+      const items = lines
+        .map(l => `<li>${inline(l.replace(/^[ \t]*[-*] /, ''))}</li>`)
+        .join('');
+      return `<ul>${items}</ul>`;
+    }
+
+    // Numbered list
+    if (lines.every(l => /^[ \t]*\d+[.)]\s/.test(l))) {
+      const items = lines
+        .map(l => `<li>${inline(l.replace(/^[ \t]*\d+[.)]\s/, ''))}</li>`)
+        .join('');
+      return `<ol>${items}</ol>`;
+    }
+
+    // Plain paragraph — single newlines become <br>
+    return `<p>${lines.map(inline).join('<br>')}</p>`;
+  }).join('');
+}
+
 // ── P9: AI Chat (gated; called from initP9) ───────────────────────────────────
 function initAiChat() {
   const chatBtn      = document.getElementById('browserAiChatBtn');
@@ -5671,6 +5724,11 @@ function initAiChat() {
       chatMessages.innerHTML = '';
     }
     chatPanel.removeAttribute('hidden');
+    // On narrow screens: replace the deck view with the full-page chat
+    // (no position:fixed, no scroll-lock — iOS handles keyboard natively)
+    if (window.innerWidth < 600) {
+      document.body.classList.add('mobile-chat-open');
+    }
     chatInput.focus();
     _loadChatHistory();
     _loadChatUsage();
@@ -5678,6 +5736,7 @@ function initAiChat() {
 
   function closeChatPanel() {
     chatPanel.hidden = true;
+    document.body.classList.remove('mobile-chat-open');
     _saveChatHistory();
     if (_chatTrigger && _chatTrigger.isConnected) {
       _chatTrigger.focus();
@@ -5741,14 +5800,15 @@ function initAiChat() {
     return el;
   }
 
-  function _appendAssistantTurn(text, cards, deckOps) {
+  function _appendAssistantTurn(text, cards, deckOps, hiddenCards) {
     const wrap = document.createElement('div');
     wrap.className = 'chat-assistant-wrap';
 
     if (text) {
       const bubble = document.createElement('div');
       bubble.className = 'chat-msg chat-msg-assistant';
-      bubble.textContent = text;
+      // Render safe markdown subset; _renderMarkdown escapes all HTML
+      bubble.innerHTML = _renderMarkdown(text);
       wrap.appendChild(bubble);
     }
 
@@ -5756,6 +5816,41 @@ function initAiChat() {
     if (cards?.length) {
       const row = _buildCardRow(cards);
       wrap.appendChild(row);
+    }
+
+    // Legality notice: cards the server filtered out as not legal in format
+    const hiddenArr = Array.isArray(hiddenCards) ? hiddenCards : [];
+    if (hiddenArr.length > 0) {
+      const notice = document.createElement('div');
+      notice.className = 'chat-hidden-notice';
+      const fmt = _selectedFormat || 'your format';
+      const names = hiddenArr
+        .map(c => (typeof c === 'string' ? c : c.name))
+        .filter(Boolean)
+        .join(', ');
+      const plural = hiddenArr.length === 1 ? 'suggestion' : 'suggestions';
+      notice.textContent =
+        `${hiddenArr.length} ${plural} hidden: not legal in ${fmt}` +
+        (names ? ` (${names})` : '');
+      wrap.appendChild(notice);
+    }
+
+    // Client-side legality guard: additionally filter visible cards by _liveCardMap
+    // This is a belt-and-suspenders check for cards already cached in the browser.
+    // The server-side filter is the primary gate.
+    if (_selectedFormat && cards?.length) {
+      const liveIllegal = [];
+      for (const slot of Array.from(wrap.querySelectorAll('.chat-card-slot[data-name]'))) {
+        const card = _liveCardMap.get((slot.dataset.name || '').toLowerCase());
+        if (!card) continue;
+        const leg = card.legalities?.[_selectedFormat];
+        if (leg && leg !== 'legal' && leg !== 'restricted') {
+          slot.style.display = 'none';
+          liveIllegal.push(card.name);
+        }
+      }
+      // Note: slots may not be rendered yet (async fetch); the guard runs
+      // again only on already-cached cards. Server is the reliable gate.
     }
 
     // Deck action card
@@ -6010,7 +6105,9 @@ function initAiChat() {
       const mainCards = (dl.main || []).map(e => ({ name: e.name, count: e.qty }));
       const sbCards   = (dl.sideboard || []).map(e => ({ name: e.name, count: e.qty }));
       const hasCommander = (dl.commander || []).length > 0;
-      const format = hasCommander ? 'commander' : '';
+      // Use commander format if the deck has a commander, otherwise use the
+      // format the user selected (for legality filtering + AI context).
+      const format = hasCommander ? 'commander' : (_selectedFormat || '');
 
       const r = await apiCall('/api/ai/chat', {
         method: 'POST',
@@ -6037,14 +6134,20 @@ function initAiChat() {
 
       const data = r.data;
       const assistantText = data.text || '';
-      const cards    = Array.isArray(data.cards)    ? data.cards    : [];
-      const deckOps  = Array.isArray(data.deck_ops) ? data.deck_ops : [];
+      const cards       = Array.isArray(data.cards)        ? data.cards        : [];
+      const deckOps     = Array.isArray(data.deck_ops)     ? data.deck_ops     : [];
+      const hiddenCards = Array.isArray(data.hidden_cards) ? data.hidden_cards : [];
 
-      // Apply deck ops
+      // Apply deck ops (server already filtered out illegal-card ops)
       if (deckOps.length) _applyDeckOps(deckOps);
 
       // Render assistant turn
-      _appendAssistantTurn(assistantText, cards, deckOps.length ? deckOps : null);
+      _appendAssistantTurn(
+        assistantText,
+        cards,
+        deckOps.length ? deckOps : null,
+        hiddenCards,
+      );
 
       // Store assistant turn in history
       _chatMessages.push({ role: 'assistant', content: assistantText });
