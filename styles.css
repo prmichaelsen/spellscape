@@ -2800,6 +2800,23 @@ body.mobile-chat-open .app { display: none; }
 .chat-card-slot-count.visible { display: block; }
 /* Hold animation */
 .chat-card-slot.hold-active { opacity: .7; }
+/* Illegal-in-format card state */
+.chat-card-slot.chat-card-illegal { opacity: .55; cursor: default; }
+.chat-card-slot.chat-card-illegal img { filter: grayscale(.4); }
+.chat-card-illegal-label {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  right: 0;
+  background: rgba(239,68,68,.85);
+  color: #fff;
+  font-size: .58rem;
+  font-weight: 600;
+  text-align: center;
+  padding: 2px 3px;
+  line-height: 1.3;
+  pointer-events: none;
+}
 
 /* Deck action card — inline confirmation of deck mutations */
 .chat-action-card {

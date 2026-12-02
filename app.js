@@ -2289,6 +2289,25 @@ async function pullCollectionFromCloud(deviceId) {
 
 // Debounced cloud push — fires 3s after the last card toggle
 let _cloudPushTimer = null;
+
+// ── Cross-module chat sync hooks ──────────────────────────────────────────────
+// When the user loads or saves a cloud deck, we track its UUID so the AI chat
+// uses the same key on every device. initP9 populates these hooks once the
+// chat module is live. Before that, they are safe no-ops.
+
+// UUID + text of the deck currently loaded from cloud (null if editing manually
+// or if no cloud deck has been loaded this session).
+let _currentCloudDeckId   = null;
+let _currentCloudDeckText = null;
+
+// async (cloudDeckId: string) => void
+// Uploads the current in-memory chat to D1 under cloudDeckId, then deletes
+// the old key when it differs. Populated by initP9.
+let _syncChatToKey = null;
+
+// () => void — re-marks illegal cards in rendered chat slots when the
+// selected format changes. Populated by initP9.
+let _refreshChatLegality = () => {};
 function scheduledCloudPush() {
   clearTimeout(_cloudPushTimer);
   _cloudPushTimer = setTimeout(async () => {
@@ -2332,6 +2351,9 @@ function renderCloudDecks() {
       // Try in-memory cache first (deck saved this session)
       const cached = _cloudDecksText[deck.id];
       if (cached) {
+        // Track this cloud deck so the chat module uses its UUID as the key.
+        _currentCloudDeckId   = deck.id;
+        _currentCloudDeckText = cached;
         document.getElementById('decklistInput').value = cached;
         loadDeck(cached);
         return;
@@ -2344,6 +2366,9 @@ function renderCloudDecks() {
         const data = await res.json();
         if (data.text) {
           _cloudDecksText[deck.id] = data.text;
+          // Track this cloud deck so the chat module uses its UUID as the key.
+          _currentCloudDeckId   = deck.id;
+          _currentCloudDeckText = data.text;
           document.getElementById('decklistInput').value = data.text;
           loadDeck(data.text);
         }
@@ -2374,6 +2399,10 @@ function renderCloudDecks() {
       if (!id) return;
       try {
         await fetch(`${API_BASE}/decks/${id}/${deck.id}`, { method: 'DELETE' });
+        // Delete server-side chat history for this deck (best-effort).
+        apiCall(`/api/ai/chat-history/${deck.id}`, { method: 'DELETE' }).catch(() => {});
+        // Delete local chat history for this deck.
+        deleteDeckChatHistory(deck.id);
         _cloudDecks = _cloudDecks.filter(d => d.id !== deck.id);
         delete _cloudDecksText[deck.id];
         renderCloudDecks();
@@ -2745,6 +2774,17 @@ async function saveCurrentDeckToCloud() {
     if (!res.ok) throw new Error('Save failed');
     const data = await res.json();
     _cloudDecksText[data.id] = text;
+
+    // Track this deck as the current cloud deck for the chat module.
+    // After the chat module initialises, it uses this UUID so chats follow
+    // the user across devices.
+    _currentCloudDeckId   = data.id;
+    _currentCloudDeckText = text;
+
+    // Upload any existing in-memory chat under the cloud deck UUID (best-effort).
+    if (typeof _syncChatToKey === 'function') {
+      _syncChatToKey(data.id).catch(() => {});
+    }
 
     // Flash "Saved!" on the button
     const btn = document.getElementById('cloudSaveBtn');
@@ -3629,6 +3669,7 @@ function renderFullStats() {
     applyFormatHighlighting();
     updateIllegalWarning(mainEntries);
     updateBrowserDiamonds();
+    _refreshChatLegality();
   });
   fmtSection.append(fmtLabel, fmtSel);
   body.appendChild(fmtSection);
@@ -4671,6 +4712,7 @@ function initP7() {
       const mainEntries = [...(dl.commander || []), ...dl.main];
       applyFormatHighlighting();
       updateIllegalWarning(mainEntries);
+      _refreshChatLegality();
     });
   }
 
@@ -6035,7 +6077,13 @@ function initAiChat() {
     // chat stays attached to the deck even if the content changes slightly.
     const deckText = document.getElementById('decklistInput')?.value || '';
     if (!deckText.trim()) return 'anon-' + Math.random().toString(36).slice(2, 10);
-    // Try saved library ID first (stable across sessions)
+    // Cloud deck UUID: highest priority so chats follow the user across devices.
+    // Only valid when the textarea contains the exact text that was loaded from
+    // the cloud deck (prevents stale IDs after the user edits the deck).
+    if (_currentCloudDeckId && _currentCloudDeckText === deckText) {
+      return _currentCloudDeckId;
+    }
+    // Try saved library ID next (stable across sessions on this device)
     try {
       const lib = getDeckLibrary();
       const saved = lib.find(d => d.text === deckText);
@@ -6273,6 +6321,14 @@ function initAiChat() {
     slot.className = 'chat-card-slot';
     slot.dataset.name = card.name;
 
+    // Check format legality at render time (for history re-renders after format change).
+    const isIllegal = (() => {
+      if (!_selectedFormat) return false;
+      const leg = card.legalities?.[_selectedFormat];
+      return !!(leg && leg !== 'legal' && leg !== 'restricted');
+    })();
+    if (isIllegal) slot.classList.add('chat-card-illegal');
+
     const img = document.createElement('img');
     img.alt = card.name;
     img.setAttribute('loading', 'lazy');
@@ -6291,6 +6347,14 @@ function initAiChat() {
     countBadge.textContent = `×${initCount}`;
 
     slot.append(img, nameLabel, countBadge);
+
+    // Illegal overlay label
+    if (isIllegal) {
+      const illegalLabel = document.createElement('div');
+      illegalLabel.className = 'chat-card-illegal-label';
+      illegalLabel.textContent = `Not legal in ${_selectedFormat}`;
+      slot.appendChild(illegalLabel);
+    }
 
     // Long-press → preview
     let _holdTimer = null, _holdFired = false;
@@ -6336,6 +6400,14 @@ function initAiChat() {
 
     slot.addEventListener('click', () => {
       if (_holdFired) { _holdFired = false; return; }
+      // Check live class — _refreshChatCardLegality may have updated it
+      // after a format change, so the closure-captured isIllegal may be stale.
+      if (slot.classList.contains('chat-card-illegal')) {
+        slot.style.transition = 'outline .1s';
+        slot.style.outline = '2px solid #ef4444';
+        setTimeout(() => { slot.style.outline = ''; slot.style.transition = ''; }, 350);
+        return;
+      }
       const atLimit = getDeckCopyCount(card.name) >= maxCopies;
       if (!atLimit) {
         deckAddCard(card.name, card, false);
@@ -6673,6 +6745,69 @@ function initAiChat() {
       localStorage.removeItem(`spellscape_chat_${deckId}`);
     } catch (e) { /* ignore */ }
   }
+
+  // ── Legality refresh ────────────────────────────────────────────────────
+  // Re-evaluate legality of every rendered chat card slot against the
+  // CURRENT _selectedFormat. Called when the deck format changes.
+  function _refreshChatCardLegality() {
+    const slots = document.querySelectorAll('.chat-card-slot[data-name]');
+    for (const slot of slots) {
+      const name = slot.dataset.name;
+      const card = _liveCardMap.get(name.toLowerCase());
+      if (!card) continue;
+
+      const isIllegal = (() => {
+        if (!_selectedFormat) return false;
+        const leg = card.legalities?.[_selectedFormat];
+        return !!(leg && leg !== 'legal' && leg !== 'restricted');
+      })();
+
+      // Toggle class
+      slot.classList.toggle('chat-card-illegal', isIllegal);
+
+      // Update or remove the label overlay
+      let label = slot.querySelector('.chat-card-illegal-label');
+      if (isIllegal) {
+        if (!label) {
+          label = document.createElement('div');
+          label.className = 'chat-card-illegal-label';
+          slot.appendChild(label);
+        }
+        label.textContent = `Not legal in ${_selectedFormat}`;
+      } else {
+        label?.remove();
+      }
+    }
+  }
+
+  // ── Module-level hook wiring ─────────────────────────────────────────────
+  // These hooks allow code outside initP9's closure to call functions defined
+  // inside it (cross-closure communication pattern).
+
+  // _refreshChatLegality: called by format-change handlers in the outer scope.
+  _refreshChatLegality = () => { _refreshChatCardLegality(); };
+
+  // _syncChatToKey: called after a deck is cloud-saved to upload the current
+  // in-memory chat under the new cloud UUID (and delete any old key).
+  _syncChatToKey = async (newCloudId) => {
+    if (!_chatMessages.length) return;
+    const toSave = _chatMessages.slice(-CHAT_MAX_MSGS);
+    const token = _getAuthToken();
+    if (!token) return;
+    // Write under the new cloud UUID
+    try {
+      await apiCall(`/api/ai/chat-history/${newCloudId}`, {
+        method: 'PUT',
+        body: { messages: toSave },
+      });
+    } catch (e) { return; }
+    // If the old key was a local key (not the same UUID), clean it up.
+    if (_chatDeckId && _chatDeckId !== newCloudId) {
+      _deleteChatHistory(_chatDeckId).catch(() => {});
+    }
+    // Update the working key so future saves use the cloud UUID.
+    _chatDeckId = newCloudId;
+  };
 }
 
 // ── P9: AI deck generation (gated; called from initP9) ───────────────────────
