@@ -14,11 +14,14 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="styles.css?v=b3b36cb2" />
+  <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
   <!-- Skip navigation for keyboard users -->
   <a href="#importPanel" class="skip-nav">Skip to main content</a>
 
+  <!-- Mobile shell: visible on < 1024px. Desktop shell is built dynamically by main.js. -->
+  <div id="mobileShell">
   <div class="app" role="main">
 
     <header class="top-bar">
@@ -995,6 +998,7 @@
       <div class="my-decks-body" id="myDecksBody"></div>
     </div>
   </div>
+  </div><!-- /#mobileShell -->
 
   <!-- P8: simplewebauthn browser library (loaded as ES module, assigned to window) -->
   <script type="module">
@@ -1006,6 +1010,10 @@
     }).catch(() => { /* non-fatal — passkeys will show an error if unavailable */ });
   </script>
 
-  <script src="app.js?v=e85d3dd7"></script>
+  <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
+  <script src="app.js?v=26d3a3cc"></script>
+
+  <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
+  <script type="module" src="js/main.js?v=1"></script>
 </body>
 </html>

@@ -1586,6 +1586,11 @@ async function loadDeck(text) {
 
 // ── Init ─────────────────────────────────────────────────────────────────────
 function initApp() {
+  // On desktop (>= 1024px) the desktop shell handles everything.
+  // main.js (ES module) will mount DesktopShell after this DOMContentLoaded
+  // callback returns, so we bail out early to avoid duplicate initialization.
+  if (window.matchMedia('(min-width: 1024px)').matches) return;
+
   const input         = document.getElementById('decklistInput');
   const loadBtn       = document.getElementById('loadBtn');
   const previewOverlay = document.getElementById('previewOverlay');

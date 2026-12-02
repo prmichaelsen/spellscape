@@ -1,0 +1,274 @@
+/**
+ * Spellscape API layer.
+ * Wraps Scryfall and the spellscape-api Cloudflare Worker.
+ *
+ * @module api
+ */
+
+'use strict';
+
+// ── Backend base URL ─────────────────────────────────────────────────────────
+export const API_BASE = 'https://spellscape-api.michaelsenpatrick.workers.dev';
+
+// ── Scryfall ─────────────────────────────────────────────────────────────────
+const SCRYFALL_COLLECTION = 'https://api.scryfall.com/cards/collection';
+const SCRYFALL_SEARCH     = 'https://api.scryfall.com/cards/search';
+
+/**
+ * Fetch a batch of cards from Scryfall's /cards/collection endpoint.
+ * Respects Scryfall rate guidance: 50-100ms between batch calls.
+ *
+ * @param {Array<{name?:string, set?:string, collector_number?:string}>} identifiers
+ * @returns {Promise<{cardMap: Map<string,object>, notFound: string[]}>}
+ */
+export async function fetchAllCards(entries) {
+  const seen   = new Set();
+  const unique = [];
+  for (const e of entries) {
+    const key = e.name.toLowerCase();
+    if (!seen.has(key)) { seen.add(key); unique.push(e); }
+  }
+
+  const identifiers = unique.map(e =>
+    e.setCode && e.collectorNumber
+      ? { set: e.setCode.toLowerCase(), collector_number: e.collectorNumber }
+      : { name: e.name.includes(' // ') ? e.name.split(' // ')[0].trim() : e.name }
+  );
+
+  const cardMap  = new Map();
+  const notFound = [];
+
+  for (let i = 0; i < identifiers.length; i += 75) {
+    const batch = identifiers.slice(i, i + 75);
+    const res   = await fetch(SCRYFALL_COLLECTION, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ identifiers: batch }),
+    });
+    if (!res.ok) throw new Error(`Scryfall ${res.status}`);
+    const data = await res.json();
+    if (data.data) {
+      for (const card of data.data) {
+        cardMap.set(card.name.toLowerCase(), card);
+        if (card.name.includes(' // ')) {
+          const front = card.name.split(' // ')[0].toLowerCase();
+          if (!cardMap.has(front)) cardMap.set(front, card);
+        }
+      }
+    }
+    if (data.not_found) {
+      for (const nf of data.not_found) {
+        notFound.push(nf.name || `${nf.set}/${nf.collector_number}`);
+      }
+    }
+    if (i + 75 < identifiers.length) {
+      await new Promise(r => setTimeout(r, 120));
+    }
+  }
+
+  return { cardMap, notFound };
+}
+
+/**
+ * Search Scryfall for cards matching a query string.
+ *
+ * @param {string} query  - Scryfall query syntax
+ * @param {string|null} pageUrl - next-page URL from prior result, or null
+ * @returns {Promise<{cards: object[], total: number, nextUrl: string|null}>}
+ */
+export async function searchScryfall(query, pageUrl) {
+  const url = pageUrl || `${SCRYFALL_SEARCH}?q=${encodeURIComponent(query)}&order=edhrec&unique=cards`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    if (res.status === 404) return { cards: [], total: 0, nextUrl: null };
+    throw new Error(`Scryfall search ${res.status}`);
+  }
+  const data = await res.json();
+  return {
+    cards:   data.data  || [],
+    total:   data.total_cards || 0,
+    nextUrl: data.has_more ? data.next_page : null,
+  };
+}
+
+// ── Backend API helpers ───────────────────────────────────────────────────────
+
+/**
+ * Call the spellscape-api Worker with session credentials.
+ * Passes cookies automatically (same-site).
+ */
+export async function apiCall(path, opts = {}) {
+  const res = await fetch(API_BASE + path, {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    ...opts,
+    body: opts.body ? (typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body))
+                    : undefined,
+  });
+  const ct = res.headers.get('content-type') || '';
+  if (ct.includes('application/json')) {
+    const data = await res.json();
+    if (!res.ok && !data.error) data.error = `HTTP ${res.status}`;
+    return data;
+  }
+  if (!res.ok) return { error: `HTTP ${res.status}` };
+  return {};
+}
+
+/** Get current session. Returns null if not authenticated. */
+export async function getSession() {
+  try {
+    const r = await apiCall('/api/auth/session');
+    return r.username ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Sign out. */
+export async function signOut() {
+  return apiCall('/api/auth/signout', { method: 'POST' });
+}
+
+/** Sign in with username + password. */
+export async function signInWithPassword(username, password) {
+  return apiCall('/api/auth/signin', {
+    method: 'POST',
+    body:   { username, password },
+  });
+}
+
+// ── Cloud decks ──────────────────────────────────────────────────────────────
+
+/** Load all cloud decks for current user. */
+export async function loadCloudDecks() {
+  const r = await apiCall('/api/decks');
+  return r.decks || [];
+}
+
+/** Save a deck to the cloud. */
+export async function saveCloudDeck(deck) {
+  return apiCall('/api/decks', {
+    method: 'POST',
+    body:   deck,
+  });
+}
+
+/** Update an existing cloud deck. */
+export async function updateCloudDeck(id, deck) {
+  return apiCall(`/api/decks/${id}`, {
+    method: 'PUT',
+    body:   deck,
+  });
+}
+
+/** Delete a cloud deck. */
+export async function deleteCloudDeck(id) {
+  return apiCall(`/api/decks/${id}`, { method: 'DELETE' });
+}
+
+// ── Community decks ──────────────────────────────────────────────────────────
+
+/** Load community decks (popular or recent). */
+export async function loadCommunityDecks(sort = 'recent', page = 1) {
+  const r = await apiCall(`/api/community/decks?sort=${sort}&page=${page}`);
+  return { decks: r.decks || [], total: r.total || 0 };
+}
+
+/** Load a single shared deck by slug. */
+export async function loadSharedDeck(slug) {
+  return apiCall(`/api/community/decks/${slug}`);
+}
+
+/** Like/unlike a deck. */
+export async function toggleLike(deckId) {
+  return apiCall(`/api/community/decks/${deckId}/like`, { method: 'POST' });
+}
+
+// ── Meta data ────────────────────────────────────────────────────────────────
+
+/** Load Standard meta from magic.gg proxy. */
+export async function loadMetaDecks() {
+  const r = await apiCall('/api/meta');
+  return r.archetypes || [];
+}
+
+// ── Passkeys ─────────────────────────────────────────────────────────────────
+
+export async function listPasskeys() {
+  const r = await apiCall('/api/passkey/list');
+  return r.data?.passkeys || [];
+}
+
+export async function deletePasskey(id) {
+  return apiCall(`/api/passkey/${id}`, { method: 'DELETE' });
+}
+
+export async function getPasskeyRegisterOptions() {
+  return apiCall('/api/passkey/register-options', { method: 'POST' });
+}
+
+export async function verifyPasskeyRegister(credential) {
+  return apiCall('/api/passkey/register', {
+    method: 'POST',
+    body:   { credential },
+  });
+}
+
+export async function getPasskeyAuthOptions(username) {
+  return apiCall('/api/passkey/auth-options', {
+    method: 'POST',
+    body:   username ? { username } : {},
+  });
+}
+
+export async function verifyPasskeyAuth(credential, token) {
+  return apiCall('/api/passkey/authenticate', {
+    method: 'POST',
+    body:   { credential, token },
+  });
+}
+
+// ── AI ───────────────────────────────────────────────────────────────────────
+
+/** AI card search. Returns { cards, reasoning, usage } */
+export async function aiCardSearch(query, deckContext) {
+  return apiCall('/api/ai/search', {
+    method: 'POST',
+    body:   { query, deck_context: deckContext },
+  });
+}
+
+/** AI chat message. Returns { message, usage } */
+export async function aiChatSend(messages, deckText, format) {
+  return apiCall('/api/ai/chat', {
+    method: 'POST',
+    body:   { messages, deck: deckText, format },
+  });
+}
+
+/** AI deck generation. Returns { decklist, description, usage } */
+export async function aiGenerateDeck(description, format) {
+  return apiCall('/api/ai/deck', {
+    method: 'POST',
+    body:   { description, format },
+  });
+}
+
+/** AI usage for current billing period. */
+export async function getAiUsage() {
+  return apiCall('/api/ai/usage');
+}
+
+// ── Share deck ───────────────────────────────────────────────────────────────
+
+export async function shareDeck(slug, deckId) {
+  return apiCall(`/api/community/share`, {
+    method: 'POST',
+    body:   { slug, deck_id: deckId },
+  });
+}
+
+export async function makePrivate(slug) {
+  return apiCall(`/api/community/decks/${slug}`, { method: 'DELETE' });
+}

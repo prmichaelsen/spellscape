@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'spellscape-ve85d3dd7';
+const CACHE_NAME = 'spellscape-v26d3a3cc';
 
 // App shell files to cache on install
 const SHELL = [
@@ -14,6 +14,19 @@ const SHELL = [
   './assets/icons/icon-512.png',
   './assets/icons/icon-maskable-512.png',
   './assets/icons/icon-apple-touch.png',
+  // Desktop shell modules
+  './js/main.js',
+  './js/desktop/desktop.css',
+  './js/desktop/shell.js',
+  './js/desktop/components/resizable.js',
+  './js/desktop/views/deck.js',
+  './js/desktop/views/search.js',
+  './js/desktop/views/mydecks.js',
+  './js/desktop/views/community.js',
+  './js/desktop/views/account.js',
+  './js/api.js',
+  './js/cards.js',
+  './js/parser.js',
 ];
 
 // Install: pre-cache the app shell
