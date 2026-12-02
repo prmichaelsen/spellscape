@@ -2763,7 +2763,7 @@ body.mobile-chat-open .app { display: none; }
   text-decoration: underline;
 }
 
-/* Typing indicator */
+/* Typing indicator (outer container — kept for compat; hidden in favour of in-bubble) */
 .ai-chat-typing {
   padding: 8px 14px;
   flex-shrink: 0;
@@ -2776,7 +2776,7 @@ body.mobile-chat-open .app { display: none; }
 .ai-chat-typing-dots span {
   width: 6px;
   height: 6px;
-  background: var(--text-muted);
+  background: var(--muted);
   border-radius: 50%;
   animation: chat-bounce .9s infinite ease-in-out;
 }
@@ -2785,6 +2785,74 @@ body.mobile-chat-open .app { display: none; }
 @keyframes chat-bounce {
   0%, 80%, 100% { transform: translateY(0); opacity: .4; }
   40%            { transform: translateY(-4px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-chat-typing-dots span { animation: none; opacity: .5; }
+}
+
+/* In-message thinking bubble */
+.chat-thinking-bubble {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.chat-thinking-label { font-size: .9rem; }
+
+/* Error line under messages */
+.chat-error-line {
+  align-self: flex-start;
+  color: var(--error, #ef4444);
+  font-size: .8rem;
+  margin: 2px 0 0;
+  padding: 0;
+}
+
+/* Welcome bubble (empty state) */
+.chat-empty-state {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-self: flex-start;
+  width: 100%;
+}
+.chat-welcome-bubble {
+  /* inherits chat-msg chat-msg-assistant styles */
+  color: var(--text);
+}
+
+/* Example quick-send badges */
+.chat-example-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-left: 2px;
+}
+.chat-example-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 14px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: .85rem;
+  font-family: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color .15s, color .15s;
+}
+.chat-example-badge:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Disabled textarea while AI is thinking */
+.ai-chat-textarea:disabled {
+  opacity: .6;
+  cursor: not-allowed;
 }
 
 /* Composer */

@@ -171,10 +171,14 @@ def _mock_common_routes(page, chat_response):
 
 
 def _open_chat_panel(page):
-    """Open the AI chat panel via JS (avoids pointer interception issues)."""
+    """Open the AI chat panel by firing the chat button's click event.
+
+    Using btn.click() (rather than directly removing hidden) ensures that
+    openChatPanel() runs, which renders the empty-state and loads history.
+    """
     page.evaluate("""() => {
-        const panel = document.getElementById('aiChatPanel');
-        if (panel) panel.removeAttribute('hidden');
+        const btn = document.getElementById('browserAiChatBtn');
+        if (btn) btn.click();
     }""")
     page.wait_for_selector("#aiChatPanel:not([hidden])", timeout=3000)
 
@@ -556,6 +560,130 @@ def test_legality_filtering_standard(base_url):
         )
         assert "standard" in notice_text.lower() or "Standard" in notice_text, (
             f"Notice must name the format. Got: {notice_text!r}"
+        )
+
+        browser.close()
+
+
+# ---------------------------------------------------------------------------
+# 8. Thinking indicator: bubble visible while pending, gone after reply
+# ---------------------------------------------------------------------------
+
+
+def test_thinking_bubble_shown_while_pending(base_url):
+    """
+    While waiting for the AI reply, a .chat-thinking-bubble must be visible
+    inside the message list.  After the reply arrives it must be removed.
+    Textarea and send button must both be disabled during the wait.
+
+    Implementation note: sync_playwright route handlers run on the calling
+    Python thread, so ``page.click()`` blocks until the route resolves.  To
+    observe the bubble before the reply arrives we:
+      1. Use a threading.Event to hold the route open.
+      2. Trigger the send via page.evaluate() (non-blocking at the Python
+         layer) so JS runs synchronously up to the first ``await``.
+      3. Query the DOM in the same thread while the route is still held.
+      4. Release the route and wait for the action card.
+    """
+    import threading
+
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url)
+
+        release = threading.Event()
+
+        def _held_chat(route):
+            # Block the route until the test signals it
+            release.wait(timeout=10)
+            route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=_MOCK_CHAT_ADD,
+            )
+
+        page.route("**/api/ai/chat", _held_chat)
+        page.route("**/api/ai/usage", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=_USAGE_MOCK))
+        page.route("**/api/ai/chat-history/**", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=_HISTORY_MOCK))
+        page.route("**/api.scryfall.com/cards/collection", lambda r: r.fulfill(
+            status=200, content_type="application/json",
+            body=_MOCK_SCRYFALL_COLLECTION))
+
+        _open_chat_panel(page)
+
+        # Set the input text
+        page.evaluate("""(msg) => {
+            const ta = document.getElementById('aiChatInput');
+            if (ta) { ta.value = msg; ta.dispatchEvent(new Event('input')); }
+        }""", "add 4 lightning strike")
+
+        # Trigger send via evaluate so it's non-blocking at the Python layer.
+        # _sendMessage() runs synchronously up to the first `await apiCall()`
+        # (which is intercepted by _held_chat and held open), so the thinking
+        # bubble is in the DOM immediately after this evaluate returns.
+        page.evaluate(
+            "() => document.getElementById('aiChatSend')?.click()"
+        )
+
+        # In a single evaluate: check bubble + disabled state atomically, so
+        # there is no race between evaluate calls while the route is held.
+        pending_state = page.evaluate("""() => ({
+            hasBubble:     !!document.querySelector('#aiChatMessages .chat-thinking-bubble'),
+            inputDisabled: !!(document.getElementById('aiChatInput')?.disabled),
+            sendDisabled:  !!(document.getElementById('aiChatSend')?.disabled),
+        })""")
+        assert pending_state["hasBubble"], (
+            "Thinking bubble must appear in #aiChatMessages after send"
+        )
+        assert pending_state["inputDisabled"], (
+            "textarea must be disabled while AI is thinking"
+        )
+        assert pending_state["sendDisabled"], (
+            "send button must be disabled while AI is thinking"
+        )
+
+        # Release the route so the reply arrives, then wait for the card
+        release.set()
+        page.wait_for_selector(".chat-action-card", timeout=10000)
+
+        # Thinking bubble must be gone after reply
+        still_there = page.query_selector(".chat-thinking-bubble")
+        assert still_there is None, (
+            "Thinking bubble must be removed after AI reply arrives"
+        )
+
+        browser.close()
+
+
+# ---------------------------------------------------------------------------
+# 9. Welcome bubble + example badges shown when chat is empty
+# ---------------------------------------------------------------------------
+
+
+def test_welcome_state_on_empty_chat(base_url):
+    """
+    Opening the chat panel with no history must show:
+      - A .chat-welcome-bubble inside the message list
+      - At least one .chat-example-badge (tappable example query)
+    """
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url)
+
+        page.route("**/api/ai/usage", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=_USAGE_MOCK))
+        page.route("**/api/ai/chat-history/**", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=_HISTORY_MOCK))
+
+        _open_chat_panel(page)
+
+        # Welcome bubble must appear
+        page.wait_for_selector(".chat-welcome-bubble", timeout=3000)
+
+        # At least one example badge must be present
+        badges = page.query_selector_all(".chat-example-badge")
+        assert len(badges) >= 1, (
+            f"Expected at least one .chat-example-badge, got {len(badges)}"
         )
 
         browser.close()

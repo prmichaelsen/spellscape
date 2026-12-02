@@ -5904,7 +5904,6 @@ function initAiChat() {
     if (freshId !== _chatDeckId) {
       _chatDeckId = freshId;
       _chatMessages = [];
-      chatMessages.innerHTML = '';
     }
     chatPanel.removeAttribute('hidden');
     // On narrow screens: replace the deck view with the full-page chat
@@ -5913,6 +5912,8 @@ function initAiChat() {
       document.body.classList.add('mobile-chat-open');
     }
     chatInput.focus();
+    // Show empty state immediately; _loadChatHistory will overwrite if history exists
+    if (_chatMessages.length === 0) _renderEmptyState();
     _loadChatHistory();
     _loadChatUsage();
   }
@@ -5939,7 +5940,7 @@ function initAiChat() {
     _chatMessages = [];
     _chatUndoStack = [];
     _chatDeckId = 'anon-' + Math.random().toString(36).slice(2, 10);
-    chatMessages.innerHTML = '';
+    _renderEmptyState();
   });
 
   // ── Auto-grow textarea ─────────────────────────────────────────────────
@@ -6256,13 +6257,55 @@ function initAiChat() {
     });
   }
 
+  // ── Welcome / empty-state ──────────────────────────────────────────────
+  const CHAT_EXAMPLES = [
+    'What are my deck\'s weaknesses?',
+    'Suggest sideboard cards',
+    'Best cards to cut?',
+    'Explain my gameplan',
+  ];
+
+  function _renderEmptyState() {
+    chatMessages.innerHTML = '';
+    const wrap = document.createElement('div');
+    wrap.className = 'chat-empty-state';
+
+    const welcome = document.createElement('div');
+    welcome.className = 'chat-msg chat-msg-assistant chat-welcome-bubble';
+    welcome.textContent =
+      'Ask me anything about your deck — strategy, card choices, replacements, counters…';
+    wrap.appendChild(welcome);
+
+    const badges = document.createElement('div');
+    badges.className = 'chat-example-badges';
+    for (const label of CHAT_EXAMPLES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chat-example-badge';
+      btn.textContent = label;
+      btn.addEventListener('click', () => {
+        chatInput.value = label;
+        chatInput.dispatchEvent(new Event('input'));
+        _sendMessage();
+      });
+      badges.appendChild(btn);
+    }
+    wrap.appendChild(badges);
+    chatMessages.appendChild(wrap);
+  }
+
   // ── Send message ────────────────────────────────────────────────────────
   async function _sendMessage() {
     const text = chatInput.value.trim();
     if (!text || _chatBusy) return;
 
+    // Remove empty state if present
+    const emptyState = chatMessages.querySelector('.chat-empty-state');
+    if (emptyState) emptyState.remove();
+
     _chatBusy = true;
     chatSend.disabled = true;
+    chatInput.disabled = true;
     chatInput.value = '';
     chatInput.style.height = '';
 
@@ -6277,8 +6320,16 @@ function initAiChat() {
       _chatMessages = _chatMessages.slice(-CHAT_MAX_MSGS);
     }
 
-    // Show typing indicator
-    chatTyping.hidden = false;
+    // Show thinking bubble inside the message list
+    const thinkBubble = document.createElement('div');
+    thinkBubble.className = 'chat-msg chat-msg-assistant chat-thinking-bubble';
+    thinkBubble.setAttribute('aria-label', 'Thinking');
+    thinkBubble.innerHTML =
+      '<div class="ai-chat-typing-dots" aria-hidden="true">' +
+      '<span></span><span></span><span></span>' +
+      '</div>' +
+      '<span class="chat-thinking-label">Thinking…</span>';
+    chatMessages.appendChild(thinkBubble);
     chatMessages.scrollTop = chatMessages.scrollHeight;
 
     try {
@@ -6302,14 +6353,14 @@ function initAiChat() {
         },
       });
 
-      chatTyping.hidden = true;
+      thinkBubble.remove();
 
       if (!r.ok) {
-        const errBubble = document.createElement('div');
-        errBubble.className = 'chat-msg chat-msg-assistant';
-        errBubble.style.color = 'var(--error, #ef4444)';
-        errBubble.textContent = r.error || 'Something went wrong. Please try again.';
-        chatMessages.appendChild(errBubble);
+        const errLine = document.createElement('p');
+        errLine.className = 'chat-error-line';
+        errLine.textContent = r.error || 'Something went wrong. Please try again.';
+        chatMessages.appendChild(errLine);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
         // Pop the user message so retry works cleanly
         _chatMessages.pop();
         return;
@@ -6342,16 +6393,17 @@ function initAiChat() {
       _saveChatHistory();
 
     } catch (err) {
-      chatTyping.hidden = true;
-      const errBubble = document.createElement('div');
-      errBubble.className = 'chat-msg chat-msg-assistant';
-      errBubble.style.color = 'var(--error, #ef4444)';
-      errBubble.textContent = 'Network error. Please try again.';
-      chatMessages.appendChild(errBubble);
+      thinkBubble.remove();
+      const errLine = document.createElement('p');
+      errLine.className = 'chat-error-line';
+      errLine.textContent = 'Network error. Please try again.';
+      chatMessages.appendChild(errLine);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
       _chatMessages.pop();
     } finally {
       _chatBusy = false;
       chatSend.disabled = false;
+      chatInput.disabled = false;
       chatInput.focus();
     }
   }
@@ -6365,7 +6417,7 @@ function initAiChat() {
     if (token) {
       try {
         const r = await apiCall(`/api/ai/chat-history/${_chatDeckId}`);
-        if (r.ok && Array.isArray(r.data?.messages)) {
+        if (r.ok && Array.isArray(r.data?.messages) && r.data.messages.length > 0) {
           _chatMessages = r.data.messages;
           _renderHistoryMessages(r.data.messages);
           return;
@@ -6377,12 +6429,15 @@ function initAiChat() {
       const raw = localStorage.getItem(LS_KEY());
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
+        if (Array.isArray(parsed) && parsed.length > 0) {
           _chatMessages = parsed;
           _renderHistoryMessages(parsed);
+          return;
         }
       }
     } catch (e) { /* ignore */ }
+    // No history found — ensure empty state is shown
+    if (_chatMessages.length === 0) _renderEmptyState();
   }
 
   function _renderHistoryMessages(msgs) {
