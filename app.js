@@ -6109,12 +6109,22 @@ function initAiChat() {
       _chatMessages = [];
     }
     chatPanel.removeAttribute('hidden');
-    // On narrow screens: replace the deck view with the full-page chat
-    // (no position:fixed, no scroll-lock — iOS handles keyboard natively)
+    // On narrow screens: replace the deck view with the full-page chat.
+    // Scroll to top so the header is in view before CSS overflow:hidden locks
+    // the body — if the page was scrolled before opening, the header would
+    // otherwise start off screen.
     if (window.innerWidth < 600) {
       document.body.classList.add('mobile-chat-open');
+      window.scrollTo(0, 0);
     }
-    chatInput.focus();
+    // Do NOT auto-focus on narrow viewports (<600px): on iOS Safari, focusing
+    // the textarea immediately opens the on-screen keyboard, which scrolls the
+    // document and pushes the chat header above the visible viewport before the
+    // panel has settled.  On desktop (>=600px) the panel is a fixed overlay —
+    // auto-focus is expected and harmless.
+    if (window.innerWidth >= 600) {
+      chatInput.focus();
+    }
     // Show empty state immediately; _loadChatHistory will overwrite if history exists
     if (_chatMessages.length === 0) _renderEmptyState();
     _loadChatHistory();

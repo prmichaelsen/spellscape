@@ -687,3 +687,93 @@ def test_welcome_state_on_empty_chat(base_url):
         )
 
         browser.close()
+
+
+# ---------------------------------------------------------------------------
+# 10. Mobile header-in-viewport: header visible on open, stays after focus
+# ---------------------------------------------------------------------------
+
+
+def test_chat_header_in_viewport_on_mobile_open(base_url):
+    """
+    At phone width (390 × 844), opening AI Chat must leave the header fully
+    in view without any manual scrolling.
+
+    Two invariants checked without the test scrolling the page:
+      a) Right after open: header top >= 0, input NOT focused.
+      b) After explicitly focusing the composer: header top still >= 0.
+
+    The bug this guards against: auto-focusing the composer on open triggered
+    the iOS keyboard, which scrolled the document and pushed the chat header
+    above the visible viewport.  Fix: no auto-focus on touch devices +
+    body overflow:hidden when mobile-chat-open is active.
+
+    Uses WebKit when available (closest to iOS Safari focus/viewport
+    behaviour); falls back to Chromium.
+    """
+    with sync_playwright() as pw:
+        try:
+            browser = pw.webkit.launch()
+        except Exception:
+            browser = pw.chromium.launch()
+
+        ctx = browser.new_context(viewport={"width": 390, "height": 844})
+        page = ctx.new_page()
+
+        page.route("**/api/ai/usage", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=_USAGE_MOCK))
+        page.route("**/api/ai/chat-history/**", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=_HISTORY_MOCK))
+
+        page.goto(f"{base_url}/?p=9", wait_until="domcontentloaded")
+
+        # Open chat via button click — the same path a real user takes.
+        page.evaluate("""() => {
+            const btn = document.getElementById('browserAiChatBtn');
+            if (btn) btn.click();
+        }""")
+        page.wait_for_selector("#aiChatPanel:not([hidden])", timeout=3000)
+
+        # (a) Header must be in the viewport immediately — test must NOT scroll.
+        header_rect = page.evaluate("""() => {
+            const h = document.querySelector('#aiChatPanel .ai-chat-header');
+            if (!h) return null;
+            const { top, bottom } = h.getBoundingClientRect();
+            return { top, bottom };
+        }""")
+        assert header_rect is not None, "#aiChatPanel .ai-chat-header not found"
+        assert header_rect["top"] >= 0, (
+            f"Chat header top ({header_rect['top']:.1f}px) is above the viewport — "
+            f"document was scrolled when the panel opened"
+        )
+        assert header_rect["bottom"] <= 844, (
+            f"Chat header bottom ({header_rect['bottom']:.1f}px) exceeds viewport height"
+        )
+
+        # Composer must NOT be auto-focused: auto-focus triggers iOS keyboard
+        # which scrolls the header off screen.
+        is_input_focused = page.evaluate(
+            "() => document.activeElement === document.getElementById('aiChatInput')"
+        )
+        assert not is_input_focused, (
+            "aiChatInput must not be auto-focused on mobile open "
+            "(would trigger iOS keyboard jank and scroll header off screen)"
+        )
+
+        # (b) After the user manually focuses the composer, the header must
+        # remain fully visible (body overflow:hidden prevents scroll-to-focus).
+        page.evaluate("() => document.getElementById('aiChatInput')?.focus()")
+        page.wait_for_timeout(200)
+
+        header_rect_post_focus = page.evaluate("""() => {
+            const h = document.querySelector('#aiChatPanel .ai-chat-header');
+            if (!h) return null;
+            const { top, bottom } = h.getBoundingClientRect();
+            return { top, bottom };
+        }""")
+        assert header_rect_post_focus["top"] >= 0, (
+            f"Header scrolled above viewport ({header_rect_post_focus['top']:.1f}px top) "
+            f"after focusing the composer"
+        )
+
+        browser.close()

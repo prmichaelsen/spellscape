@@ -2610,8 +2610,10 @@ html.phase-6 .p6-feature { display: revert !important; }
 /* ── P9: AI Chat panel ──────────────────────────────────────────── */
 
 /* Mobile (<600px): full-page chat replaces the deck view.
-   No position:fixed, no body scroll-lock, no visualViewport code.
-   iOS Safari handles the keyboard natively via 100dvh (dynamic viewport). */
+   body.mobile-chat-open { overflow: hidden } locks the body so the header
+   cannot be scrolled off screen.  The composer is NOT auto-focused on open
+   (see openChatPanel in app.js) — user taps to open keyboard.
+   iOS Safari handles keyboard-resize natively via 100dvh (dynamic viewport). */
 .ai-chat-panel {
   position: static;        /* NOT fixed — must stay in document flow */
   height: 100dvh;          /* shrinks when iOS keyboard opens */
@@ -2624,6 +2626,10 @@ html.phase-6 .p6-feature { display: revert !important; }
   -webkit-tap-highlight-color: transparent;
 }
 .ai-chat-panel[hidden] { display: none; }
+
+/* Lock body scroll while mobile chat is open so that auto-focus or
+   keyboard appearance cannot scroll the header off screen. */
+body.mobile-chat-open { overflow: hidden; }
 
 /* Hide the deck view while mobile chat is open.
    Added/removed by openChatPanel / closeChatPanel in JS. */
