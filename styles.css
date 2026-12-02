@@ -2454,11 +2454,18 @@ html.phase-6 .p6-feature { display: revert !important; }
 }
 .ai-reasoning-text[hidden] { display: none; }
 
-/* AI results grid — same layout as browser card grid */
+/* AI results grid — matches browser card grid exactly */
 .ai-results-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+  padding-bottom: 6px;
+  min-height: 80px;
+}
+@media (max-width: 399px) {
+  .ai-results-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 .ai-card-slot {
   position: relative;
@@ -2506,6 +2513,98 @@ html.phase-6 .p6-feature { display: revert !important; }
   font-size: .75rem;
   color: var(--text-muted);
   font-style: italic;
+}
+
+/* ── Add controls overlay (shown when card is tapped in search results) ── */
+.add-controls {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 5px 4px;
+  background: var(--surface-raised, rgba(0,0,0,.55));
+  border-top: 1px solid rgba(255,255,255,.12);
+}
+.browser-card-slot.add-active .add-controls { display: flex; }
+.add-ctrl-btn {
+  background: none;
+  border: 1px solid rgba(255,255,255,.25);
+  cursor: pointer;
+  color: var(--text, #fff);
+  padding: 3px 8px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: .85rem;
+  line-height: 1;
+  -webkit-tap-highlight-color: transparent;
+}
+.add-ctrl-btn:hover,
+.add-ctrl-btn:active { background: rgba(255,255,255,.12); }
+.add-ctrl-count {
+  font-size: .85rem;
+  font-weight: 700;
+  color: var(--text, #fff);
+  min-width: 18px;
+  text-align: center;
+}
+
+/* ── My Decks delete button ─────────────────────────────────────── */
+.my-decks-row-wrap {
+  position: relative;
+}
+.my-decks-delete-btn {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--dim, rgba(255,255,255,.45));
+  padding: 6px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.my-decks-delete-btn:hover { color: #ef4444; }
+.my-decks-row { padding-right: 36px; } /* make room for delete btn */
+
+/* ── Chat new-chat confirmation bar ─────────────────────────────── */
+.chat-confirm-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface-raised, #2d2d2d);
+  border-radius: 8px;
+  font-size: .82rem;
+  color: var(--dim, rgba(255,255,255,.65));
+  margin: 4px 0;
+  flex-shrink: 0;
+}
+.chat-confirm-text { flex: 1; }
+.chat-confirm-yes {
+  background: #ef4444;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: .78rem;
+  white-space: nowrap;
+}
+.chat-confirm-no {
+  background: none;
+  color: var(--dim, rgba(255,255,255,.65));
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: .78rem;
+  white-space: nowrap;
 }
 
 /* ── P9: AI Chat panel ──────────────────────────────────────────── */

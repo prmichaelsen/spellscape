@@ -1352,6 +1352,13 @@ function getDeckLibrary() {
   catch (e) { return []; }
 }
 
+// Delete the chat history for a deck from localStorage.
+// Called when a deck is deleted from the library so storage stays clean.
+function deleteDeckChatHistory(deckId) {
+  if (!deckId) return;
+  try { localStorage.removeItem(`spellscape_chat_${deckId}`); } catch (e) {}
+}
+
 // Save/update a deck in the library after a successful load.
 // cardMap: Scryfall card map (used to extract color identity).
 function saveDeckToLibrary(text, decklist, cardMap) {
@@ -3368,6 +3375,8 @@ function makeDiamonds(copyCount, maxCopies) {
 
 // Whether the search-hint has been dismissed (user added at least once)
 let _browserHintDismissed = false;
+// Currently tapped browser card slot showing add controls (one at a time)
+let _browserActiveAddSlot = null;
 
 function renderBrowserResults(cards, append = false) {
   const resultsEl = document.getElementById('browserResults');
@@ -3379,7 +3388,7 @@ function renderBrowserResults(cards, append = false) {
       hintEl = document.createElement('div');
       hintEl.id = 'browserResultsHint';
       hintEl.className = 'browser-results-hint';
-      hintEl.textContent = 'Tap to add · press and hold to preview';
+      hintEl.textContent = 'Tap to select · hold to preview';
       resultsEl.parentNode.insertBefore(hintEl, resultsEl);
     }
     hintEl.hidden = _browserHintDismissed;
@@ -3417,7 +3426,72 @@ function renderBrowserResults(cards, append = false) {
     countBadge.className = 'browser-card-count' + (copyCount > 0 ? ' visible' : '');
     countBadge.textContent = `×${copyCount}`;
 
-    slot.append(diamonds, img, nameLabel, countBadge);
+    // ── Add controls overlay (tap to show, +/- to add/remove) ────────────
+    const addCtrl = document.createElement('div');
+    addCtrl.className = 'add-controls';
+
+    const minusBtn = document.createElement('button');
+    minusBtn.type = 'button';
+    minusBtn.className = 'add-ctrl-btn';
+    minusBtn.setAttribute('aria-label', 'Remove one copy');
+    minusBtn.innerHTML =
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"' +
+      ' stroke="currentColor" stroke-width="2.5" stroke-linecap="round"' +
+      ' aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+
+    const ctrlCount = document.createElement('span');
+    ctrlCount.className = 'add-ctrl-count';
+    ctrlCount.textContent = copyCount;
+
+    const plusBtn = document.createElement('button');
+    plusBtn.type = 'button';
+    plusBtn.className = 'add-ctrl-btn';
+    plusBtn.setAttribute('aria-label', 'Add one copy');
+    plusBtn.innerHTML =
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"' +
+      ' stroke="currentColor" stroke-width="2.5" stroke-linecap="round"' +
+      ' aria-hidden="true">' +
+      '<line x1="12" y1="5" x2="12" y2="19"/>' +
+      '<line x1="5" y1="12" x2="19" y2="12"/></svg>';
+
+    addCtrl.append(minusBtn, ctrlCount, plusBtn);
+    slot.append(diamonds, img, nameLabel, countBadge, addCtrl);
+
+    plusBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const atLimit = getDeckCopyCount(card.name) >= maxCopies;
+      if (!atLimit) {
+        deckAddCard(card.name, card, false);
+        const newCount = getDeckCopyCount(card.name);
+        const newDiamonds = makeDiamonds(newCount, Math.min(maxCopies, 4));
+        slot.replaceChild(newDiamonds, slot.querySelector('.card-diamonds'));
+        countBadge.textContent = `×${newCount}`;
+        countBadge.classList.toggle('visible', newCount > 0);
+        ctrlCount.textContent = newCount;
+        if (!_browserHintDismissed) {
+          _browserHintDismissed = true;
+          const hintEl = document.getElementById('browserResultsHint');
+          if (hintEl) hintEl.hidden = true;
+        }
+      } else {
+        plusBtn.style.color = '#ef4444';
+        setTimeout(() => { plusBtn.style.color = ''; }, 350);
+      }
+    });
+
+    minusBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const currentCount = getDeckCopyCount(card.name);
+      if (currentCount > 0) {
+        deckRemoveCard(card.name, false);
+        const newCount = getDeckCopyCount(card.name);
+        const newDiamonds = makeDiamonds(newCount, Math.min(maxCopies, 4));
+        slot.replaceChild(newDiamonds, slot.querySelector('.card-diamonds'));
+        countBadge.textContent = `×${newCount}`;
+        countBadge.classList.toggle('visible', newCount > 0);
+        ctrlCount.textContent = newCount;
+      }
+    });
 
     // ── Shared long-press handler (same pattern as deck cards) ────────────
     let _bHoldTimer = null;
@@ -3461,33 +3535,21 @@ function renderBrowserResults(cards, append = false) {
       showPreview(url, card.name, card);
     });
 
-    // Tap = add one copy (only if not a hold)
+    // Tap = show add controls (not direct add)
     slot.addEventListener('click', () => {
       if (_bHoldFired) { _bHoldFired = false; return; }
-      const atLimit = getDeckCopyCount(card.name) >= maxCopies;
-      if (!atLimit) {
-        deckAddCard(card.name, card, false);
-        // Update diamonds and count badge
-        const newCount = getDeckCopyCount(card.name);
-        const newDiamonds = makeDiamonds(newCount, Math.min(maxCopies, 4));
-        slot.replaceChild(newDiamonds, slot.querySelector('.card-diamonds'));
-        countBadge.textContent = `×${newCount}`;
-        countBadge.classList.toggle('visible', newCount > 0);
-        // Brief highlight feedback
-        slot.style.transition = 'outline .1s';
-        slot.style.outline = '2px solid var(--accent, #f97316)';
-        setTimeout(() => { slot.style.outline = ''; slot.style.transition = ''; }, 250);
-        // Dismiss hint after first add
-        if (!_browserHintDismissed) {
-          _browserHintDismissed = true;
-          const hintEl = document.getElementById('browserResultsHint');
-          if (hintEl) hintEl.hidden = true;
-        }
-      } else {
-        // At limit: flash red briefly
-        slot.style.transition = 'outline .1s';
-        slot.style.outline = '2px solid #ef4444';
-        setTimeout(() => { slot.style.outline = ''; slot.style.transition = ''; }, 350);
+      // Deactivate any other active slot in the browser grid
+      if (_browserActiveAddSlot && _browserActiveAddSlot !== slot) {
+        _browserActiveAddSlot.classList.remove('add-active');
+      }
+      _browserActiveAddSlot = slot;
+      slot.classList.add('add-active');
+      ctrlCount.textContent = getDeckCopyCount(card.name);
+      // Dismiss hint on first tap
+      if (!_browserHintDismissed) {
+        _browserHintDismissed = true;
+        const hintEl = document.getElementById('browserResultsHint');
+        if (hintEl) hintEl.hidden = true;
       }
     });
 
@@ -3501,7 +3563,8 @@ function renderBrowserResults(cards, append = false) {
   }
 }
 
-// Update all diamonds and count badges in the browser results to reflect deck state
+// Update all diamonds, count badges, and add-controls counts in browser/AI
+// result cards to reflect current deck state.
 function updateBrowserDiamonds() {
   document.querySelectorAll('.browser-card-slot').forEach(slot => {
     const name = slot.dataset.name;
@@ -3520,6 +3583,9 @@ function updateBrowserDiamonds() {
       badge.textContent = `×${copyCount}`;
       badge.classList.toggle('visible', copyCount > 0);
     }
+    // Keep add-controls count in sync when visible
+    const ctrlCount = slot.querySelector('.add-ctrl-count');
+    if (ctrlCount) ctrlCount.textContent = copyCount;
   });
 }
 
@@ -4528,6 +4594,15 @@ function initP7() {
     if (el.tagName !== 'SCRIPT') el.style.removeProperty('display');
   });
 
+  // Deactivate any active add-controls overlay when clicking outside a card
+  document.addEventListener('click', e => {
+    if (_browserActiveAddSlot &&
+        !_browserActiveAddSlot.contains(e.target)) {
+      _browserActiveAddSlot.classList.remove('add-active');
+      _browserActiveAddSlot = null;
+    }
+  }, { passive: true });
+
   // Hide P5 search button (browser panel replaces it)
   const searchBtn = document.getElementById('searchBtn');
   if (searchBtn) searchBtn.hidden = true;
@@ -5526,6 +5601,18 @@ function initP9() {
   // Per-card reasoning stored keyed by card name (lowercase) for preview access
   const _aiReasoningMap = new Map();
 
+  // Deactivate active add-controls in AI grid when clicking outside a card
+  if (aiResultsGrid) {
+    aiResultsGrid.addEventListener('click', e => {
+      if (e.target === aiResultsGrid) {
+        if (_aiActiveAddSlot) {
+          _aiActiveAddSlot.classList.remove('add-active');
+          _aiActiveAddSlot = null;
+        }
+      }
+    }, { passive: true });
+  }
+
   let _aiTrigger = null;
 
   function openAiModal() {
@@ -5587,15 +5674,29 @@ function initP9() {
       `(${u.requests_this_month} request${u.requests_this_month === 1 ? '' : 's'}, ${pct}% used)`;
   }
 
-  /** Render a single AI result card slot in the grid. */
+  // Currently tapped AI result card slot showing add controls (one at a time)
+  let _aiActiveAddSlot = null;
+
+  /** Render a single AI result card slot in the grid.
+   *  Uses the same browser-card-slot structure and CSS as the regular
+   *  browser search results so both grids look identical. */
   function renderAiCardSlot(card) {
     const slot = document.createElement('div');
-    slot.className = 'ai-card-slot';
+    slot.className = 'browser-card-slot';  // reuse browser card CSS
     slot.dataset.name = card.name;
     slot.setAttribute('role', 'listitem');
 
+    const typeLine = (card.type_line || '').toLowerCase();
+    const oracleText = (card.oracle_text || card.card_faces?.[0]?.oracle_text || '').toLowerCase();
+    const isUnlimited = typeLine.includes('basic land') ||
+      oracleText.includes('a deck can have any number');
+    const maxCopies = isUnlimited ? Infinity : 4;
+
+    const initCount = getDeckCopyCount(card.name);
+    const diamonds = makeDiamonds(initCount, Math.min(maxCopies, 4));
+
     const img = document.createElement('img');
-    img.className = 'ai-card-img';
+    img.className = 'browser-card-img';
     img.alt = card.name;
     img.setAttribute('loading', 'lazy');
     img.setAttribute('draggable', 'false');
@@ -5604,17 +5705,76 @@ function initP9() {
     img.addEventListener('error', () => { img.style.opacity = '.35'; });
 
     const nameLabel = document.createElement('div');
-    nameLabel.className = 'ai-card-name';
+    nameLabel.className = 'browser-card-name';
     nameLabel.textContent = card.name;
 
     const countBadge = document.createElement('div');
-    const initCount = getDeckCopyCount(card.name);
-    countBadge.className = 'ai-card-count' + (initCount > 0 ? ' visible' : '');
+    countBadge.className = 'browser-card-count' + (initCount > 0 ? ' visible' : '');
     countBadge.textContent = `×${initCount}`;
 
-    slot.append(img, nameLabel, countBadge);
+    // ── Add controls overlay ───────────────────────────────────────────────
+    const addCtrl = document.createElement('div');
+    addCtrl.className = 'add-controls';
 
-    // Long-press → preview with per-card reasoning
+    const aiMinusBtn = document.createElement('button');
+    aiMinusBtn.type = 'button';
+    aiMinusBtn.className = 'add-ctrl-btn';
+    aiMinusBtn.setAttribute('aria-label', 'Remove one copy');
+    aiMinusBtn.innerHTML =
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"' +
+      ' stroke="currentColor" stroke-width="2.5" stroke-linecap="round"' +
+      ' aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+
+    const aiCtrlCount = document.createElement('span');
+    aiCtrlCount.className = 'add-ctrl-count';
+    aiCtrlCount.textContent = initCount;
+
+    const aiPlusBtn = document.createElement('button');
+    aiPlusBtn.type = 'button';
+    aiPlusBtn.className = 'add-ctrl-btn';
+    aiPlusBtn.setAttribute('aria-label', 'Add one copy');
+    aiPlusBtn.innerHTML =
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"' +
+      ' stroke="currentColor" stroke-width="2.5" stroke-linecap="round"' +
+      ' aria-hidden="true">' +
+      '<line x1="12" y1="5" x2="12" y2="19"/>' +
+      '<line x1="5" y1="12" x2="19" y2="12"/></svg>';
+
+    addCtrl.append(aiMinusBtn, aiCtrlCount, aiPlusBtn);
+    slot.append(diamonds, img, nameLabel, countBadge, addCtrl);
+
+    aiPlusBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const atLimit = getDeckCopyCount(card.name) >= maxCopies;
+      if (!atLimit) {
+        deckAddCard(card.name, card, false);
+        const newCount = getDeckCopyCount(card.name);
+        const newDiamonds = makeDiamonds(newCount, Math.min(maxCopies, 4));
+        slot.replaceChild(newDiamonds, slot.querySelector('.card-diamonds'));
+        countBadge.textContent = `×${newCount}`;
+        countBadge.classList.toggle('visible', newCount > 0);
+        aiCtrlCount.textContent = newCount;
+      } else {
+        aiPlusBtn.style.color = '#ef4444';
+        setTimeout(() => { aiPlusBtn.style.color = ''; }, 350);
+      }
+    });
+
+    aiMinusBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const currentCount = getDeckCopyCount(card.name);
+      if (currentCount > 0) {
+        deckRemoveCard(card.name, false);
+        const newCount = getDeckCopyCount(card.name);
+        const newDiamonds = makeDiamonds(newCount, Math.min(maxCopies, 4));
+        slot.replaceChild(newDiamonds, slot.querySelector('.card-diamonds'));
+        countBadge.textContent = `×${newCount}`;
+        countBadge.classList.toggle('visible', newCount > 0);
+        aiCtrlCount.textContent = newCount;
+      }
+    });
+
+    // ── Long-press → preview with per-card reasoning ───────────────────────
     let _bHoldTimer = null;
     let _bHoldFired = false;
     let _bHoldStartX = 0, _bHoldStartY = 0;
@@ -5656,28 +5816,15 @@ function initP9() {
       showPreview(url, card.name, card, aiReason);
     });
 
-    // Tap = add one copy
-    const isUnlimited = (card.type_line || '').toLowerCase().includes('basic land') ||
-      (card.oracle_text || card.card_faces?.[0]?.oracle_text || '').toLowerCase()
-        .includes('a deck can have any number');
-    const maxCopies = isUnlimited ? Infinity : 4;
-
+    // Tap = show add controls (not direct add)
     slot.addEventListener('click', () => {
       if (_bHoldFired) { _bHoldFired = false; return; }
-      const atLimit = getDeckCopyCount(card.name) >= maxCopies;
-      if (!atLimit) {
-        deckAddCard(card.name, card, false);
-        const newCount = getDeckCopyCount(card.name);
-        countBadge.textContent = `×${newCount}`;
-        countBadge.classList.toggle('visible', newCount > 0);
-        slot.style.transition = 'outline .1s';
-        slot.style.outline = '2px solid var(--accent, #f97316)';
-        setTimeout(() => { slot.style.outline = ''; slot.style.transition = ''; }, 250);
-      } else {
-        slot.style.transition = 'outline .1s';
-        slot.style.outline = '2px solid #ef4444';
-        setTimeout(() => { slot.style.outline = ''; slot.style.transition = ''; }, 350);
+      if (_aiActiveAddSlot && _aiActiveAddSlot !== slot) {
+        _aiActiveAddSlot.classList.remove('add-active');
       }
+      _aiActiveAddSlot = slot;
+      slot.classList.add('add-active');
+      aiCtrlCount.textContent = getDeckCopyCount(card.name);
     });
 
     return slot;
@@ -5877,16 +6024,24 @@ function initAiChat() {
   if (!chatBtn || !chatPanel || !chatInput || !chatSend) return;
 
   // ── State ──────────────────────────────────────────────────────────────
-  let _chatMessages  = [];          // {role:'user'|'assistant', content:string}[]
+  let _chatMessages  = [];          // {role, content, cards?, deckOps?}[]
   let _chatUndoStack = [];          // per-turn undo callbacks
   let _chatBusy      = false;
   let _chatDeckId    = _newChatDeckId();
-  const CHAT_MAX_MSGS = 20;         // keep last 10 turns (20 messages) in context
+  const CHAT_MAX_MSGS = 50;         // keep last 50 messages per deck
 
   function _newChatDeckId() {
-    // Stable per-deck key: hash of current decklist text, or random fallback
+    // Stable per-deck key: use the saved library ID when possible so the
+    // chat stays attached to the deck even if the content changes slightly.
     const deckText = document.getElementById('decklistInput')?.value || '';
     if (!deckText.trim()) return 'anon-' + Math.random().toString(36).slice(2, 10);
+    // Try saved library ID first (stable across sessions)
+    try {
+      const lib = getDeckLibrary();
+      const saved = lib.find(d => d.text === deckText);
+      if (saved?.id) return saved.id;
+    } catch (e) { /* ignore */ }
+    // Fall back to a content hash (deck not in library yet)
     let h = 5381;
     for (let i = 0; i < Math.min(deckText.length, 2000); i++) {
       h = ((h << 5) + h + deckText.charCodeAt(i)) >>> 0;
@@ -5936,11 +6091,33 @@ function initAiChat() {
 
   // ── New chat ───────────────────────────────────────────────────────────
   chatNewBtn.addEventListener('click', () => {
-    _deleteChatHistory(_chatDeckId);
-    _chatMessages = [];
-    _chatUndoStack = [];
-    _chatDeckId = 'anon-' + Math.random().toString(36).slice(2, 10);
-    _renderEmptyState();
+    if (_chatMessages.length === 0) return; // nothing to clear
+    // Remove any existing confirm bar before adding a new one
+    chatMessages.querySelector('.chat-confirm-bar')?.remove();
+    const bar = document.createElement('div');
+    bar.className = 'chat-confirm-bar';
+    const txt = document.createElement('span');
+    txt.className = 'chat-confirm-text';
+    txt.textContent = 'Clear conversation?';
+    const yesBtn = document.createElement('button');
+    yesBtn.type = 'button'; yesBtn.className = 'chat-confirm-yes';
+    yesBtn.textContent = 'Clear';
+    const noBtn = document.createElement('button');
+    noBtn.type = 'button'; noBtn.className = 'chat-confirm-no';
+    noBtn.textContent = 'Keep';
+    bar.append(txt, yesBtn, noBtn);
+    yesBtn.addEventListener('click', () => {
+      bar.remove();
+      _deleteChatHistory(_chatDeckId);
+      _chatMessages = [];
+      _chatUndoStack = [];
+      // Keep the same deck ID — new chat clears history for this deck,
+      // doesn't create a new deck key.
+      _renderEmptyState();
+    });
+    noBtn.addEventListener('click', () => bar.remove());
+    chatMessages.appendChild(bar);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
   });
 
   // ── Auto-grow textarea ─────────────────────────────────────────────────
@@ -6383,8 +6560,17 @@ function initAiChat() {
         hiddenCards,
       );
 
-      // Store assistant turn in history
-      _chatMessages.push({ role: 'assistant', content: assistantText });
+      // Store assistant turn in history (cards as names + reasoning only)
+      const _storedCards = cards.map(c => ({
+        name: typeof c === 'string' ? c : c.name,
+        reasoning: c.reasoning || null,
+      })).filter(c => c.name);
+      _chatMessages.push({
+        role: 'assistant',
+        content: assistantText,
+        cards: _storedCards.length ? _storedCards : undefined,
+        deckOps: deckOps.length ? deckOps : undefined,
+      });
 
       // Update usage bar
       if (data.usage) _updateChatUsageBar(data.usage);
@@ -6446,12 +6632,14 @@ function initAiChat() {
       if (m.role === 'user') {
         _appendUserBubble(m.content);
       } else if (m.role === 'assistant') {
-        // History messages render as plain text bubbles (no card widgets — data not stored)
-        const bubble = document.createElement('div');
-        bubble.className = 'chat-msg chat-msg-assistant';
-        bubble.textContent = m.content;
-        chatMessages.appendChild(bubble);
-        chatMessages.scrollTop = chatMessages.scrollHeight;
+        // Re-render full assistant turn including any stored card widgets.
+        // Don't pass deckOps (don't re-apply them) and no hiddenCards notice.
+        _appendAssistantTurn(
+          m.content,
+          m.cards || [],
+          null,
+          [],
+        );
       }
     }
   }
@@ -7909,7 +8097,65 @@ function initMyDecks() {
         loadDeck(deck.text);
       });
 
-      listEl.appendChild(row);
+      // ── Delete button ────────────────────────────────────────────────────
+      const wrap = document.createElement('div');
+      wrap.className = 'my-decks-row-wrap';
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'my-decks-delete-btn';
+      delBtn.setAttribute('aria-label', `Delete ${deck.name}`);
+      delBtn.innerHTML =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"' +
+        ' stroke="currentColor" stroke-width="1.75" stroke-linecap="round"' +
+        ' stroke-linejoin="round" aria-hidden="true">' +
+        '<polyline points="3 6 5 6 21 6"/>' +
+        '<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>' +
+        '</svg>';
+      delBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        // Inline confirm in the row: replace row content temporarily
+        if (wrap.querySelector('.my-decks-del-confirm')) return; // already open
+        const confirm = document.createElement('div');
+        confirm.className = 'my-decks-del-confirm';
+        confirm.style.cssText =
+          'display:flex;align-items:center;gap:8px;padding:8px 12px;' +
+          'font-size:.82rem;color:var(--dim,rgba(255,255,255,.65));width:100%;box-sizing:border-box;';
+        const confirmText = document.createElement('span');
+        confirmText.style.flex = '1';
+        confirmText.textContent = `Delete "${deck.name}"?`;
+        const confirmYes = document.createElement('button');
+        confirmYes.type = 'button';
+        confirmYes.textContent = 'Delete';
+        confirmYes.style.cssText =
+          'background:#ef4444;color:#fff;border:none;border-radius:4px;' +
+          'padding:4px 10px;cursor:pointer;font-size:.78rem;';
+        const confirmNo = document.createElement('button');
+        confirmNo.type = 'button';
+        confirmNo.textContent = 'Cancel';
+        confirmNo.style.cssText =
+          'background:none;color:var(--dim,rgba(255,255,255,.65));' +
+          'border:1px solid rgba(255,255,255,.2);border-radius:4px;' +
+          'padding:4px 10px;cursor:pointer;font-size:.78rem;';
+        confirmYes.addEventListener('click', e2 => {
+          e2.stopPropagation();
+          const lib = getDeckLibrary();
+          const updated = lib.filter(d => d.id !== deck.id);
+          try { localStorage.setItem(LIBRARY_KEY, JSON.stringify(updated)); }
+          catch (err) { /* ignore */ }
+          deleteDeckChatHistory(deck.id);
+          renderLibrary();
+        });
+        confirmNo.addEventListener('click', e2 => {
+          e2.stopPropagation();
+          confirm.remove();
+        });
+        confirm.append(confirmText, confirmYes, confirmNo);
+        wrap.appendChild(confirm);
+      });
+
+      wrap.append(row, delBtn);
+      listEl.appendChild(wrap);
     }
     bodyEl.appendChild(listEl);
   }

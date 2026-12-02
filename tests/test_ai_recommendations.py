@@ -187,7 +187,8 @@ def test_p9_reasoning_panel_and_results_grid(base_url):
         # Wait for results grid
         page.wait_for_selector("#aiResultsGrid:not([hidden])", timeout=5000)
 
-        slots = page.query_selector_all(".ai-card-slot")
+        # AI result cards now use browser-card-slot class (same as regular search)
+        slots = page.query_selector_all("#aiResultsGrid .browser-card-slot")
         assert len(slots) >= 1, f"Expected AI card slots, got {len(slots)}"
 
         # Disclaimer should be visible
