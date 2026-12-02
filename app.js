@@ -2465,7 +2465,10 @@ function openShareDeckModal(deck) {
   slugInput.focus();
 }
 
-// Load a shared deck by username + slug, show banner, return success bool.
+// Current shared deck being viewed (for like toggle).
+let _sharedDeckContext = null; // { username, slug, liked, like_count }
+
+// Load a shared deck by username + slug, show persistent banner, return success bool.
 async function loadSharedDeck(username, slug) {
   try {
     const r = await apiCall(`/api/shared/${encodeURIComponent(username)}/${encodeURIComponent(slug)}`);
@@ -2474,14 +2477,97 @@ async function loadSharedDeck(username, slug) {
     const input = document.getElementById('decklistInput');
     if (input) input.value = deck.text;
     loadDeck(deck.text);
+
+    // Store context for like toggle
+    _sharedDeckContext = { username, slug, liked: false, like_count: deck.like_count ?? 0 };
+
+    // Remove any existing shared deck banner before inserting a new one
+    document.querySelectorAll('.shared-deck-banner').forEach(el => el.remove());
+
     const banner = document.createElement('div');
     banner.className = 'shared-deck-banner';
-    banner.textContent = `Viewing "${deck.name}" shared by ${deck.username}`;
+
+    const textSpan = document.createElement('span');
+    textSpan.className = 'shared-deck-banner-text';
+    textSpan.textContent = `Viewing "${deck.name}" by ${deck.username}`;
+
+    const likeBtn = document.createElement('button');
+    likeBtn.className = 'shared-deck-like-btn';
+    likeBtn.setAttribute('aria-label', 'Like this deck');
+
+    const heartSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    heartSvg.setAttribute('width', '14');
+    heartSvg.setAttribute('height', '14');
+    heartSvg.setAttribute('viewBox', '0 0 24 24');
+    heartSvg.setAttribute('fill', 'none');
+    heartSvg.setAttribute('stroke', 'currentColor');
+    heartSvg.setAttribute('stroke-width', '2');
+    heartSvg.setAttribute('stroke-linecap', 'round');
+    heartSvg.setAttribute('stroke-linejoin', 'round');
+    const heartPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    heartPath.setAttribute('d', 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z');
+    heartSvg.appendChild(heartPath);
+
+    const countSpan = document.createElement('span');
+    countSpan.className = 'shared-deck-like-count';
+    countSpan.textContent = String(_sharedDeckContext.like_count || '');
+
+    likeBtn.append(heartSvg, countSpan);
+    likeBtn.addEventListener('click', () => toggleSharedDeckLike(likeBtn, countSpan));
+
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'shared-deck-close-btn';
+    closeBtn.setAttribute('aria-label', 'Dismiss banner');
+    const closeSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    closeSvg.setAttribute('width', '14');
+    closeSvg.setAttribute('height', '14');
+    closeSvg.setAttribute('viewBox', '0 0 24 24');
+    closeSvg.setAttribute('fill', 'none');
+    closeSvg.setAttribute('stroke', 'currentColor');
+    closeSvg.setAttribute('stroke-width', '2');
+    closeSvg.setAttribute('stroke-linecap', 'round');
+    closeSvg.setAttribute('stroke-linejoin', 'round');
+    const closeLine1 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    closeLine1.setAttribute('x1', '18'); closeLine1.setAttribute('y1', '6');
+    closeLine1.setAttribute('x2', '6');  closeLine1.setAttribute('y2', '18');
+    const closeLine2 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    closeLine2.setAttribute('x1', '6');  closeLine2.setAttribute('y1', '6');
+    closeLine2.setAttribute('x2', '18'); closeLine2.setAttribute('y2', '18');
+    closeSvg.append(closeLine1, closeLine2);
+    closeBtn.appendChild(closeSvg);
+    closeBtn.addEventListener('click', () => {
+      banner.remove();
+      _sharedDeckContext = null;
+    });
+
+    banner.append(textSpan, likeBtn, closeBtn);
     document.querySelector('.top-bar')?.after(banner);
-    setTimeout(() => banner.remove(), 6000);
     return true;
   } catch (e) {
     return false;
+  }
+}
+
+// Toggle like on the currently-viewed shared deck.
+async function toggleSharedDeckLike(likeBtn, countSpan) {
+  if (!_sharedDeckContext) return;
+  const { username, slug } = _sharedDeckContext;
+  const deviceId = getDeviceId();
+  if (!deviceId) return; // must have a device_id to like
+
+  likeBtn.disabled = true;
+  try {
+    const r = await apiCall(
+      `/api/shared/${encodeURIComponent(username)}/${encodeURIComponent(slug)}/like`,
+      { method: 'POST', body: { device_id: deviceId } }
+    );
+    if (!r.ok) return;
+    _sharedDeckContext.liked      = r.data.liked;
+    _sharedDeckContext.like_count = r.data.like_count;
+    likeBtn.classList.toggle('liked', r.data.liked);
+    countSpan.textContent = String(r.data.like_count || '');
+  } finally {
+    likeBtn.disabled = false;
   }
 }
 
@@ -2529,11 +2615,34 @@ function renderCommunityDecks() {
     nameSpan.className = 'community-deck-name';
     nameSpan.textContent = deck.name;
 
+    const metaRow = document.createElement('span');
+    metaRow.className = 'community-deck-meta';
+
     const userSpan = document.createElement('span');
     userSpan.className = 'community-deck-username';
     userSpan.textContent = `by ${deck.username}`;
+    metaRow.appendChild(userSpan);
 
-    btn.append(nameSpan, userSpan);
+    if (deck.like_count > 0) {
+      const likesBadge = document.createElement('span');
+      likesBadge.className = 'community-deck-likes';
+
+      const badgeHeart = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      badgeHeart.setAttribute('width', '10');
+      badgeHeart.setAttribute('height', '10');
+      badgeHeart.setAttribute('viewBox', '0 0 24 24');
+      badgeHeart.setAttribute('fill', 'currentColor');
+      badgeHeart.setAttribute('stroke', 'none');
+      badgeHeart.setAttribute('aria-hidden', 'true');
+      const badgePath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      badgePath.setAttribute('d', 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z');
+      badgeHeart.appendChild(badgePath);
+
+      likesBadge.append(badgeHeart, String(deck.like_count));
+      metaRow.appendChild(likesBadge);
+    }
+
+    btn.append(nameSpan, metaRow);
     btn.addEventListener('click', () => loadSharedDeck(deck.username, deck.slug));
     row.appendChild(btn);
     listEl.appendChild(row);

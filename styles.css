@@ -1273,6 +1273,20 @@ html.phase-6 .p6-feature { display: revert !important; }
   color: var(--muted);
   font-size: .68rem;
 }
+.community-deck-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.community-deck-likes {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: .65rem;
+  flex-shrink: 0;
+}
 
 
 /* ── P7: Card browser panel ─────────────────────────────────────── */
@@ -4225,7 +4239,46 @@ html.phase-9 .p9-feature { display: initial; }
   border-bottom: 1px solid rgba(155,93,229,.25);
   color: var(--text);
   font-size: .82rem;
-  padding: 8px 18px;
-  text-align: center;
+  padding: 7px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   animation: fade-in .3s ease;
 }
+.shared-deck-banner-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shared-deck-like-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: 1px solid rgba(155,93,229,.4);
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: .75rem;
+  padding: 3px 8px;
+  flex-shrink: 0;
+  transition: color .15s, background .15s;
+}
+.shared-deck-like-btn:hover { color: #e05; background: rgba(255,0,80,.07); }
+.shared-deck-like-btn.liked { color: #e05; border-color: rgba(255,0,80,.5); }
+.shared-deck-like-btn:disabled { opacity: .5; cursor: default; }
+.shared-deck-like-count { line-height: 1; }
+.shared-deck-close-btn {
+  display: flex;
+  align-items: center;
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 2px 4px;
+  flex-shrink: 0;
+}
+.shared-deck-close-btn:hover { color: var(--text); }
+
+
