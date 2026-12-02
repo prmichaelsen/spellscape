@@ -10,7 +10,7 @@
   <!-- prevent Dark Reader from inverting card-art colors (we're already dark) -->
   <meta name="darkreader-lock" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=cddbf6f6" />
+  <link rel="stylesheet" href="styles.css?v=e74114be" />
 </head>
 <body>
   <!-- Skip navigation for keyboard users -->
@@ -179,6 +179,11 @@
         <div class="recent-decks p6-feature" id="cloudDecks" hidden>
           <span class="import-label">Cloud</span>
           <div id="cloudDeckList"></div>
+        </div>
+        <!-- P8: community decks (browse recently shared public decks) -->
+        <div class="recent-decks p8-feature" id="communityDecks" hidden>
+          <span class="import-label">Community</span>
+          <div id="communityDeckList"></div>
         </div>
           <!-- P4: collection mode toggle -->
           <div class="settings-section p4-feature">
@@ -960,6 +965,6 @@
     }).catch(() => { /* non-fatal — passkeys will show an error if unavailable */ });
   </script>
 
-  <script src="app.js?v=5fec87f4"></script>
+  <script src="app.js?v=29ade710"></script>
 </body>
 </html>

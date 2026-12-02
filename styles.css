@@ -1255,6 +1255,25 @@ html.phase-6 .p6-feature { display: revert !important; }
 .cloud-deck-share:hover { color: var(--accent); }
 .cloud-deck-share.shared { color: var(--accent); }
 
+/* ── Community deck rows (P8: browse shared decks) ──────────────── */
+.community-deck-row .recent-deck-btn {
+  white-space: normal;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+.community-deck-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.community-deck-username {
+  color: var(--muted);
+  font-size: .68rem;
+}
+
 
 /* ── P7: Card browser panel ─────────────────────────────────────── */
 .browser-panel {

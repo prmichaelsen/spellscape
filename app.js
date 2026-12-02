@@ -2465,16 +2465,8 @@ function openShareDeckModal(deck) {
   slugInput.focus();
 }
 
-// Load a shared deck from ?share=username/slug URL param
-async function loadSharedDeckFromUrl() {
-  const shareParam = new URLSearchParams(location.search).get('share');
-  if (!shareParam) return false;
-  const slash = shareParam.indexOf('/');
-  if (slash < 1) return false;
-  const username = shareParam.slice(0, slash);
-  const slug     = shareParam.slice(slash + 1);
-  if (!username || !slug) return false;
-
+// Load a shared deck by username + slug, show banner, return success bool.
+async function loadSharedDeck(username, slug) {
   try {
     const r = await apiCall(`/api/shared/${encodeURIComponent(username)}/${encodeURIComponent(slug)}`);
     if (!r.ok || !r.data?.deck?.text) return false;
@@ -2482,7 +2474,6 @@ async function loadSharedDeckFromUrl() {
     const input = document.getElementById('decklistInput');
     if (input) input.value = deck.text;
     loadDeck(deck.text);
-    // Show banner
     const banner = document.createElement('div');
     banner.className = 'shared-deck-banner';
     banner.textContent = `Viewing "${deck.name}" shared by ${deck.username}`;
@@ -2492,6 +2483,62 @@ async function loadSharedDeckFromUrl() {
   } catch (e) {
     return false;
   }
+}
+
+// Load a shared deck from ?share=username/slug URL param
+async function loadSharedDeckFromUrl() {
+  const shareParam = new URLSearchParams(location.search).get('share');
+  if (!shareParam) return false;
+  const slash = shareParam.indexOf('/');
+  if (slash < 1) return false;
+  const username = shareParam.slice(0, slash);
+  const slug     = shareParam.slice(slash + 1);
+  if (!username || !slug) return false;
+  return loadSharedDeck(username, slug);
+}
+
+// ── Community decks (P8: browse recently shared public decks) ─────────────────
+
+let _communityDecks = [];
+
+async function loadCommunityDecks() {
+  try {
+    const r = await apiCall('/api/shared/recent');
+    if (!r.ok) return;
+    _communityDecks = r.data?.decks || [];
+    renderCommunityDecks();
+  } catch (e) { /* non-fatal */ }
+}
+
+function renderCommunityDecks() {
+  const container = document.getElementById('communityDecks');
+  const listEl    = document.getElementById('communityDeckList');
+  if (!container || !listEl) return;
+  if (_communityDecks.length === 0) { container.hidden = true; return; }
+
+  listEl.innerHTML = '';
+  for (const deck of _communityDecks) {
+    const row = document.createElement('div');
+    row.className = 'cloud-deck-row community-deck-row';
+
+    const btn = document.createElement('button');
+    btn.className = 'recent-deck-btn';
+    btn.setAttribute('aria-label', `Load ${deck.name} by ${deck.username}`);
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'community-deck-name';
+    nameSpan.textContent = deck.name;
+
+    const userSpan = document.createElement('span');
+    userSpan.className = 'community-deck-username';
+    userSpan.textContent = `by ${deck.username}`;
+
+    btn.append(nameSpan, userSpan);
+    btn.addEventListener('click', () => loadSharedDeck(deck.username, deck.slug));
+    row.appendChild(btn);
+    listEl.appendChild(row);
+  }
+  container.hidden = false;
 }
 
 async function saveCurrentDeckToCloud() {
@@ -5263,6 +5310,9 @@ function initP8() {
     closeAccountModal();
     showToast(`Welcome, ${username}`);
   });
+
+  // Load community decks
+  loadCommunityDecks();
 
   // Restore session on load
   maybeRestoreSession();
