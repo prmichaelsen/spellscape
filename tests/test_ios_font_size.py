@@ -231,6 +231,16 @@ def test_new_deck_modal_open(base_url):
         browser.close()
 
 
+def test_my_decks_modal_open(base_url):
+    """My decks modal: no visible form controls under 16px when open."""
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url)
+        page.evaluate("document.getElementById('myDecksBtn')?.click()")
+        page.wait_for_selector("#myDecksModal", state="visible", timeout=3000)
+        check_no_small_inputs(page, "My decks modal open")
+        browser.close()
+
+
 def test_share_deck_modal_open(base_url):
     """Share deck modal: slug input and link input must be >= 16px."""
     with sync_playwright() as pw:
