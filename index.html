@@ -9,8 +9,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <!-- prevent Dark Reader from inverting card-art colors (we're already dark) -->
   <meta name="darkreader-lock" />
+  <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=0f329f3b" />
+  <link rel="stylesheet" href="styles.css?v=48ba99d5" />
 </head>
 <body>
   <!-- Skip navigation for keyboard users -->
@@ -64,6 +67,18 @@
              aria-hidden="true">
           <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
           <circle cx="12" cy="7" r="4"/>
+        </svg>
+      </button>
+      <!-- My decks button (desktop visible; mobile: in More menu) -->
+      <button class="btn-icon" id="myDecksBtn"
+              title="My decks" aria-label="My decks">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+          <polyline points="2 17 12 22 22 17"/>
+          <polyline points="2 12 12 17 22 12"/>
         </svg>
       </button>
       <!-- New deck button (always visible) -->
@@ -182,7 +197,13 @@
         </div>
         <!-- P8: community decks (browse recently shared public decks) -->
         <div class="recent-decks p8-feature" id="communityDecks" hidden>
-          <span class="import-label">Community</span>
+          <div class="community-sort-bar">
+            <span class="import-label">Community</span>
+            <div class="community-sort-btns">
+              <button class="community-sort-btn active" data-sort="recent">Recent</button>
+              <button class="community-sort-btn" data-sort="popular">Popular</button>
+            </div>
+          </div>
           <div id="communityDeckList"></div>
         </div>
           <!-- P4: collection mode toggle -->
@@ -955,6 +976,26 @@
     </div>
   </div>
 
+  <!-- My decks modal -->
+  <div class="my-decks-modal" id="myDecksModal" hidden
+       role="dialog" aria-modal="true" aria-labelledby="myDecksTitleEl">
+    <div class="my-decks-inner">
+      <div class="my-decks-header">
+        <span id="myDecksTitleEl">My decks</span>
+        <button class="bmc-close" id="myDecksClose" aria-label="Close">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="my-decks-body" id="myDecksBody"></div>
+    </div>
+  </div>
+
   <!-- P8: simplewebauthn browser library (loaded as ES module, assigned to window) -->
   <script type="module">
     window._simpleWebAuthnReady = import(
@@ -965,6 +1006,6 @@
     }).catch(() => { /* non-fatal — passkeys will show an error if unavailable */ });
   </script>
 
-  <script src="app.js?v=0aec6ce1"></script>
+  <script src="app.js?v=d98fe3a2"></script>
 </body>
 </html>

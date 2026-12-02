@@ -1343,6 +1343,58 @@ function renderStats(mainEntries, cardMap) {
   strip.hidden = false;
 }
 
+// ── My Decks library (localStorage) ──────────────────────────────────────────
+const LIBRARY_KEY = 'spellscape-my-decks';
+const LIBRARY_MAX = 100;
+
+function getDeckLibrary() {
+  try { return JSON.parse(localStorage.getItem(LIBRARY_KEY) || '[]'); }
+  catch (e) { return []; }
+}
+
+// Save/update a deck in the library after a successful load.
+// cardMap: Scryfall card map (used to extract color identity).
+function saveDeckToLibrary(text, decklist, cardMap) {
+  try {
+    const name = (_currentDeckName !== null ? _currentDeckName : decklist.name) ||
+      (decklist.main[0]
+        ? `${decklist.main[0].qty}× ${decklist.main[0].name} …`
+        : 'Unnamed deck');
+    const mainEntries = [...decklist.commander, ...decklist.main];
+    const cardCount = mainEntries.reduce((s, e) => s + e.qty, 0);
+    // Extract color identity (skip pure lands — same logic as _applyDeckColors)
+    const COLOR_SORT = { W: 0, U: 1, B: 2, R: 3, G: 4 };
+    const deckColors = new Set();
+    if (cardMap) {
+      for (const entry of mainEntries) {
+        const card = cardMap.get(entry.name.toLowerCase());
+        if (!card) continue;
+        const tl = (card.type_line || '').toLowerCase();
+        if (tl.startsWith('land') || tl.startsWith('basic land')) continue;
+        const ci = card.color_identity || card.colors || [];
+        for (const c of ci) deckColors.add(c.toUpperCase());
+      }
+    }
+    const colors = [...deckColors].sort(
+      (a, b) => (COLOR_SORT[a] ?? 5) - (COLOR_SORT[b] ?? 5)
+    );
+    const existing = getDeckLibrary();
+    const idx = existing.findIndex(d => d.text === text);
+    const entry = {
+      id: (idx >= 0 ? existing[idx].id : null) || ('deck-' + Date.now()),
+      name,
+      text,
+      format: _selectedFormat || '',
+      cardCount,
+      colors,
+      savedAt: Date.now(),
+    };
+    if (idx >= 0) existing.splice(idx, 1);
+    existing.unshift(entry);
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(existing.slice(0, LIBRARY_MAX)));
+  } catch (e) { /* private browsing or quota */ }
+}
+
 // ── P2: Recent decks (localStorage) ─────────────────────────────────────────
 const RECENT_KEY = 'spellscape-recent-decks';
 const RECENT_MAX = 5;
@@ -1511,6 +1563,8 @@ async function loadDeck(text) {
       if (copyBtn) copyBtn.hidden = false;
       saveRecentDeck(text, decklist);
     }
+    // Always save to My Decks library (not phase-gated)
+    saveDeckToLibrary(text, decklist, cardMap);
 
     pushHash(text);
 
@@ -1681,6 +1735,9 @@ function initApp() {
 
   // More overflow menu (mobile only; always init so the button works at any phase)
   initMoreMenu();
+
+  // My decks library screen (always)
+  initMyDecks();
 }
 
 // ── P2: Copy deck button + recent decks init ─────────────────────────────────
@@ -2586,14 +2643,26 @@ async function loadSharedDeckFromUrl() {
 // ── Community decks (P8: browse recently shared public decks) ─────────────────
 
 let _communityDecks = [];
+let _communitySort  = 'recent'; // 'recent' | 'popular'
 
 async function loadCommunityDecks() {
   try {
-    const r = await apiCall('/api/shared/recent');
+    const path = _communitySort === 'popular'
+      ? '/api/shared/recent?sort=likes'
+      : '/api/shared/recent';
+    const r = await apiCall(path);
     if (!r.ok) return;
     _communityDecks = r.data?.decks || [];
     renderCommunityDecks();
   } catch (e) { /* non-fatal */ }
+}
+
+function setCommunitySort(sort) {
+  _communitySort = sort;
+  document.querySelectorAll('.community-sort-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.sort === sort);
+  });
+  loadCommunityDecks();
 }
 
 function renderCommunityDecks() {
@@ -5420,6 +5489,11 @@ function initP8() {
     showToast(`Welcome, ${username}`);
   });
 
+  // Wire community sort buttons
+  document.querySelectorAll('.community-sort-btn').forEach(btn => {
+    btn.addEventListener('click', () => setCommunitySort(btn.dataset.sort));
+  });
+
   // Load community decks
   loadCommunityDecks();
 
@@ -7488,6 +7562,15 @@ function initMoreMenu() {
     return btn;
   }
 
+  panel.appendChild(_makeItem('My decks',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+    () => {
+      _morePopover.close();
+      const btn = document.getElementById('myDecksBtn');
+      if (btn) btn.click();
+    }
+  ));
+
   panel.appendChild(_makeItem('Copy deck',
     '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
     () => {
@@ -7659,6 +7742,135 @@ function initNewDeck() {
       closeNewDeckModal();
     });
   }
+}
+
+// ── My Decks screen ───────────────────────────────────────────────────────────
+function initMyDecks() {
+  const btn     = document.getElementById('myDecksBtn');
+  const modal   = document.getElementById('myDecksModal');
+  const closeBtn = document.getElementById('myDecksClose');
+  const bodyEl  = document.getElementById('myDecksBody');
+  if (!modal || !bodyEl) return;
+
+  const COLOR_ORDER   = ['W', 'U', 'B', 'R', 'G'];
+  const FMT_LABELS    = {
+    '': '', standard: 'Standard', pioneer: 'Pioneer', modern: 'Modern',
+    legacy: 'Legacy', vintage: 'Vintage', pauper: 'Pauper',
+    commander: 'Commander', historic: 'Historic', alchemy: 'Alchemy',
+    brawl: 'Brawl', timeless: 'Timeless',
+  };
+
+  function _esc(s) {
+    return String(s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function renderLibrary() {
+    const decks = getDeckLibrary();
+    bodyEl.innerHTML = '';
+
+    // "New deck" at the top
+    const newBtn = document.createElement('button');
+    newBtn.type = 'button';
+    newBtn.className = 'my-decks-new-btn';
+    newBtn.innerHTML =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"' +
+      ' viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+      ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' +
+      ' aria-hidden="true">' +
+      '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>' +
+      '<polyline points="14 2 14 8 20 8"/>' +
+      '<line x1="12" y1="18" x2="12" y2="12"/>' +
+      '<line x1="9" y1="15" x2="15" y2="15"/>' +
+      '</svg><span>New deck</span>';
+    newBtn.addEventListener('click', () => {
+      closeMyDecks();
+      const nd = document.getElementById('newDeckBtn');
+      if (nd) nd.click();
+    });
+    bodyEl.appendChild(newBtn);
+
+    if (decks.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'my-decks-empty';
+      const p1 = document.createElement('p');
+      p1.textContent = 'No saved decks yet.';
+      const p2 = document.createElement('p');
+      p2.textContent = 'Load a decklist to save it here, or tap New deck to start.';
+      empty.appendChild(p1);
+      empty.appendChild(p2);
+      bodyEl.appendChild(empty);
+      return;
+    }
+
+    const listEl = document.createElement('div');
+    listEl.className = 'my-decks-list';
+
+    for (const deck of decks) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'my-decks-row';
+
+      const ts = deck.savedAt || deck.at || 0;
+      const dateStr = ts
+        ? new Date(ts).toLocaleDateString(undefined, {
+            month: 'short', day: 'numeric', year: 'numeric',
+          })
+        : '';
+
+      // Color pips (WUBRG order, using assets/mana/ images)
+      const colorsToShow = COLOR_ORDER.filter(c => (deck.colors || []).includes(c));
+      let colorsHtml = '';
+      if (colorsToShow.length > 0) {
+        colorsHtml = '<span class="my-decks-colors">' +
+          colorsToShow.map(c =>
+            `<img src="assets/mana/${c}.svg" alt="${c}" width="16" height="16">`
+          ).join('') +
+          '</span>';
+      }
+
+      const fmtLabel = FMT_LABELS[deck.format || ''] || '';
+      const fmtHtml = fmtLabel
+        ? `<span class="my-decks-format-chip">${_esc(fmtLabel)}</span>`
+        : '';
+      const countHtml = deck.cardCount
+        ? `<span class="my-decks-count">${deck.cardCount} cards</span>`
+        : '';
+
+      row.innerHTML =
+        `<div class="my-decks-row-top">` +
+          `<span class="my-decks-row-name">${_esc(deck.name)}</span>` +
+          (dateStr ? `<span class="my-decks-row-date">${_esc(dateStr)}</span>` : '') +
+        `</div>` +
+        `<div class="my-decks-row-bottom">` +
+          colorsHtml + fmtHtml + countHtml +
+        `</div>`;
+
+      row.addEventListener('click', () => {
+        closeMyDecks();
+        const deckInput = document.getElementById('decklistInput');
+        if (deckInput) deckInput.value = deck.text;
+        loadDeck(deck.text);
+      });
+
+      listEl.appendChild(row);
+    }
+    bodyEl.appendChild(listEl);
+  }
+
+  function openMyDecks() {
+    renderLibrary();
+    _modalStore.openModal('myDecksModal', null);
+  }
+
+  function closeMyDecks() {
+    _modalStore.closeModal();
+  }
+
+  if (btn)      btn.addEventListener('click', openMyDecks);
+  if (closeBtn) closeBtn.addEventListener('click', closeMyDecks);
+  modal.addEventListener('click', e => { if (e.target === modal) closeMyDecks(); });
 }
 
 document.addEventListener('DOMContentLoaded', initApp);

@@ -1289,6 +1289,36 @@ html.phase-6 .p6-feature { display: revert !important; }
 }
 
 
+/* ── P8: Community deck sort bar ───────────────────────────────── */
+.community-sort-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.community-sort-btns {
+  display: flex;
+  gap: 4px;
+}
+.community-sort-btn {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--dim);
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  font-size: .68rem;
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  line-height: 1.6;
+}
+.community-sort-btn.active {
+  border-color: var(--accent);
+  color: var(--accent2);
+  background: rgba(155,93,229,.12);
+}
+
 /* ── P7: Card browser panel ─────────────────────────────────────── */
 .browser-panel {
   background: var(--surface);
@@ -3896,9 +3926,165 @@ body.modal-open {
   #moreMenuBtn     { display: flex; }
   #copyBtn         { display: none !important; }
   #newDeckBtn      { display: none !important; }
+  #myDecksBtn      { display: none !important; }
   #metaBtn         { display: none !important; }
   #settingsWrapper { display: none !important; }
   #searchBtn       { display: none !important; }
+}
+
+/* ── My decks modal ────────────────────────────────────────────────────────── */
+.my-decks-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.7);
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.my-decks-modal[hidden] { display: none; }
+.my-decks-inner {
+  background: var(--surface);
+  border-radius: 20px 20px 0 0;
+  width: 100%;
+  max-width: 540px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+@media (min-width: 540px) {
+  .my-decks-modal {
+    align-items: center;
+    padding: 16px;
+  }
+  .my-decks-inner {
+    border-radius: 14px;
+    max-height: 80vh;
+  }
+}
+.my-decks-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  font-weight: 700;
+  font-size: 1rem;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.my-decks-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.my-decks-new-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--accent);
+  padding: 14px 16px;
+  font-size: 1rem;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  flex-shrink: 0;
+}
+.my-decks-new-btn:hover { background: color-mix(in srgb, var(--elevated) 80%, var(--accent)); }
+.my-decks-new-btn svg { flex-shrink: 0; }
+.my-decks-list {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.my-decks-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 16px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  width: 100%;
+  background: none;
+  font-family: inherit;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.my-decks-row:hover, .my-decks-row:focus {
+  background: var(--elevated);
+  outline: none;
+}
+.my-decks-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.my-decks-row-name {
+  font-size: 1rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.my-decks-row-date {
+  font-size: .78rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.my-decks-row-bottom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.my-decks-colors {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+.my-decks-colors img {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+.my-decks-format-chip {
+  font-size: .72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 7px;
+  color: var(--muted);
+}
+.my-decks-count {
+  font-size: .78rem;
+  color: var(--muted);
+}
+.my-decks-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 24px;
+  text-align: center;
+  flex: 1;
+}
+.my-decks-empty p {
+  color: var(--muted);
+  font-size: .95rem;
+  margin: 0;
 }
 
 /* ── More menu panel ─────────────────────────────────────────────────────── */
