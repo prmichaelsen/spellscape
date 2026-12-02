@@ -705,8 +705,12 @@ def test_chat_header_in_viewport_on_mobile_open(base_url):
 
     The bug this guards against: auto-focusing the composer on open triggered
     the iOS keyboard, which scrolled the document and pushed the chat header
-    above the visible viewport.  Fix: no auto-focus on touch devices +
-    body overflow:hidden when mobile-chat-open is active.
+    above the visible viewport.
+
+    Fix (patrickslist /ask pattern): no auto-focus on touch devices +
+    root is height 100dvh flex column with NO body scroll lock — iOS
+    resizes the layout viewport around the keyboard naturally and the
+    flex column follows.
 
     Uses WebKit when available (closest to iOS Safari focus/viewport
     behaviour); falls back to Chromium.
@@ -761,7 +765,7 @@ def test_chat_header_in_viewport_on_mobile_open(base_url):
         )
 
         # (b) After the user manually focuses the composer, the header must
-        # remain fully visible (body overflow:hidden prevents scroll-to-focus).
+        # remain fully visible (flex column + no scroll lock — header is flex-shrink:0).
         page.evaluate("() => document.getElementById('aiChatInput')?.focus()")
         page.wait_for_timeout(200)
 
