@@ -1,14 +1,21 @@
 """
 Regression guard: app.js and styles.css must be loaded with ?v=<hex-hash>
-query strings in index.html, and sw.js CACHE_NAME must carry the same hash,
-where the hash is the sha256 of each file's content. This ensures browsers
+query strings in index.html, and sw.js CACHE_NAME must carry a combined hash
+of all JS modules cached by the service worker.  This ensures browsers
 re-fetch files when they change rather than serving stale versions from cache.
+
+CACHE_NAME is derived from the combined sha256 of:
+  app.js, js/api.js, js/main.js, js/desktop/shell.js,
+  js/desktop/views/account.js, js/desktop/views/deck.js,
+  js/desktop/views/search.js, js/desktop/views/mydecks.js,
+  js/desktop/views/community.js
+(files that don't exist are skipped, matching bump-assets.sh 2>/dev/null)
 
 Fails if:
 - ?v= is missing from either asset reference
 - ?v= is a constant like 'new' or 'new-deck' (a known regression)
 - ?v= does not match the sha256 of the actual file
-- sw.js CACHE_NAME version does not match the app.js hash
+- sw.js CACHE_NAME does not match the combined JS-modules hash
 
 This test is run by the pre-push hook before every push to origin.
 To fix a failure: run scripts/bump-assets.sh, git add index.html sw.js,
@@ -83,8 +90,37 @@ def test_styles_css_cache_key():
     )
 
 
+def _sw_combined_hash(length: int = 8) -> str:
+    """
+    Compute the same combined hash that bump-assets.sh uses for SW_HASH.
+
+    Concatenates the content of every JS module the service worker caches
+    and returns the first `length` hex chars of the sha256. Files that
+    don't exist are skipped (matches the 2>/dev/null in the shell script).
+    """
+    JS_MODULES = [
+        "app.js",
+        "js/api.js",
+        "js/main.js",
+        "js/desktop/shell.js",
+        "js/desktop/views/account.js",
+        "js/desktop/views/deck.js",
+        "js/desktop/views/search.js",
+        "js/desktop/views/mydecks.js",
+        "js/desktop/views/community.js",
+    ]
+    h = hashlib.sha256()
+    for rel in JS_MODULES:
+        p = os.path.join(REPO_ROOT, rel)
+        if os.path.exists(p):
+            with open(p, "rb") as fh:
+                for chunk in iter(lambda: fh.read(65536), b""):
+                    h.update(chunk)
+    return h.hexdigest()[:length]
+
+
 def test_sw_js_cache_name():
-    """sw.js CACHE_NAME carries the app.js content hash."""
+    """sw.js CACHE_NAME carries the combined hash of all cached JS modules."""
     path = os.path.join(REPO_ROOT, "sw.js")
     with open(path, "r", encoding="utf-8") as f:
         src = f.read()
@@ -98,9 +134,9 @@ def test_sw_js_cache_name():
         "Run scripts/bump-assets.sh to fix."
     )
 
-    expected = _sha256_prefix(os.path.join(REPO_ROOT, "app.js"))
+    expected = _sw_combined_hash()
     assert param == expected, (
         f"sw.js CACHE_NAME spellscape-v{param} does not match "
-        f"app.js content hash {expected}. "
+        f"combined JS-modules hash {expected}. "
         "Run scripts/bump-assets.sh to fix."
     )
