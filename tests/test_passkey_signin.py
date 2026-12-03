@@ -60,14 +60,26 @@ def _add_virtual_authenticator(page):
 
 
 def _navigate_to_account(page, base_url=LIVE_URL):
-    """Load page, wait for desktop shell, navigate to Account view."""
+    """Load page, wait for desktop shell to fully initialise, navigate to Account view.
+
+    The shell's mount() is async: it awaits getSession() before calling _initViews()
+    and _navigate().  The DOM element #desktopShell appears as soon as _buildLayout()
+    runs, which is BEFORE the async init completes.  Clicking a nav button before
+    _initViews() runs means the click is a no-op and the account view never renders.
+
+    window.__desktopShell is set by the exported mount() AFTER shell.mount() fully
+    resolves, so waiting for it guarantees _initViews() has run.
+    """
     page.goto(base_url)
-    # Wait for the desktop shell to mount
-    page.wait_for_selector("#desktopShell", state="visible", timeout=20_000)
+    # Wait for the shell to be FULLY initialised (not just the DOM element)
+    page.wait_for_function(
+        "() => !!(window.__desktopShell)",
+        timeout=30_000,
+    )
     # Click the Account nav item — shell uses data-view on nav buttons
     page.click('[data-view="account"]')
     # Wait for sign-in form
-    page.wait_for_selector(".dsv-auth-passkey-btn", state="visible", timeout=10_000)
+    page.wait_for_selector(".dsv-auth-passkey-btn", state="visible", timeout=15_000)
 
 
 def _register_account(page, username, password="TestPass123!"):
