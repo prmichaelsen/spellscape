@@ -804,6 +804,67 @@
   gap: 8px;
 }
 
+/* ── New deck modal ──────────────────────────────────────────── */
+
+.dsv-new-deck-modal {
+  gap: 14px;
+}
+
+.dsv-nd-field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: .84rem;
+  color: var(--dim);
+}
+
+.dsv-nd-input,
+.dsv-nd-select,
+.dsv-nd-textarea {
+  font-size: 16px; /* must stay >= 16px — prevents iOS Safari autozoom */
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  padding: 7px 10px;
+  width: 100%;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.dsv-nd-input:focus,
+.dsv-nd-select:focus,
+.dsv-nd-textarea:focus {
+  border-color: var(--accent);
+}
+
+.dsv-nd-textarea {
+  resize: vertical;
+  min-height: 72px;
+  font-family: inherit;
+}
+
+.dsv-nd-ai-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.dsv-nd-generate-btn {
+  align-self: flex-start;
+}
+
+.dsv-nd-status {
+  font-size: .84rem;
+  color: var(--dim);
+  padding: 4px 0;
+}
+
+.dsv-nd-status-error { color: var(--error, #e55); }
+.dsv-nd-status-ok    { color: var(--accent); }
+
 /* ── Search view ─────────────────────────────────────────────── */
 
 .dsv-search {

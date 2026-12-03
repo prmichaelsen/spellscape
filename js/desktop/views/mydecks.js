@@ -12,10 +12,10 @@
 
 'use strict';
 
-import { loadCloudDecks, deleteCloudDeck, saveCloudDeck } from '../../api.js';
-import { parseDecklist }                                   from '../../parser.js';
-import { fetchAllCards }                                   from '../../api.js';
-import { manaSymbol }                                      from '../../cards.js';
+import { loadCloudDecks, deleteCloudDeck, saveCloudDeck, aiGenerateDeck } from '../../api.js';
+import { parseDecklist }                                                    from '../../parser.js';
+import { fetchAllCards }                                                     from '../../api.js';
+import { manaSymbol }                                                        from '../../cards.js';
 
 export class MyDecksView {
   constructor(shell) {
@@ -401,25 +401,216 @@ export class MyDecksView {
     }
   }
 
-  async _newDeck() {
-    // Show a simple inline new-deck form
-    const name = prompt('New deck name:', 'Untitled deck');
-    if (name === null) return;
-    const format = prompt('Format (optional):', '');
-    try {
-      const r = await saveCloudDeck({
-        name:     name || 'Untitled deck',
-        format:   format || '',
-        decklist: 'Deck\n',
-        colors:   [],
-      });
-      if (r.id) {
-        this._decks.unshift(r);
-        this.shell.refreshMyDecksBadge(this._decks.length);
-        this._applyFilters();
-      }
-    } catch (err) {
-      alert('Error creating deck: ' + err.message);
+  _newDeck() {
+    // Build a modal dialog for creating a deck (empty or AI-generated).
+    const backdrop = document.createElement('div');
+    backdrop.className = 'dsv-modal-backdrop';
+
+    const modal = document.createElement('div');
+    modal.className   = 'dsv-modal dsv-new-deck-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'New deck');
+
+    // ── Title ────────────────────────────────────────────────────────────────
+    const title = document.createElement('div');
+    title.className   = 'dsv-modal-title';
+    title.textContent = 'New deck';
+
+    // ── Deck name ────────────────────────────────────────────────────────────
+    const nameLabel = document.createElement('label');
+    nameLabel.className = 'dsv-nd-field-label';
+    nameLabel.textContent = 'Deck name';
+    const nameInput = document.createElement('input');
+    nameInput.type        = 'text';
+    nameInput.className   = 'dsv-nd-input';
+    nameInput.value       = 'Untitled deck';
+    nameInput.maxLength   = 200;
+    nameInput.setAttribute('autocomplete', 'off');
+    nameLabel.appendChild(nameInput);
+
+    // ── Format ───────────────────────────────────────────────────────────────
+    const fmtLabel = document.createElement('label');
+    fmtLabel.className  = 'dsv-nd-field-label';
+    fmtLabel.textContent = 'Format';
+    const fmtSel = document.createElement('select');
+    fmtSel.className = 'dsv-nd-select';
+    for (const [v, l] of [
+      ['', 'Any'], ['standard', 'Standard'], ['pioneer', 'Pioneer'],
+      ['modern', 'Modern'], ['commander', 'Commander'],
+    ]) {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = l;
+      fmtSel.appendChild(o);
     }
+    fmtLabel.appendChild(fmtSel);
+
+    // ── AI section (toggled by Generate with AI button) ──────────────────────
+    const aiSection = document.createElement('div');
+    aiSection.className = 'dsv-nd-ai-section';
+    aiSection.hidden    = true;
+
+    const aiDescLabel = document.createElement('label');
+    aiDescLabel.className  = 'dsv-nd-field-label';
+    aiDescLabel.textContent = 'Describe your deck';
+    const aiDesc = document.createElement('textarea');
+    aiDesc.className   = 'dsv-nd-textarea';
+    aiDesc.placeholder = 'e.g. Mono-red aggro with burn spells and 1-drops';
+    aiDesc.rows        = 3;
+    aiDesc.maxLength   = 500;
+    aiDescLabel.appendChild(aiDesc);
+
+    const aiStatus = document.createElement('div');
+    aiStatus.className = 'dsv-nd-status';
+    aiStatus.hidden    = true;
+
+    const aiGenerateBtn = document.createElement('button');
+    aiGenerateBtn.className   = 'btn-primary dsv-nd-generate-btn';
+    aiGenerateBtn.textContent = 'Generate';
+
+    aiSection.append(aiDescLabel, aiStatus, aiGenerateBtn);
+
+    // ── Generated decklist (hidden until generated) ──────────────────────────
+    let _generatedDecklist = null;
+
+    // ── Action buttons ───────────────────────────────────────────────────────
+    const actions = document.createElement('div');
+    actions.className = 'dsv-modal-actions';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.className   = 'btn-ghost';
+    cancelBtn.textContent = 'Cancel';
+
+    const aiBtn = document.createElement('button');
+    aiBtn.className   = 'btn-ghost';
+    aiBtn.textContent = 'Generate with AI';
+
+    const createBtn = document.createElement('button');
+    createBtn.className   = 'btn-primary';
+    createBtn.textContent = 'Create empty deck';
+
+    actions.append(cancelBtn, aiBtn, createBtn);
+
+    // ── Assemble ─────────────────────────────────────────────────────────────
+    modal.append(title, nameLabel, fmtLabel, aiSection, actions);
+    backdrop.appendChild(modal);
+    document.body.appendChild(backdrop);
+    nameInput.focus();
+    nameInput.select();
+
+    // ── Close helper ─────────────────────────────────────────────────────────
+    const close = () => document.body.removeChild(backdrop);
+    cancelBtn.addEventListener('click', close);
+    backdrop.addEventListener('click', e => { if (e.target === backdrop) close(); });
+
+    // ── Toggle AI section ────────────────────────────────────────────────────
+    aiBtn.addEventListener('click', () => {
+      const showing = !aiSection.hidden;
+      aiSection.hidden = showing;
+      aiBtn.textContent = showing ? 'Generate with AI' : 'Hide AI';
+      if (!showing) aiDesc.focus();
+    });
+
+    // ── AI generate ──────────────────────────────────────────────────────────
+    aiGenerateBtn.addEventListener('click', async () => {
+      const description = aiDesc.value.trim();
+      if (!description) {
+        aiStatus.textContent = 'Please describe the deck you want.';
+        aiStatus.className   = 'dsv-nd-status dsv-nd-status-error';
+        aiStatus.hidden      = false;
+        return;
+      }
+
+      aiGenerateBtn.disabled = true;
+      createBtn.disabled     = true;
+      aiStatus.textContent   = 'Generating your deck... (this takes ~15 seconds)';
+      aiStatus.className     = 'dsv-nd-status';
+      aiStatus.hidden        = false;
+
+      try {
+        const r = await aiGenerateDeck(description, fmtSel.value);
+        if (r.error) {
+          aiStatus.textContent = r.error;
+          aiStatus.className   = 'dsv-nd-status dsv-nd-status-error';
+          aiGenerateBtn.disabled = false;
+          createBtn.disabled     = false;
+          return;
+        }
+        if (!r.mainboard || r.mainboard.length === 0) {
+          aiStatus.textContent = 'AI could not generate a deck. Try rephrasing.';
+          aiStatus.className   = 'dsv-nd-status dsv-nd-status-error';
+          aiGenerateBtn.disabled = false;
+          createBtn.disabled     = false;
+          return;
+        }
+
+        // Build Arena decklist text
+        let deckText = 'Deck\n';
+        for (const card of r.mainboard) {
+          deckText += `${card.count} ${card.name}\n`;
+        }
+        if (r.sideboard && r.sideboard.length > 0) {
+          deckText += '\nSideboard\n';
+          for (const card of r.sideboard) {
+            deckText += `${card.count} ${card.name}\n`;
+          }
+        }
+        _generatedDecklist = deckText;
+
+        // Pre-fill name from AI suggestion
+        if (r.name) {
+          nameInput.value = r.name;
+        }
+
+        aiStatus.textContent = 'Deck generated. Edit the name above, then click Create deck.';
+        aiStatus.className   = 'dsv-nd-status dsv-nd-status-ok';
+        createBtn.textContent = 'Create deck';
+        aiGenerateBtn.disabled = false;
+        createBtn.disabled     = false;
+        nameInput.focus();
+        nameInput.select();
+      } catch (err) {
+        aiStatus.textContent = 'Network error. Try again.';
+        aiStatus.className   = 'dsv-nd-status dsv-nd-status-error';
+        aiGenerateBtn.disabled = false;
+        createBtn.disabled     = false;
+      }
+    });
+
+    // ── Create deck ──────────────────────────────────────────────────────────
+    createBtn.addEventListener('click', async () => {
+      const name = nameInput.value.trim() || 'Untitled deck';
+      createBtn.disabled = true;
+      cancelBtn.disabled = true;
+      try {
+        const r = await saveCloudDeck({
+          name,
+          format:   fmtSel.value,
+          decklist: _generatedDecklist ?? 'Deck\n',
+          colors:   [],
+        });
+        if (r.error) {
+          // Show error without closing
+          aiStatus.textContent = r.error || 'Failed to create deck.';
+          aiStatus.className   = 'dsv-nd-status dsv-nd-status-error';
+          aiStatus.hidden      = false;
+          createBtn.disabled = false;
+          cancelBtn.disabled = false;
+          return;
+        }
+        close();
+        if (r.id) {
+          this._decks.unshift(r);
+          this.shell.refreshMyDecksBadge(this._decks.length);
+          this._applyFilters();
+        }
+      } catch (err) {
+        aiStatus.textContent = 'Error creating deck: ' + (err.message || 'unknown error');
+        aiStatus.className   = 'dsv-nd-status dsv-nd-status-error';
+        aiStatus.hidden      = false;
+        createBtn.disabled = false;
+        cancelBtn.disabled = false;
+      }
+    });
   }
 }

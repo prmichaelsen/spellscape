@@ -294,9 +294,9 @@ export async function aiChatSend(messages, deckText, format) {
   });
 }
 
-/** AI deck generation. Returns { decklist, description, usage } */
+/** AI deck generation. Returns { name, mainboard, sideboard, usage, ... } */
 export async function aiGenerateDeck(description, format) {
-  return apiCall('/api/ai/deck', {
+  return apiCall('/api/ai/generate-deck', {
     method: 'POST',
     body:   { description, format },
   });
