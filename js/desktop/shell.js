@@ -72,10 +72,30 @@ const NAV_ITEMS = [
               <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
             </svg>`,
     children: [
-      { id: 'community-popular', label: 'Popular' },
-      { id: 'community-recent',  label: 'Recent'  },
-      { id: 'community-meta',    label: 'Meta'    },
-      { id: 'community-search',  label: 'Search'  },
+      { id: 'community-popular', label: 'Popular',
+        icon: `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 21s-7-4.4-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.6-9.5 9-9.5 9z"/>
+        </svg>` },
+      { id: 'community-recent',  label: 'Recent',
+        icon: `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3 2"/>
+        </svg>` },
+      { id: 'community-meta',    label: 'Meta',
+        icon: `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 1 1-3 3"/>
+        </svg>` },
+      { id: 'community-search',  label: 'Search',
+        icon: `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20 20l-3.5-3.5"/>
+        </svg>` },
     ],
   },
 ];
@@ -220,7 +240,10 @@ export class DesktopShell {
           const cbtn = document.createElement('button');
           cbtn.className = 'ds-nav-sub-btn';
           cbtn.dataset.view = child.id;
-          cbtn.textContent  = child.label;
+          cbtn.innerHTML = `
+            <span class="ds-nav-sub-icon">${child.icon || ''}</span>
+            <span>${child.label}</span>
+          `;
           cbtn.addEventListener('click', () => this._navigate(child.id));
           cli.appendChild(cbtn);
           sub.appendChild(cli);

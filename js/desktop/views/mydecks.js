@@ -25,6 +25,7 @@ export class MyDecksView {
     this._sortDir = 'desc';
     this._colorFilter  = new Set();
     this._formatFilter = '';
+    this._nameQuery    = '';
   }
 
   render() {
@@ -76,6 +77,11 @@ export class MyDecksView {
         if (on) this._colorFilter.delete(sym); else this._colorFilter.add(sym);
         pip.classList.toggle('active', !on);
         pip.setAttribute('aria-pressed', String(!on));
+        // Dim inactive pips when any filter is active
+        const hasActive = this._colorFilter.size > 0;
+        colorPips.querySelectorAll('.dsv-color-pip').forEach(p => {
+          p.style.opacity = (hasActive && !p.classList.contains('active')) ? '0.45' : '';
+        });
         this._applyFilters();
       });
       colorPips.appendChild(pip);
@@ -97,7 +103,27 @@ export class MyDecksView {
       this._applyFilters();
     });
 
-    filterBar.append(colorPips, fmtSel);
+    // Name search filter
+    const nameFilterWrap = document.createElement('label');
+    nameFilterWrap.className = 'dsv-mydecks-name-filter-wrap';
+    nameFilterWrap.setAttribute('aria-label', 'Filter decks by name');
+    nameFilterWrap.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+      viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+    </svg>`;
+    this._nameFilterInput = document.createElement('input');
+    this._nameFilterInput.type        = 'text';
+    this._nameFilterInput.placeholder = 'Filter decks';
+    this._nameFilterInput.className   = 'dsv-mydecks-name-filter';
+    this._nameFilterInput.setAttribute('autocomplete', 'off');
+    this._nameFilterInput.addEventListener('input', () => {
+      this._nameQuery = this._nameFilterInput.value.trim().toLowerCase();
+      this._applyFilters();
+    });
+    nameFilterWrap.appendChild(this._nameFilterInput);
+
+    filterBar.append(colorPips, fmtSel, nameFilterWrap);
     this._root.appendChild(filterBar);
 
     // Status line
@@ -184,6 +210,11 @@ export class MyDecksView {
 
   _applyFilters() {
     let decks = [...this._decks];
+
+    // Name filter
+    if (this._nameQuery) {
+      decks = decks.filter(d => (d.name || '').toLowerCase().includes(this._nameQuery));
+    }
 
     // Color filter: deck must contain ALL selected
     if (this._colorFilter.size > 0) {
@@ -317,18 +348,19 @@ export class MyDecksView {
   }
 
   _updateSortIcons() {
+    const UP_SVG   = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+    const DOWN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+    const BOTH_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 9 5-5 5 5"/><path d="m7 15 5 5 5-5"/></svg>`;
     this._table?.querySelectorAll('.dsv-sort-icon').forEach(icon => {
-      const col     = icon.dataset.sort;
+      const col      = icon.dataset.sort;
       const isActive = col === this._sort;
-      const isAsc   = this._sortDir === 'asc';
+      const isAsc    = this._sortDir === 'asc';
       if (isActive) {
-        icon.textContent = isAsc ? ' ▲' : ' ▼'; // up/down triangle
-        icon.style.opacity = '1';
-        icon.style.fontWeight = 'bold';
+        icon.innerHTML       = isAsc ? UP_SVG : DOWN_SVG;
+        icon.style.opacity   = '1';
       } else {
-        icon.textContent = ' ▲▼'; // faded both
-        icon.style.opacity = '0.35';
-        icon.style.fontWeight = 'normal';
+        icon.innerHTML       = BOTH_SVG;
+        icon.style.opacity   = '0.35';
       }
     });
   }

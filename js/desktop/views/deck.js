@@ -327,29 +327,67 @@ export class DeckView {
     searchWrap.appendChild(this._filterSearch);
     bar.appendChild(searchWrap);
 
-    // Color filter pips (W U B R G + C + M)
-    const colors = document.createElement('div');
-    colors.className = 'dsv-color-pips';
-
-    for (const sym of ['W', 'U', 'B', 'R', 'G']) {
+    // Color pips W U B R G C M
+    const pipsEl = document.createElement('div');
+    pipsEl.className = 'dsv-color-pips';
+    const COLOR_NAMES = { W:'White', U:'Blue', B:'Black', R:'Red', G:'Green', C:'Colorless', M:'Multicolor' };
+    for (const sym of ['W','U','B','R','G','C','M']) {
       const pip = document.createElement('button');
       pip.className = `dsv-color-pip color-pip-${sym.toLowerCase()}`;
       pip.dataset.color = sym;
-      pip.setAttribute('aria-label', sym);
+      pip.setAttribute('aria-label', COLOR_NAMES[sym]);
       pip.setAttribute('aria-pressed', 'false');
-      pip.setAttribute('title', { W:'White', U:'Blue', B:'Black', R:'Red', G:'Green' }[sym]);
-      const img = manaSymbol(sym, 'sm');
-      pip.appendChild(img);
+      pip.appendChild(manaSymbol(sym, 'sm'));
       pip.addEventListener('click', () => {
         const active = this._colors.has(sym);
-        if (active) { this._colors.delete(sym); pip.setAttribute('aria-pressed', 'false'); }
-        else        { this._colors.add(sym);    pip.setAttribute('aria-pressed', 'true');  }
+        if (active) { this._colors.delete(sym); pip.setAttribute('aria-pressed','false'); }
+        else        { this._colors.add(sym);    pip.setAttribute('aria-pressed','true'); }
         pip.classList.toggle('active', !active);
+        this._updatePipOpacity(pipsEl);
         this._applyFilters();
       });
-      colors.appendChild(pip);
+      pipsEl.appendChild(pip);
     }
-    bar.appendChild(colors);
+    bar.appendChild(pipsEl);
+
+    // Land button with 8-toggle popover
+    const landWrap = document.createElement('div');
+    landWrap.className = 'dsv-land-wrap';
+    const landBtn = document.createElement('button');
+    landBtn.className = 'dsv-land-btn';
+    landBtn.setAttribute('aria-label', 'Land types');
+    landBtn.setAttribute('aria-expanded', 'false');
+    landBtn.appendChild(manaSymbol('Land', 'sm'));
+    const landPop = document.createElement('div');
+    landPop.className = 'dsv-land-popover';
+    landPop.hidden = true;
+    for (const sym of ['W','U','B','R','G','C','M','Land']) {
+      const tog = document.createElement('button');
+      tog.className = `dsv-land-toggle dsv-color-pip color-pip-${sym.toLowerCase()}`;
+      tog.setAttribute('aria-label', sym);
+      tog.setAttribute('aria-pressed', 'false');
+      tog.appendChild(manaSymbol(sym, 'sm'));
+      tog.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const on = tog.classList.toggle('active');
+        tog.setAttribute('aria-pressed', String(on));
+        this._applyFilters();
+      });
+      landPop.appendChild(tog);
+    }
+    landBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      landPop.hidden = !landPop.hidden;
+      landBtn.setAttribute('aria-expanded', String(!landPop.hidden));
+    });
+    document.addEventListener('click', () => {
+      if (!landPop.hidden) {
+        landPop.hidden = true;
+        landBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+    landWrap.append(landBtn, landPop);
+    bar.appendChild(landWrap);
 
     // Format select
     this._formatSelect = document.createElement('select');
@@ -370,7 +408,40 @@ export class DeckView {
     });
     bar.appendChild(this._formatSelect);
 
+    // Filters button with active-count badge
+    this._filtersBadgeEl = document.createElement('span');
+    this._filtersBadgeEl.className = 'dsv-filters-badge';
+    this._filtersBadgeEl.hidden = true;
+    const filtersBtn = document.createElement('button');
+    filtersBtn.className = 'btn-ghost dsv-filters-btn';
+    filtersBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+      viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/>
+      <line x1="11" y1="18" x2="13" y2="18"/>
+    </svg><span>Filters</span>`;
+    filtersBtn.appendChild(this._filtersBadgeEl);
+    bar.appendChild(filtersBtn);
+
+    // AI button (star / sparkle icon)
+    const aiFbtn = document.createElement('button');
+    aiFbtn.className = 'btn-ghost dsv-ai-filter-btn';
+    aiFbtn.setAttribute('aria-label', 'AI');
+    aiFbtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+      viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
+    </svg><span>AI</span>`;
+    bar.appendChild(aiFbtn);
+
     return bar;
+  }
+
+  _updatePipOpacity(container) {
+    const hasActive = this._colors.size > 0;
+    container.querySelectorAll('.dsv-color-pip').forEach(pip => {
+      pip.style.opacity = (hasActive && !pip.classList.contains('active')) ? '0.45' : '';
+    });
   }
 
   _applyFilters() {
@@ -591,78 +662,165 @@ export class DeckView {
     const el    = document.createElement('div');
     el.className = 'dsv-stats-panel';
 
+    // Header: "Deck stats" title + close button
+    const statsHdr = document.createElement('div');
+    statsHdr.className = 'dsv-stats-hdr';
+    const statsTitle = document.createElement('span');
+    statsTitle.className = 'dsv-stats-hdr-title';
+    statsTitle.textContent = 'Deck stats';
     const closeBtn = document.createElement('button');
     closeBtn.className = 'dsv-stats-close btn-ghost';
+    closeBtn.setAttribute('aria-label', 'Close stats');
     closeBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
       viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
     </svg>`;
-    closeBtn.setAttribute('aria-label', 'Close stats');
     closeBtn.addEventListener('click', () => this.shell.closeStats());
-    el.appendChild(closeBtn);
+    statsHdr.append(statsTitle, closeBtn);
+    el.appendChild(statsHdr);
 
-    const rows = [
-      ['Avg. mana value', stats.avgMv],
-      ['Lands',           `${stats.landCount} — ${stats.landAdvice}`],
-      ['Est. price',      `$${stats.estimatedPrice}`],
+    // 3 stat tiles: AVG MV, LANDS, PRICE
+    const tiles = document.createElement('div');
+    tiles.className = 'dsv-stat-tiles';
+
+    const tileData = [
+      { label: 'AVG MV',  value: stats.avgMv,            advice: null },
+      { label: 'LANDS',   value: stats.landCount,         advice: stats.landAdvice },
+      { label: 'PRICE',   value: `$${stats.estimatedPrice}`, advice: null },
     ];
-    const table = document.createElement('div');
-    table.className = 'dsv-stats-table';
-    for (const [k, v] of rows) {
-      const row = document.createElement('div');
-      row.className = 'dsv-stats-row';
-      row.innerHTML = `<span class="dsv-stats-key">${k}</span>
-                       <span class="dsv-stats-val">${v}</span>`;
-      table.appendChild(row);
+    for (const { label, value, advice } of tileData) {
+      const tile = document.createElement('div');
+      tile.className = 'dsv-stat-tile';
+      const lbl = document.createElement('div');
+      lbl.className = 'dsv-stat-tile-label';
+      lbl.textContent = label;
+      const val = document.createElement('div');
+      val.className = 'dsv-stat-tile-value';
+      val.textContent = String(value);
+      tile.append(lbl, val);
+      if (advice) {
+        const adv = document.createElement('div');
+        adv.className = 'dsv-stat-tile-advice';
+        adv.textContent = advice;
+        tile.appendChild(adv);
+      }
+      tiles.appendChild(tile);
     }
-    el.appendChild(table);
+    el.appendChild(tiles);
 
     // Mana curve
+    const curveSection = document.createElement('div');
+    curveSection.className = 'dsv-stats-section';
+    const curveLbl = document.createElement('div');
+    curveLbl.className = 'dsv-stats-section-label';
+    curveLbl.textContent = 'Mana curve';
+    curveSection.appendChild(curveLbl);
+
     const curveEl = document.createElement('div');
-    curveEl.className = 'dsv-curve';
+    curveEl.className = 'dsv-curve-wrap';
+    const curveInner = document.createElement('div');
+    curveInner.className = 'dsv-curve';
     const maxBar = Math.max(1, ...Object.values(stats.curve));
     for (const [mv, cnt] of Object.entries(stats.curve)) {
       if (!cnt) continue;
+      const col = document.createElement('div');
+      col.className = 'dsv-curve-col';
+      const countLbl = document.createElement('div');
+      countLbl.className = 'dsv-curve-cnt';
+      countLbl.textContent = cnt;
       const bar = document.createElement('div');
-      bar.className = 'dsv-curve-bar-wrap';
-      const barInner = document.createElement('div');
-      barInner.className = 'dsv-curve-bar';
-      barInner.style.height = `${Math.round((cnt / maxBar) * 80)}px`;
+      bar.className = 'dsv-curve-bar';
+      bar.style.height = `${Math.round((cnt / maxBar) * 100)}px`;
       const lbl = document.createElement('div');
-      lbl.className   = 'dsv-curve-lbl';
+      lbl.className = 'dsv-curve-label';
       lbl.textContent = mv;
-      bar.append(barInner, lbl);
-      curveEl.appendChild(bar);
+      col.append(countLbl, bar, lbl);
+      curveInner.appendChild(col);
     }
-    el.appendChild(curveEl);
+    curveEl.appendChild(curveInner);
+    curveSection.appendChild(curveEl);
+    el.appendChild(curveSection);
 
     // Type breakdown
-    const typeEl = document.createElement('div');
-    typeEl.className = 'dsv-stats-types';
+    const typeSection = document.createElement('div');
+    typeSection.className = 'dsv-stats-section';
+    const typeLbl = document.createElement('div');
+    typeLbl.className = 'dsv-stats-section-label';
+    typeLbl.textContent = 'Types';
+    typeSection.appendChild(typeLbl);
+    const totalCards = mainEntries.reduce((s, e) => s + e.qty, 0);
+    const typeList = document.createElement('div');
+    typeList.className = 'dsv-stats-type-list';
     for (const [type, cnt] of Object.entries(stats.typeCounts)) {
       if (!cnt) continue;
       const row = document.createElement('div');
       row.className = 'dsv-stats-type-row';
-      row.innerHTML = `<span>${type}</span><span>${cnt}</span>`;
-      typeEl.appendChild(row);
+      const name = document.createElement('span');
+      name.className = 'dsv-stats-type-name';
+      name.textContent = type;
+      const bar = document.createElement('div');
+      bar.className = 'dsv-stats-type-bar';
+      bar.style.width = `${Math.round((cnt / (totalCards || 1)) * 100)}px`;
+      const count = document.createElement('span');
+      count.className = 'dsv-stats-type-count';
+      count.textContent = cnt;
+      row.append(name, bar, count);
+      typeList.appendChild(row);
     }
-    el.appendChild(typeEl);
+    typeSection.appendChild(typeList);
+    el.appendChild(typeSection);
 
-    // Color counts
-    const colorEl = document.createElement('div');
-    colorEl.className = 'dsv-stats-colors';
+    // Colors
+    const colorSection = document.createElement('div');
+    colorSection.className = 'dsv-stats-section';
+    const colorLbl = document.createElement('div');
+    colorLbl.className = 'dsv-stats-section-label';
+    colorLbl.textContent = 'Colors';
+    colorSection.appendChild(colorLbl);
+    const colorRow = document.createElement('div');
+    colorRow.className = 'dsv-stats-colors';
     for (const [sym, cnt] of Object.entries(stats.colorCounts)) {
       if (!cnt) continue;
-      const wrap = document.createElement('div');
-      wrap.className = 'dsv-stats-color';
-      const img = manaSymbol(sym, 'sm');
-      const c   = document.createElement('span');
+      const item = document.createElement('span');
+      item.className = 'dsv-stats-color-item';
+      item.append(manaSymbol(sym, 'sm'));
+      const c = document.createElement('span');
       c.textContent = cnt;
-      wrap.append(img, c);
-      colorEl.appendChild(wrap);
+      item.appendChild(c);
+      colorRow.appendChild(item);
     }
-    el.appendChild(colorEl);
+    colorSection.appendChild(colorRow);
+    el.appendChild(colorSection);
+
+    // Legality section
+    const LEGAL_FORMATS = ['standard','pioneer','modern','legacy','commander','historic','timeless'];
+    const legalitySection = document.createElement('div');
+    legalitySection.className = 'dsv-stats-section';
+    const legalityLbl = document.createElement('div');
+    legalityLbl.className = 'dsv-stats-section-label';
+    legalityLbl.textContent = 'Legality';
+    legalitySection.appendChild(legalityLbl);
+    const legalityRow = document.createElement('div');
+    legalityRow.className = 'dsv-stats-legality-row';
+    for (const fmt of LEGAL_FORMATS) {
+      let illegal = false;
+      for (const entry of mainEntries) {
+        const card = this._cardMap.get(entry.name.toLowerCase());
+        if (!card?.legalities) continue;
+        if (card.legalities[fmt] && card.legalities[fmt] !== 'legal') {
+          illegal = true; break;
+        }
+      }
+      const badge = document.createElement('span');
+      badge.className = illegal
+        ? 'dsv-legality-badge dsv-legality-illegal'
+        : 'dsv-legality-badge dsv-legality-legal';
+      badge.textContent = fmt.charAt(0).toUpperCase() + fmt.slice(1);
+      legalityRow.appendChild(badge);
+    }
+    legalitySection.appendChild(legalityRow);
+    el.appendChild(legalitySection);
 
     this.shell.openStats(el);
   }
@@ -670,49 +828,339 @@ export class DeckView {
   // ── Export ─────────────────────────────────────────────────────────────────
 
   _openExport(deck) {
-    // Simple export modal — Arena text format
+    const backdrop = document.createElement('div');
+    backdrop.className = 'ds-modal-backdrop';
+    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) backdrop.remove(); });
+
     const modal = document.createElement('div');
-    modal.className = 'ds-modal-backdrop';
+    modal.className = 'ds-modal ds-export-modal';
 
-    const inner = document.createElement('div');
-    inner.className = 'ds-modal';
-
-    const header = document.createElement('div');
-    header.className = 'ds-modal-header';
-    header.innerHTML = `<span>Export deck</span>`;
-
+    // Header
+    const hdr = document.createElement('div');
+    hdr.className = 'ds-modal-header';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'ds-modal-title';
+    titleEl.textContent = 'Export deck';
     const closeBtn = document.createElement('button');
-    closeBtn.className = 'bmc-close';
+    closeBtn.className = 'btn-ghost ds-modal-close';
     closeBtn.setAttribute('aria-label', 'Close');
     closeBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
       viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
     </svg>`;
-    closeBtn.addEventListener('click', () => modal.remove());
-    header.appendChild(closeBtn);
+    closeBtn.addEventListener('click', () => backdrop.remove());
+    hdr.append(titleEl, closeBtn);
+    modal.appendChild(hdr);
 
-    const textarea = document.createElement('textarea');
-    textarea.className   = 'ds-export-textarea';
-    textarea.rows        = 20;
-    textarea.readOnly    = true;
-    textarea.value       = deck.text || serializeDecklist(deck.parsed);
+    // Tab bar
+    const tabBar = document.createElement('div');
+    tabBar.className = 'ds-export-tabs';
+    const tabContent = document.createElement('div');
+    tabContent.className = 'ds-export-tab-content';
+
+    let currentTab = 'Image';
+    const TABS = ['Image', 'Text', 'Share link'];
+
+    const renderTabContent = (tab) => {
+      tabContent.innerHTML = '';
+      if (tab === 'Image')       tabContent.appendChild(this._buildExportImageTab(deck));
+      else if (tab === 'Text')   tabContent.appendChild(this._buildExportTextTab(deck));
+      else                       tabContent.appendChild(this._buildExportShareTab(deck));
+    };
+
+    for (const tab of TABS) {
+      const btn = document.createElement('button');
+      btn.className = `ds-export-tab-btn${tab === currentTab ? ' active' : ''}`;
+      btn.textContent = tab;
+      btn.dataset.tab = tab;
+      btn.addEventListener('click', () => {
+        currentTab = tab;
+        tabBar.querySelectorAll('.ds-export-tab-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.tab === tab);
+        });
+        renderTabContent(tab);
+      });
+      tabBar.appendChild(btn);
+    }
+
+    modal.append(tabBar, tabContent);
+    backdrop.appendChild(modal);
+    document.body.appendChild(backdrop);
+    renderTabContent(currentTab);
+  }
+
+  _buildExportImageTab(deck) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ds-export-image-wrap';
+
+    // Layout toggle row: Stacked | Grid
+    const layoutRow = document.createElement('div');
+    layoutRow.className = 'ds-export-layout-row';
+
+    let _layout = 'stacked';
+    const stackedBtn = document.createElement('button');
+    stackedBtn.className = 'ds-layout-btn active';
+    stackedBtn.setAttribute('aria-pressed', 'true');
+    stackedBtn.textContent = 'Stacked';
+    const gridBtn = document.createElement('button');
+    gridBtn.className = 'ds-layout-btn';
+    gridBtn.setAttribute('aria-pressed', 'false');
+    gridBtn.textContent = 'Grid';
+    layoutRow.append(stackedBtn, gridBtn);
+    wrap.appendChild(layoutRow);
+
+    // Grid column count (hidden initially)
+    const colWrap = document.createElement('div');
+    colWrap.className = 'ds-export-cols-wrap';
+    colWrap.hidden = true;
+    const colLabel = document.createElement('span');
+    colLabel.textContent = 'Columns';
+    let _cols = 8;
+    const colMinus = document.createElement('button');
+    colMinus.className = 'ds-col-btn btn-ghost';
+    colMinus.textContent = '−';
+    const colInput = document.createElement('input');
+    colInput.type = 'number'; colInput.min = '1'; colInput.max = '12'; colInput.value = '8';
+    colInput.style.cssText = 'width:2.8em;text-align:center;font-size:16px;background:var(--elevated);border:1px solid var(--border);border-radius:4px;color:var(--text)';
+    const colPlus = document.createElement('button');
+    colPlus.className = 'ds-col-btn btn-ghost';
+    colPlus.textContent = '+';
+    colWrap.append(colLabel, colMinus, colInput, colPlus);
+    wrap.appendChild(colWrap);
+
+    // Include sideboard
+    const sbLabel = document.createElement('label');
+    sbLabel.className = 'ds-export-sb-label';
+    const sbCheck = document.createElement('input');
+    sbCheck.type = 'checkbox'; sbCheck.checked = true;
+    sbLabel.append(sbCheck, document.createTextNode(' Include sideboard'));
+    wrap.appendChild(sbLabel);
+
+    // Preview area
+    const previewWrap = document.createElement('div');
+    previewWrap.className = 'ds-export-preview-wrap';
+    const loadingEl = document.createElement('div');
+    loadingEl.className = 'ds-export-loading';
+    loadingEl.textContent = 'Generating image…';
+    const previewImg = document.createElement('img');
+    previewImg.className = 'ds-export-preview-img';
+    previewImg.hidden = true;
+    const errorEl = document.createElement('p');
+    errorEl.className = 'ds-export-error';
+    errorEl.hidden = true;
+    previewWrap.append(loadingEl, previewImg, errorEl);
+    wrap.appendChild(previewWrap);
+
+    // Actions
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'ds-export-actions';
+    actionsRow.hidden = true;
+    const saveBtn = document.createElement('button');
+    saveBtn.className = 'btn-ghost';
+    saveBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+      viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+      <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+    </svg> Save image`;
+    const copyImgBtn = document.createElement('button');
+    copyImgBtn.className = 'btn-primary';
+    copyImgBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+      viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+    </svg> Copy image`;
+    actionsRow.append(copyImgBtn, saveBtn);
+    wrap.appendChild(actionsRow);
+
+    let _lastBlob = null;
+    let _renderToken = 0;
+
+    const renderPreview = async () => {
+      const token = ++_renderToken;
+      loadingEl.hidden = false;
+      loadingEl.textContent = 'Generating image…';
+      previewImg.hidden = true;
+      errorEl.hidden = true;
+      actionsRow.hidden = true;
+      if (previewImg.src.startsWith('blob:')) URL.revokeObjectURL(previewImg.src);
+      _lastBlob = null;
+
+      const main = deck.parsed?.main || [];
+      const sb   = deck.parsed?.sideboard || [];
+      const totalQty = main.reduce((s, e) => s + e.qty, 0);
+      const meta = { deckName: deck.name || 'Deck', username: '', cardCount: totalQty };
+      const opts = { includeSideboard: sbCheck.checked, numCols: _cols };
+
+      try {
+        const fn = _layout === 'grid'
+          ? window.generateGridImage
+          : window.generateDeckImage;
+        if (!fn) {
+          loadingEl.textContent = 'Image generation not available on desktop.';
+          return;
+        }
+        const blob = await fn(main, sb, deck.cardMap, meta, opts);
+        if (_renderToken !== token) return;
+        _lastBlob = blob;
+        previewImg.onload = () => { loadingEl.hidden = true; };
+        previewImg.src = URL.createObjectURL(blob);
+        previewImg.hidden = false;
+        actionsRow.hidden = false;
+      } catch(err) {
+        if (_renderToken !== token) return;
+        loadingEl.textContent = 'Error: ' + err.message;
+      }
+    };
+
+    function setLayout(l) {
+      _layout = l;
+      stackedBtn.classList.toggle('active', l === 'stacked');
+      stackedBtn.setAttribute('aria-pressed', String(l === 'stacked'));
+      gridBtn.classList.toggle('active', l === 'grid');
+      gridBtn.setAttribute('aria-pressed', String(l === 'grid'));
+      colWrap.hidden = l !== 'grid';
+      renderPreview();
+    }
+
+    stackedBtn.addEventListener('click', () => setLayout('stacked'));
+    gridBtn.addEventListener('click',    () => setLayout('grid'));
+    colMinus.addEventListener('click', () => {
+      _cols = Math.max(1, _cols - 1); colInput.value = _cols; renderPreview();
+    });
+    colPlus.addEventListener('click', () => {
+      _cols = Math.min(12, _cols + 1); colInput.value = _cols; renderPreview();
+    });
+    colInput.addEventListener('change', () => {
+      _cols = Math.max(1, Math.min(12, parseInt(colInput.value) || 8));
+      colInput.value = _cols; renderPreview();
+    });
+    sbCheck.addEventListener('change', renderPreview);
+
+    saveBtn.addEventListener('click', () => {
+      if (!_lastBlob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(_lastBlob);
+      a.download = `${(deck.name || 'deck').replace(/[^a-z0-9]/gi, '-')}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    });
+
+    copyImgBtn.addEventListener('click', async () => {
+      if (!_lastBlob) return;
+      try {
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'image/png': _lastBlob }),
+        ]);
+        copyImgBtn.textContent = 'Copied!';
+        setTimeout(() => {
+          copyImgBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          </svg> Copy image`;
+        }, 1500);
+      } catch { /* Clipboard API not available */ }
+    });
+
+    // Kick off render immediately
+    renderPreview();
+    return wrap;
+  }
+
+  _buildExportTextTab(deck) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ds-export-text-wrap';
+
+    // Arena / Plain toggle
+    const toggleRow = document.createElement('div');
+    toggleRow.className = 'ds-export-layout-row';
+    let _textFmt = 'arena';
+    const arenaBtn = document.createElement('button');
+    arenaBtn.className = 'ds-layout-btn active';
+    arenaBtn.setAttribute('aria-pressed', 'true');
+    arenaBtn.textContent = 'MTG Arena';
+    const plainBtn = document.createElement('button');
+    plainBtn.className = 'ds-layout-btn';
+    plainBtn.setAttribute('aria-pressed', 'false');
+    plainBtn.textContent = 'Plain list';
+    toggleRow.append(arenaBtn, plainBtn);
+    wrap.appendChild(toggleRow);
+
+    const deckText = deck.text || serializeDecklist(deck.parsed);
+    const pre = document.createElement('pre');
+    pre.className = 'ds-export-pre';
+    pre.textContent = deckText;
+    wrap.appendChild(pre);
 
     const copyBtn = document.createElement('button');
-    copyBtn.className   = 'btn-primary';
+    copyBtn.className = 'btn-primary';
     copyBtn.textContent = 'Copy for Arena';
     copyBtn.addEventListener('click', async () => {
       try {
-        await navigator.clipboard.writeText(textarea.value);
+        await navigator.clipboard.writeText(pre.textContent);
         copyBtn.textContent = 'Copied!';
         setTimeout(() => { copyBtn.textContent = 'Copy for Arena'; }, 1500);
-      } catch { /* fallback: select all */ textarea.select(); }
+      } catch { /* fallback */ const ta = document.createElement('textarea'); ta.value = pre.textContent; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
     });
+    wrap.appendChild(copyBtn);
 
-    inner.append(header, textarea, copyBtn);
-    modal.appendChild(inner);
-    modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
-    document.body.appendChild(modal);
+    function setFmt(fmt) {
+      _textFmt = fmt;
+      arenaBtn.classList.toggle('active', fmt === 'arena');
+      arenaBtn.setAttribute('aria-pressed', String(fmt === 'arena'));
+      plainBtn.classList.toggle('active', fmt === 'plain');
+      plainBtn.setAttribute('aria-pressed', String(fmt === 'plain'));
+      if (fmt === 'plain') {
+        // Strip set/collector codes from Arena format
+        pre.textContent = deckText.split('\n')
+          .map(l => l.replace(/\s+\([A-Z0-9]+\)\s+\d+$/, ''))
+          .join('\n');
+      } else {
+        pre.textContent = deckText;
+      }
+    }
+    arenaBtn.addEventListener('click', () => setFmt('arena'));
+    plainBtn.addEventListener('click', () => setFmt('plain'));
+
+    return wrap;
+  }
+
+  _buildExportShareTab(deck) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ds-export-share-wrap';
+
+    const desc = document.createElement('p');
+    desc.className = 'ds-export-share-desc';
+    desc.textContent = 'Share this deck with a link. Anyone with the link can view the decklist.';
+    wrap.appendChild(desc);
+
+    const urlDisplay = document.createElement('div');
+    urlDisplay.className = 'ds-export-share-url';
+    const h = window.location.hash;
+    urlDisplay.textContent = h
+      ? window.location.origin + window.location.pathname + h
+      : '(Load the deck first)';
+    wrap.appendChild(urlDisplay);
+
+    const copyLinkBtn = document.createElement('button');
+    copyLinkBtn.className = 'btn-primary';
+    copyLinkBtn.textContent = 'Copy link';
+    copyLinkBtn.addEventListener('click', async () => {
+      const url = urlDisplay.textContent;
+      if (!url || url.startsWith('(')) return;
+      try {
+        await navigator.clipboard.writeText(url);
+        copyLinkBtn.textContent = 'Copied!';
+        setTimeout(() => { copyLinkBtn.textContent = 'Copy link'; }, 1500);
+      } catch { /* fallback */ }
+    });
+    wrap.appendChild(copyLinkBtn);
+
+    return wrap;
   }
 
   // ── Chat ───────────────────────────────────────────────────────────────────

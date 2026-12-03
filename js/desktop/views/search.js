@@ -26,13 +26,14 @@ const FORMATS = [
 export class SearchView {
   constructor(shell) {
     this.shell      = shell;
-    this._nextUrl   = null;
-    this._loading   = false;
-    this._advOpen   = false;
-    this._colors    = new Set();
-    this._format    = '';
-    this._mvFilter  = new Set();   // mana value chips
-    this._typeFilter = '';
+    this._nextUrl    = null;
+    this._loading    = false;
+    this._advOpen    = false;
+    this._colors     = new Set();
+    this._format     = '';
+    this._mvFilter   = new Set();   // mana value chips
+    this._typeFilter = new Set();   // type button chips
+    this._subtypes   = new Set();   // subtype tag pills
   }
 
   render() {
@@ -128,7 +129,7 @@ export class SearchView {
     // Color filter row
     const colorRow = document.createElement('div');
     colorRow.className = 'dsv-search-color-row';
-    for (const sym of ['W', 'U', 'B', 'R', 'G']) {
+    for (const sym of ['W', 'U', 'B', 'R', 'G', 'C', 'M']) {
       const pip = document.createElement('button');
       pip.className = `dsv-color-pip color-pip-${sym.toLowerCase()}`;
       pip.dataset.color = sym;
@@ -141,6 +142,11 @@ export class SearchView {
         if (on) this._colors.delete(sym); else this._colors.add(sym);
         pip.setAttribute('aria-pressed', String(!on));
         pip.classList.toggle('active', !on);
+        // Dim inactive pips when any filter is active
+        const hasActive = this._colors.size > 0;
+        colorRow.querySelectorAll('.dsv-color-pip').forEach(p => {
+          p.style.opacity = (hasActive && !p.classList.contains('active')) ? '0.45' : '';
+        });
       });
       colorRow.appendChild(pip);
     }
@@ -162,10 +168,18 @@ export class SearchView {
     this._advFilters.className = 'dsv-adv-filters';
     this._advFilters.hidden    = true;
 
-    // MV chips
-    const mvRow = document.createElement('div');
-    mvRow.className = 'dsv-adv-row';
-    mvRow.innerHTML = '<span class="dsv-adv-label">MV</span>';
+    // 4-column grid: MV chips | Type chips | Subtype tag input | Set input
+    const advGrid = document.createElement('div');
+    advGrid.className = 'dsv-adv-grid';
+
+    // Col 1: Mana value chips
+    const mvCol = document.createElement('div');
+    mvCol.className = 'dsv-adv-col';
+    const mvColLbl = document.createElement('div');
+    mvColLbl.className   = 'dsv-adv-label';
+    mvColLbl.textContent = 'Mana value';
+    const mvChips = document.createElement('div');
+    mvChips.className = 'dsv-adv-chips';
     for (const v of ['0','1','2','3','4','5','6+']) {
       const chip = document.createElement('button');
       chip.className   = 'dsv-mv-chip';
@@ -175,46 +189,112 @@ export class SearchView {
         if (on) this._mvFilter.delete(v); else this._mvFilter.add(v);
         chip.classList.toggle('active', !on);
       });
-      mvRow.appendChild(chip);
+      mvChips.appendChild(chip);
     }
-    this._advFilters.appendChild(mvRow);
+    mvCol.append(mvColLbl, mvChips);
+    advGrid.appendChild(mvCol);
 
-    // Type input
-    const typeRow = document.createElement('div');
-    typeRow.className = 'dsv-adv-row';
-    typeRow.innerHTML = '<span class="dsv-adv-label">Type</span>';
-    this._typeInput = document.createElement('input');
-    this._typeInput.type        = 'text';
-    this._typeInput.placeholder = 'e.g. Goblin, Instant';
-    this._typeInput.className   = 'dsv-adv-input';
-    this._typeInput.setAttribute('aria-label', 'Card type filter');
-    typeRow.appendChild(this._typeInput);
-    this._advFilters.appendChild(typeRow);
+    // Col 2: Type chips (Creature/Instant/…)
+    const typeCol = document.createElement('div');
+    typeCol.className = 'dsv-adv-col';
+    const typeColLbl = document.createElement('div');
+    typeColLbl.className   = 'dsv-adv-label';
+    typeColLbl.textContent = 'Type (any of)';
+    this._typeChipsEl = document.createElement('div');
+    this._typeChipsEl.className = 'dsv-adv-chips';
+    for (const type of ['Creature','Instant','Sorcery','Enchantment','Artifact','Planeswalker','Land']) {
+      const chip = document.createElement('button');
+      chip.className   = 'dsv-type-chip';
+      chip.textContent = type;
+      chip.addEventListener('click', () => {
+        const on = this._typeFilter.has(type);
+        if (on) this._typeFilter.delete(type); else this._typeFilter.add(type);
+        chip.classList.toggle('active', !on);
+      });
+      this._typeChipsEl.appendChild(chip);
+    }
+    typeCol.append(typeColLbl, this._typeChipsEl);
+    advGrid.appendChild(typeCol);
 
-    // Set input
-    const setRow = document.createElement('div');
-    setRow.className = 'dsv-adv-row';
-    setRow.innerHTML = '<span class="dsv-adv-label">Set</span>';
+    // Col 3: Subtype tag input (pill tags + text input)
+    const subtypeCol = document.createElement('div');
+    subtypeCol.className = 'dsv-adv-col';
+    const subtypeColLbl = document.createElement('div');
+    subtypeColLbl.className   = 'dsv-adv-label';
+    subtypeColLbl.textContent = 'Subtype';
+    this._subtypeWrap = document.createElement('div');
+    this._subtypeWrap.className = 'dsv-subtype-tags';
+    this._subtypeInput = document.createElement('input');
+    this._subtypeInput.type        = 'text';
+    this._subtypeInput.placeholder = 'e.g. Goblin';
+    this._subtypeInput.className   = 'dsv-subtype-input';
+    this._subtypeInput.setAttribute('aria-label', 'Subtype filter');
+
+    const addSubtype = (val) => {
+      if (!val || this._subtypes.has(val)) return;
+      this._subtypes.add(val);
+      const tag = document.createElement('span');
+      tag.className = 'dsv-subtype-tag';
+      tag.dataset.sub = val;
+      const tagText = document.createTextNode(val + ' ');
+      const removeBtn = document.createElement('button');
+      removeBtn.className = 'dsv-subtype-tag-remove';
+      removeBtn.setAttribute('aria-label', `Remove ${val}`);
+      removeBtn.textContent = 'x';
+      removeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._subtypes.delete(val);
+        tag.remove();
+      });
+      tag.append(tagText, removeBtn);
+      this._subtypeWrap.insertBefore(tag, this._subtypeInput);
+    };
+
+    this._subtypeInput.addEventListener('keydown', (e) => {
+      const v = this._subtypeInput.value.trim();
+      if ((e.key === 'Enter' || e.key === ',') && v) {
+        e.preventDefault();
+        addSubtype(v);
+        this._subtypeInput.value = '';
+      } else if (e.key === 'Backspace' && !this._subtypeInput.value && this._subtypes.size > 0) {
+        const last = [...this._subtypes].pop();
+        this._subtypes.delete(last);
+        this._subtypeWrap.querySelector(`[data-sub="${CSS.escape(last)}"]`)?.remove();
+      }
+    });
+    this._subtypeWrap.addEventListener('click', () => this._subtypeInput.focus());
+    this._subtypeWrap.appendChild(this._subtypeInput);
+    subtypeCol.append(subtypeColLbl, this._subtypeWrap);
+    advGrid.appendChild(subtypeCol);
+
+    // Col 4: Set input
+    const setCol = document.createElement('div');
+    setCol.className = 'dsv-adv-col';
+    const setColLbl = document.createElement('div');
+    setColLbl.className   = 'dsv-adv-label';
+    setColLbl.textContent = 'Set';
     this._setInput = document.createElement('input');
     this._setInput.type        = 'text';
-    this._setInput.placeholder = 'e.g. MH3, DMU';
+    this._setInput.placeholder = 'e.g. MH3';
     this._setInput.className   = 'dsv-adv-input';
     this._setInput.setAttribute('aria-label', 'Set filter');
-    setRow.appendChild(this._setInput);
-    this._advFilters.appendChild(setRow);
+    setCol.append(setColLbl, this._setInput);
+    advGrid.appendChild(setCol);
 
-    // Query display
+    this._advFilters.appendChild(advGrid);
+
+    // Bottom row: query display + clear button
+    const advQueryRow = document.createElement('div');
+    advQueryRow.className = 'dsv-adv-query-row';
     this._queryDisplay = document.createElement('div');
     this._queryDisplay.className = 'dsv-adv-query-display';
     this._queryDisplay.hidden    = true;
-    this._advFilters.appendChild(this._queryDisplay);
-
-    // Clear filters button
     const clearFiltersBtn = document.createElement('button');
     clearFiltersBtn.className   = 'btn-ghost';
     clearFiltersBtn.textContent = 'Clear filters';
     clearFiltersBtn.addEventListener('click', () => this._clearAdvFilters());
-    this._advFilters.appendChild(clearFiltersBtn);
+    advQueryRow.append(this._queryDisplay, clearFiltersBtn);
+    this._advFilters.appendChild(advQueryRow);
 
     bar.appendChild(this._advFilters);
 
@@ -272,8 +352,15 @@ export class SearchView {
       );
       parts.push(`(${mvParts.join(' OR ')})`);
     }
-    if (this._typeInput?.value.trim()) {
-      parts.push(`t:${this._typeInput.value.trim()}`);
+    if (this._typeFilter.size > 0) {
+      if (this._typeFilter.size === 1) {
+        parts.push(`t:${[...this._typeFilter][0]}`);
+      } else {
+        parts.push(`(${[...this._typeFilter].map(t => `t:${t}`).join(' OR ')})`);
+      }
+    }
+    if (this._subtypes.size > 0) {
+      for (const sub of this._subtypes) parts.push(`t:${sub}`);
     }
     if (this._setInput?.value.trim()) {
       parts.push(`e:${this._setInput.value.trim()}`);
@@ -348,10 +435,15 @@ export class SearchView {
   _clearAdvFilters() {
     this._colors.clear();
     this._mvFilter.clear();
+    this._typeFilter.clear();
+    this._subtypes.clear();
     this._format = '';
-    if (this._typeInput) this._typeInput.value = '';
-    if (this._setInput)  this._setInput.value  = '';
-    this._root.querySelectorAll('.dsv-color-pip, .dsv-mv-chip').forEach(el => {
+    if (this._setInput)    this._setInput.value    = '';
+    if (this._subtypeInput) this._subtypeInput.value = '';
+    if (this._subtypeWrap) {
+      this._subtypeWrap.querySelectorAll('.dsv-subtype-tag').forEach(t => t.remove());
+    }
+    this._root.querySelectorAll('.dsv-color-pip, .dsv-mv-chip, .dsv-type-chip').forEach(el => {
       el.classList.remove('active');
       el.setAttribute('aria-pressed', 'false');
     });
@@ -370,22 +462,26 @@ export class SearchView {
     const wrapper = document.createElement('div');
     wrapper.className = 'dsv-search-tile';
 
+    // Card image wrapper (provides aspect-ratio + border-radius)
+    const imgWrap = document.createElement('div');
+    imgWrap.className = 'dsv-search-tile-img-wrap';
+
     const img = document.createElement('img');
     img.className = 'dsv-card-img';
     img.alt       = card.name;
     img.setAttribute('loading', 'lazy');
     img.setAttribute('draggable', 'false');
     if (url) img.src = url;
-    else     wrapper.classList.add('img-error');
-    img.addEventListener('error', () => wrapper.classList.add('img-error'));
+    else imgWrap.classList.add('img-error');
+    img.addEventListener('error', () => imgWrap.classList.add('img-error'));
 
     const nameEl = document.createElement('div');
     nameEl.className   = 'dsv-card-name-label';
     nameEl.textContent = card.name;
 
-    wrapper.append(img, nameEl);
+    imgWrap.append(img, nameEl);
 
-    // Add controls (only when deck is active)
+    // Add button overlay (only when deck is active)
     if (deck) {
       const addBtn = document.createElement('button');
       addBtn.className = 'dsv-search-add-btn';
@@ -400,8 +496,22 @@ export class SearchView {
         e.stopPropagation();
         this._addCardToDeck(card, deck);
       });
-      wrapper.appendChild(addBtn);
+      imgWrap.appendChild(addBtn);
     }
+
+    // Color dots row below the card
+    const dots = document.createElement('div');
+    dots.className = 'dsv-search-tile-dots';
+    const COLOR_HEX = { W: '#f5f0de', U: '#3b82f6', B: '#5b21b6', R: '#ef4444', G: '#22c55e' };
+    for (const c of (card.colors || [])) {
+      if (!COLOR_HEX[c]) continue;
+      const dot = document.createElement('span');
+      dot.className        = 'dsv-search-tile-dot';
+      dot.style.background = COLOR_HEX[c];
+      dots.appendChild(dot);
+    }
+
+    wrapper.append(imgWrap, dots);
 
     // Hold → preview
     let holdTimer = null, holdFired = false, sx = 0, sy = 0;
