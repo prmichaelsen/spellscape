@@ -10,6 +10,12 @@
 // ── Backend base URL ─────────────────────────────────────────────────────────
 export const API_BASE = 'https://spellscape-api.michaelsenpatrick.workers.dev';
 
+// ── Bearer token (iOS ITP / cross-site cookie fallback) ──────────────────────
+const BEARER_KEY = 'spellscape-bearer';
+function _getToken()   { try { return localStorage.getItem(BEARER_KEY); }   catch { return null; } }
+function _saveToken(t) { try { localStorage.setItem(BEARER_KEY, t); }        catch {} }
+function _clearToken() { try { localStorage.removeItem(BEARER_KEY); }        catch {} }
+
 // ── Scryfall ─────────────────────────────────────────────────────────────────
 const SCRYFALL_COLLECTION = 'https://api.scryfall.com/cards/collection';
 const SCRYFALL_SEARCH     = 'https://api.scryfall.com/cards/search';
@@ -95,44 +101,65 @@ export async function searchScryfall(query, pageUrl) {
 
 /**
  * Call the spellscape-api Worker with session credentials.
- * Passes cookies automatically (same-site).
+ * Attaches Authorization: Bearer from localStorage when present (iOS ITP
+ * workaround: cross-site cookies may be blocked by Safari ITP).
+ * Automatically captures the session token from response headers and body.
  */
 export async function apiCall(path, opts = {}) {
+  const token = _getToken();
   const res = await fetch(API_BASE + path, {
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+      ...(opts.headers || {}),
+    },
     ...opts,
     body: opts.body ? (typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body))
                     : undefined,
   });
+
+  // Capture token from better-auth sign-in/register response header.
+  const headerToken = res.headers.get('set-auth-token');
+  if (headerToken) _saveToken(headerToken);
+
   const ct = res.headers.get('content-type') || '';
   if (ct.includes('application/json')) {
     const data = await res.json();
-    if (!res.ok && !data.error) data.error = `HTTP ${res.status}`;
+    // Capture token from custom passkey-authenticate response body.
+    if (data?.token) _saveToken(data.token);
+    if (!res.ok && !data.error) {
+      // better-auth uses 'message' (not 'error') for error responses.
+      data.error = data.message || `HTTP ${res.status}`;
+    }
     return data;
   }
   if (!res.ok) return { error: `HTTP ${res.status}` };
   return {};
 }
 
-/** Get current session. Returns null if not authenticated. */
+/** Get current session. Returns user object or null if not authenticated. */
 export async function getSession() {
   try {
-    const r = await apiCall('/api/auth/session');
-    return r.username ? r : null;
+    // better-auth exposes /api/auth/get-session (not /api/auth/session).
+    // Returns null (JSON) when no session, { session, user } when signed in.
+    const r = await apiCall('/api/auth/get-session');
+    return r?.user?.username ? r.user : null;
   } catch {
     return null;
   }
 }
 
-/** Sign out. */
+/** Sign out. Clears the local bearer token and calls the API. */
 export async function signOut() {
-  return apiCall('/api/auth/signout', { method: 'POST' });
+  _clearToken();
+  return apiCall('/api/auth/sign-out', { method: 'POST' });
 }
 
 /** Sign in with username + password. */
 export async function signInWithPassword(username, password) {
-  return apiCall('/api/auth/signin', {
+  // better-auth username-plugin endpoint: /api/auth/sign-in/username
+  return apiCall('/api/auth/sign-in/username', {
     method: 'POST',
     body:   { username, password },
   });

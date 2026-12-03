@@ -254,7 +254,15 @@ export class AccountView {
       try {
         cred = await window.startAuthentication({ optionsJSON: opts.options });
       } catch (e) {
-        if (e.name !== 'NotAllowedError') this._setMsg(e.message || 'Cancelled');
+        if (e.name === 'NotAllowedError') {
+          // No passkey registered on this device, or the user cancelled.
+          this._setMsg(
+            'No passkey found for this account on this device. ' +
+            'Sign in with your password, then add a passkey in Account.',
+          );
+        } else {
+          this._setMsg(e.message || 'Passkey sign-in failed');
+        }
         return;
       }
 
