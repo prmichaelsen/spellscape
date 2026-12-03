@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spellscape card filter bar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-family: Inter, system-ui, sans-serif; font-size: 14px; color: #ede9f9;">
+  <label for="fb-q" style="flex: 1 1 280px; min-width: 220px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #3b3858; border-radius: 8px; background: #1b1828;">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9896b2" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+    <input id="fb-q" value="{{query}}" placeholder="Search cards: lightning bolt, t:creature" style="flex-grow: 1; min-width: 0; border: 0; background: transparent; color: #ede9f9; font: inherit; font-size: 16px; outline: none;">
+    <span style="padding: 1px 6px; border: 1px solid #3b3858; border-radius: 4px; color: #9896b2; font-size: 11px;">Ctrl K</span>
+  </label>
+  <button style="height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #c4a5f2; font: inherit; display: flex; align-items: center; gap: 6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"></path></svg>AI</button>
+  <div role="group" aria-label="Color filter" style="display: flex; gap: 4px; align-items: center; position: relative;">
+    <sc-for list="{{pips}}" as="p" hint-placeholder-count="7">
+      <button aria-label="{{p.name}}" aria-pressed="{{p.pressed}}" style="{{p.style}}"><img src="{{p.src}}" alt="" style="width: 24px; height: 24px; display: block;"></button>
+    </sc-for>
+    <button aria-label="Land and all color filters" aria-haspopup="true" aria-expanded="{{popOpen}}" style="{{landStyle}}"><img src="/_blob/db835e9c422a57f2fa5c178518ea494b" alt="" style="width: 22px; height: 22px; display: block;"></button>
+    <sc-if value="{{showPop}}" hint-placeholder-val="{{false}}">
+      <div role="dialog" aria-label="Color filters" style="position: absolute; top: 48px; left: 0; z-index: 5; width: 248px; padding: 10px; background: #252236; border: 1px solid #4a4568; border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.5); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;">
+        <sc-for list="{{all}}" as="a" hint-placeholder-count="8">
+          <button aria-pressed="{{a.pressed}}" style="{{a.style}}"><img src="{{a.src}}" alt="{{a.name}}" style="width: 26px; height: 26px;"></button>
+        </sc-for>
+      </div>
+    </sc-if>
+  </div>
+  <label for="fb-format" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">Format</label>
+  <select id="fb-format" style="height: 40px; padding: 0 10px; border: 1px solid #3b3858; border-radius: 8px; background: #1b1828; color: #ede9f9; font: inherit; font-size: 16px;"><option>Standard</option><option>Pioneer</option><option>Modern</option></select>
+  <button aria-label="Advanced filters" aria-expanded="{{advOpen}}" style="{{advStyle}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>Filters<span style="min-width: 18px; height: 18px; border-radius: 9px; background: #9b5de5; color: #fff; font-size: 11px; display: flex; align-items: center; justify-content: center;">{{advCount}}</span></button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"text","default":"BRG"},"query":{"editor":"text","default":""},"advOpen":{"editor":"boolean","default":false},"advCount":{"editor":"int","default":3},"popOpen":{"editor":"boolean","default":false},"$preview":{"width":1100,"height":64}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const active = this.props.active ?? 'BRG';
+    const src = { W: '/_blob/90b766c2434a0efa5be951ff5d89b8fd', U: '/_blob/028c7592507164bb536a783c1f1b2a34', B: '/_blob/46afee16733e95c88a3939e4c7665cc3', R: '/_blob/8f6cc918d5c727dc585885c1b1fd7f8c', G: '/_blob/c1b0dc79ba6fe3caada1836113544edc', C: '/_blob/c3930d33c2553796e5a1613ace466628' };
+    const names = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
+    const src2 = Object.assign({}, src, { M: '/_blob/5d6a56d67bf7c5c8419d9b46c78c96f7', L: '/_blob/db835e9c422a57f2fa5c178518ea494b' });
+    const names2 = Object.assign({}, names, { M: 'Multicolor', L: 'Land', C: 'Colorless' });
+    const ring = (on) => 'border-radius: 50%; display: flex; align-items: center; justify-content: center; background: ' + (on ? '#252236' : 'transparent') + '; border: 2px solid ' + (on ? '#9b5de5' : 'transparent') + '; opacity: ' + (on ? '1' : '0.45') + ';';
+    const pips = ['W','U','B','R','G','C','M'].map(k => {
+      const on = active.includes(k);
+      return { name: names2[k], src: src2[k], pressed: on ? 'true' : 'false', style: 'width: 40px; height: 40px; ' + ring(on) };
+    });
+    const popOpen = this.props.popOpen ?? false;
+    const extraOn = ['C','M','L'].some(k => active.includes(k));
+    const landStyle = 'width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: ' + (popOpen || extraOn ? '#252236' : 'transparent') + '; border: 2px ' + (extraOn ? 'solid #9b5de5' : 'dashed #5a5878') + ';';
+    const all = ['W','U','B','R','G','C','M','L'].map(k => {
+      const on = active.includes(k);
+      return { name: names2[k], src: src2[k], pressed: on ? 'true' : 'false', style: 'height: 52px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font: inherit; background: ' + (on ? 'rgba(155,93,229,.18)' : 'transparent') + '; border: 1px solid ' + (on ? '#9b5de5' : '#3b3858') + ';' };
+    });
+    const advOpen = this.props.advOpen ?? false;
+    return { pips, all, landStyle, popOpen: popOpen ? 'true' : 'false', showPop: popOpen, query: this.props.query ?? '', advOpen: advOpen ? 'true' : 'false', advCount: this.props.advCount ?? 3,
+      advStyle: 'height: 40px; padding: 0 12px; border-radius: 8px; display: flex; align-items: center; gap: 6px; font: inherit; color: #ede9f9; border: 1px solid ' + (advOpen ? '#9b5de5' : '#3b3858') + '; background: ' + (advOpen ? 'rgba(155,93,229,.14)' : 'transparent') + ';' };
+  }
+}
+</script>
+</body>
+</html>

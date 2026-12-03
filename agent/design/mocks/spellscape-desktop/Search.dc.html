@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spellscape card search</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0;background:#12101c}
+a{color:#c4a5f2}a:hover{color:#ede9f9}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; align-items: stretch; background: #12101c; color: #ede9f9; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45;">
+  <dc-import name="Sidebar" active="cards" hint-size="208px,900px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 18px 24px 32px;">
+    <header style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px;">
+      <h1 style="margin: 0; font-size: 22px; font-weight: 700;">Card search</h1>
+      <sc-if value="{{hasDeck}}" hint-placeholder-val="{{true}}"><span style="color: #9896b2; font-size: 13px;">Adding to <strong style="color: #ede9f9;">Golgari Lizards</strong> · Standard · <a href="MyDecks.dc.html">change</a></span></sc-if>
+      <sc-if value="{{noDeckFlag}}" hint-placeholder-val="{{false}}"><span style="color: #9896b2; font-size: 13px;">Browsing without a deck. <a href="MyDecks.dc.html">Set an active deck</a> to add cards.</span></sc-if>
+    </header>
+
+    <dc-import name="FilterBar" active="BG" query="t:creature" adv-open="{{yes}}" adv-count="{{three}}" hint-size="100%,44px"></dc-import>
+
+    <section aria-label="Advanced filters" style="background: #1b1828; border: 1px solid #3b3858; border-radius: 10px; padding: 14px 16px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 18px;">
+      <div style="display: flex; flex-direction: column; gap: 6px;">
+        <span style="font-size: 11px; letter-spacing: .06em; color: #9896b2;">MANA VALUE</span>
+        <div style="display: flex; gap: 4px;">
+          <sc-for list="{{mv}}" as="m" hint-placeholder-count="7"><button aria-pressed="{{m.on}}" style="{{m.style}}">{{m.v}}</button></sc-for>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px;">
+        <span style="font-size: 11px; letter-spacing: .06em; color: #9896b2;">TYPE (ANY OF)</span>
+        <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+          <sc-for list="{{types}}" as="t" hint-placeholder-count="6"><button aria-pressed="{{t.on}}" style="{{t.style}}">{{t.v}}</button></sc-for>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px;">
+        <label for="adv-sub" style="font-size: 11px; letter-spacing: .06em; color: #9896b2;">SUBTYPE</label>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 36px; padding: 2px 8px; border: 1px solid #3b3858; border-radius: 8px; background: #12101c;">
+          <span style="padding: 2px 8px; border-radius: 99px; background: rgba(155,93,229,.18); font-size: 12px;">Lizard</span>
+          <input id="adv-sub" placeholder="Type to add" style="flex: 1 1 60px; min-width: 0; border: 0; background: transparent; color: #ede9f9; font: inherit; font-size: 16px; outline: none;">
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px;">
+        <label for="adv-set" style="font-size: 11px; letter-spacing: .06em; color: #9896b2;">SET</label>
+        <input id="adv-set" placeholder="Any set" style="height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid #3b3858; border-radius: 8px; background: #12101c; color: #ede9f9; font: inherit; font-size: 16px;">
+      </div>
+      <div style="grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; border-top: 1px solid #2a2740; padding-top: 10px;">
+        <span style="font-family: ui-monospace, monospace; font-size: 12px; color: #9896b2;">t:creature c:bg f:standard (mv=1 or mv=2) t:lizard</span>
+        <span style="flex-grow: 1;"></span>
+        <button style="height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #9896b2; font: inherit; font-size: 13px;">Clear filters</button>
+      </div>
+    </section>
+
+    <div style="display: flex; align-items: center; gap: 10px; color: #9896b2; font-size: 13px;"><span>24 results</span><span>{{hint}}</span></div>
+
+    <section aria-label="Results" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px;">
+      <sc-for list="{{results}}" as="r" hint-placeholder-count="12">
+        <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
+          <div style="position: relative; aspect-ratio: 63 / 88; border-radius: 8px; border: {{r.border}}; background: {{r.bg}}; padding: 8px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between;">
+            <span style="font-size: 12px; font-weight: 600; line-height: 1.25;">{{r.name}}</span>
+            <span style="font-size: 10px; color: #c9c5dc;">{{r.type}}</span>
+            <sc-if value="{{r.showCtl}}" hint-placeholder-val="{{false}}">
+              <div style="position: absolute; left: 8px; right: 8px; bottom: 36px; display: flex; align-items: center; justify-content: space-between; padding: 4px; border-radius: 99px; background: rgba(18,16,28,.92); border: 1px solid #9b5de5;">
+                <button aria-label="Remove one" style="width: 32px; height: 32px; border-radius: 50%; border: 0; background: #252236; color: #ede9f9; display: flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+                <span style="font-weight: 700;">{{r.qty}}</span>
+                <button aria-label="Add one" style="width: 32px; height: 32px; border-radius: 50%; border: 0; background: #9b5de5; color: #fff; display: flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+              </div>
+            </sc-if>
+          </div>
+          <div style="display: flex; gap: 3px; justify-content: center; min-height: 10px;">
+            <sc-for list="{{r.dots}}" as="d" hint-placeholder-count="4"><span style="width: 8px; height: 8px; transform: rotate(45deg); background: {{d.c}}; border: 1px solid #5a5878;"></span></sc-for>
+          </div>
+        </div>
+      </sc-for>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"noDeck":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const chip = (on) => 'height: 32px; min-width: 32px; padding: 0 10px; border-radius: 8px; font: inherit; font-size: 13px; color: ' + (on ? '#ede9f9' : '#9896b2') + '; border: 1px solid ' + (on ? '#9b5de5' : '#3b3858') + '; background: ' + (on ? 'rgba(155,93,229,.18)' : 'transparent') + ';';
+    const mvOn = ['1','2'];
+    const typeOn = ['Creature'];
+    const B = '#2d2a38', G = '#1f4a33';
+    const noDeck = this.props.noDeck ?? false;
+    const mk = (name, type, bg, qty, active) => ({ name, type, bg, qty, showCtl: active && !noDeck,
+      border: active && !noDeck ? '2px solid #9b5de5' : '1px solid #3b3858',
+      dots: noDeck ? [] : [0,1,2,3].map(i => ({ c: i < qty ? '#9b5de5' : 'transparent' })) });
+    return {
+      yes: true, three: 3, hasDeck: !noDeck, noDeckFlag: noDeck,
+      hint: noDeck ? 'Hold a card to preview it' : 'Tap a card for add controls, hold to preview',
+      mv: ['0','1','2','3','4','5','6+'].map(v => ({ v, on: mvOn.includes(v) ? 'true' : 'false', style: chip(mvOn.includes(v)) })),
+      types: ['Creature','Instant','Sorcery','Enchantment','Artifact','Land'].map(v => ({ v, on: typeOn.includes(v) ? 'true' : 'false', style: chip(typeOn.includes(v)) })),
+      results: [
+        mk('Iridescent Vinelasher', 'Creature, Lizard Assassin', B, 4, false),
+        mk('[Lizard one-drop]', 'Creature, Lizard', B, 0, false),
+        mk('[Lizard two-drop]', 'Creature, Lizard Warrior', G, 2, true),
+        mk('[Lizard two-drop]', 'Creature, Lizard', B, 0, false),
+        mk('[Lizard one-drop]', 'Creature, Lizard Scout', G, 1, false),
+        mk('[Lizard two-drop]', 'Creature, Lizard Rogue', B, 0, false)
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

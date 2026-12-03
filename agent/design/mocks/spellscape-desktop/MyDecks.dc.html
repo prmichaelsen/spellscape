@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spellscape my decks</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0;background:#12101c}
+a{color:#c4a5f2}a:hover{color:#ede9f9}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; align-items: stretch; background: #12101c; color: #ede9f9; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45;">
+  <dc-import name="Sidebar" active="decks" hint-size="208px,900px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 18px 24px 32px;">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px;">
+      <h1 style="margin: 0; font-size: 22px; font-weight: 700;">My decks</h1>
+      <span style="color: #9896b2; font-size: 13px;">{{shown}} of 7 decks · the active deck is the one Card search adds to</span>
+      <span style="flex-grow: 1;"></span>
+      <div role="group" aria-label="Filter by colors" style="display: flex; gap: 4px; align-items: center;">
+        <sc-for list="{{pips}}" as="p" hint-placeholder-count="7">
+          <button aria-label="{{p.name}}" aria-pressed="{{p.pressed}}" onClick="{{p.toggle}}" style="{{p.style}}"><img src="{{p.src}}" alt="" style="width: 22px; height: 22px; display: block;"></button>
+        </sc-for>
+      </div>
+      <label for="md-format" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">Format</label>
+      <select id="md-format" onChange="{{setFormat}}" style="height: 38px; padding: 0 10px; border: 1px solid {{formatBorder}}; border-radius: 8px; background: #1b1828; color: #ede9f9; font: inherit; font-size: 16px;">
+        <sc-for list="{{formats}}" as="f" hint-placeholder-count="5"><option value="{{f.v}}" selected="{{f.sel}}">{{f.label}}</option></sc-for>
+      </select>
+      <label for="md-q" style="display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border: 1px solid #3b3858; border-radius: 8px; background: #1b1828; min-width: 220px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9896b2" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+        <input id="md-q" placeholder="Filter decks" style="flex-grow: 1; min-width: 0; border: 0; background: transparent; color: #ede9f9; font: inherit; font-size: 16px; outline: none;">
+      </label>
+      <button style="height: 38px; padding: 0 14px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #ede9f9; font: inherit;">Import</button>
+      <button style="height: 38px; padding: 0 14px; border-radius: 8px; border: 0; background: #9b5de5; color: #fff; font: inherit; font-weight: 600; display: flex; align-items: center; gap: 6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New deck</button>
+    </header>
+
+    <div style="background: #1b1828; border: 1px solid #3b3858; border-radius: 10px; overflow-x: auto;">
+      <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+        <thead><tr>
+          <th aria-sort="{{nameSort}}" style="text-align: left; padding: 6px 8px; border-bottom: 1px solid #3b3858;"><button onClick="{{sortName}}" title="Sort by name" style="{{nameBtn}}">DECK NAME <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="{{nameIconStyle}}"><path d="{{nameIcon}}"></path></svg></button></th>
+          <th style="text-align: left; font-weight: 500; font-size: 11px; letter-spacing: .06em; color: #9896b2; padding: 10px 14px; border-bottom: 1px solid #3b3858;">COLORS</th>
+          <th style="text-align: left; font-weight: 500; font-size: 11px; letter-spacing: .06em; color: #9896b2; padding: 10px 14px; border-bottom: 1px solid #3b3858;">FORMAT</th>
+          <th style="text-align: right; font-weight: 500; font-size: 11px; letter-spacing: .06em; color: #9896b2; padding: 10px 14px; border-bottom: 1px solid #3b3858;">CARDS</th>
+          <th aria-sort="{{editSort}}" style="text-align: left; padding: 6px 8px; border-bottom: 1px solid #3b3858;"><button onClick="{{sortEdited}}" title="Sort by last edited: up is newest first" style="{{editBtn}}">LAST EDITED <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="{{editIconStyle}}"><path d="{{editIcon}}"></path></svg></button></th>
+          <th style="padding: 10px 14px; border-bottom: 1px solid #3b3858;"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden;">Actions</span></th>
+        </tr></thead>
+        <tbody>
+          <sc-for list="{{decks}}" as="d" hint-placeholder-count="6">
+            <tr style="{{d.row}}">
+              <td style="padding: 12px 14px; border-bottom: 1px solid #2a2740;"><a href="Main.dc.html" style="color: #ede9f9; font-weight: 600; text-decoration: none;">{{d.name}}</a></td>
+              <td style="padding: 12px 14px; border-bottom: 1px solid #2a2740;"><div style="display: flex; gap: 3px;"><sc-for list="{{d.colors}}" as="c" hint-placeholder-count="2"><img src="{{c.src}}" alt="{{c.name}}" style="width: 18px; height: 18px;"></sc-for></div></td>
+              <td style="padding: 12px 14px; border-bottom: 1px solid #2a2740; color: #c9c5dc;">{{d.format}}</td>
+              <td style="padding: 12px 14px; border-bottom: 1px solid #2a2740; text-align: right; font-variant-numeric: tabular-nums;">{{d.count}}</td>
+              <td style="padding: 12px 14px; border-bottom: 1px solid #2a2740; color: #9896b2;">{{d.edited}}</td>
+              <td style="padding: 6px 8px; border-bottom: 1px solid #2a2740; text-align: right; white-space: nowrap;">
+                <sc-if value="{{d.isActive}}" hint-placeholder-val="{{false}}"><span style="display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 99px; background: rgba(155,93,229,.18); color: #c4a5f2; font-size: 12px; font-weight: 600;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg>Active deck</span></sc-if>
+                <sc-if value="{{d.notActive}}" hint-placeholder-val="{{true}}"><button onClick="{{d.setActive}}" style="height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #ede9f9; font: inherit; font-size: 13px; cursor: pointer;">Set active</button></sc-if>
+                <button aria-label="Delete deck" style="width: 36px; height: 36px; border: 0; background: transparent; color: #9896b2; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg></button>
+              </td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+      <sc-if value="{{empty}}" hint-placeholder-val="{{false}}"><p style="margin: 0; padding: 24px; text-align: center; color: #9896b2;">No decks match those filters.</p></sc-if>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sort: 'edited', dir: 'asc', colors: [], active: 'Golgari Lizards', format: 'all' }; }
+  renderVals() {
+    const S = { W: '/_blob/90b766c2434a0efa5be951ff5d89b8fd', U: '/_blob/028c7592507164bb536a783c1f1b2a34', B: '/_blob/46afee16733e95c88a3939e4c7665cc3', R: '/_blob/8f6cc918d5c727dc585885c1b1fd7f8c', G: '/_blob/c1b0dc79ba6fe3caada1836113544edc', C: '/_blob/c3930d33c2553796e5a1613ace466628', M: '/_blob/5d6a56d67bf7c5c8419d9b46c78c96f7' };
+    const N = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless', M: 'Multicolor' };
+    const st = this.state;
+    const rows = [
+      ['Golgari Lizards', 'BRG', 'Standard', 60, 'today', 0],
+      ['Mono-Red Aggro', 'R', 'Standard', 60, 'yesterday', 1],
+      ['Azorius Control', 'WU', 'Pioneer', 60, '3 days ago', 3],
+      ['Dimir Midrange', 'UB', 'Standard', 58, 'last week', 7],
+      ['Selesnya Tokens', 'WG', 'Standard', 60, '2 weeks ago', 14],
+      ['Commander test', 'WUBRG', 'Commander', 99, 'last month', 30],
+      ['Artifact brew', 'C', 'Pioneer', 60, 'last month', 35]
+    ];
+    const matches = (k) => st.colors.every(c => c === 'M' ? k.length > 1 : c === 'C' ? k === 'C' : k.includes(c));
+    let list = rows.filter(r => matches(r[1]) && (st.format === 'all' || r[2] === st.format));
+    const dirMul = st.dir === 'asc' ? 1 : -1;
+    list.sort((a, b) => st.sort === 'name' ? a[0].localeCompare(b[0]) * dirMul : (a[5] - b[5]) * dirMul);
+    const toggle = (k) => () => this.setState({ colors: st.colors.includes(k) ? st.colors.filter(x => x !== k) : st.colors.concat([k]) });
+    const setSort = (k) => () => this.setState(st.sort === k ? { dir: st.dir === 'asc' ? 'desc' : 'asc' } : { sort: k, dir: 'asc' });
+    const btn = (on) => 'all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; padding: 4px 6px; border-radius: 6px; font-size: 11px; letter-spacing: .06em; font-weight: ' + (on ? '700' : '500') + '; color: ' + (on ? '#ede9f9' : '#9896b2') + ';';
+    const UP = 'M6 15l6-6 6 6', DOWN = 'M6 9l6 6 6-6', BOTH = 'M7 10l5-5 5 5M7 14l5 5 5-5';
+    const icon = (k) => st.sort !== k ? BOTH : (st.dir === 'asc' ? UP : DOWN);
+    const iconStyle = (k) => 'opacity: ' + (st.sort === k ? '1' : '0.5') + ';';
+    return {
+      pips: ['W','U','B','R','G','C','M'].map(k => { const on = st.colors.includes(k); return { name: N[k], src: S[k], pressed: on ? 'true' : 'false', toggle: toggle(k),
+        style: 'width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; background: ' + (on ? '#252236' : 'transparent') + '; border: 2px solid ' + (on ? '#9b5de5' : 'transparent') + '; opacity: ' + (on || st.colors.length === 0 ? '1' : '0.45') + ';' }; }),
+      formats: [['all','All formats'],['Standard','Standard'],['Pioneer','Pioneer'],['Commander','Commander'],['Limited','Limited']].map(f => ({ v: f[0], label: f[1], sel: st.format === f[0] })),
+      setFormat: (e) => this.setState({ format: e.target.value }),
+      formatBorder: st.format === 'all' ? '#3b3858' : '#9b5de5',
+      sortName: setSort('name'), sortEdited: setSort('edited'),
+      nameBtn: btn(st.sort === 'name'), editBtn: btn(st.sort === 'edited'),
+      nameIcon: icon('name'), editIcon: icon('edited'), nameIconStyle: iconStyle('name'), editIconStyle: iconStyle('edited'),
+      nameSort: st.sort === 'name' ? (st.dir === 'asc' ? 'ascending' : 'descending') : 'none',
+      editSort: st.sort === 'edited' ? (st.dir === 'asc' ? 'ascending' : 'descending') : 'none',
+      shown: list.length, empty: list.length === 0,
+      decks: list.map((r, i) => ({ name: r[0], colors: r[1].split('').map(c => ({ src: S[c], name: N[c] })), format: r[2], count: r[3], edited: r[4], row: r[0] === st.active ? 'background: #252236;' : '', isActive: r[0] === st.active, notActive: r[0] !== st.active, setActive: () => this.setState({ active: r[0] }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

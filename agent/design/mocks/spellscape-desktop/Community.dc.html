@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spellscape community decks</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0;background:#12101c}
+a{color:#c4a5f2}a:hover{color:#ede9f9}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; align-items: stretch; background: #12101c; color: #ede9f9; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45;">
+  <dc-import name="Sidebar" active="popular" hint-size="208px,900px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 18px 24px 32px;">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px;">
+      <h1 style="margin: 0; font-size: 22px; font-weight: 700;">Popular decks</h1>
+      <span style="color: #9896b2; font-size: 13px;">Most-liked decks shared on Spellscape this month</span>
+      <span style="flex-grow: 1;"></span>
+      <label for="cm-f" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">Format</label>
+      <select id="cm-f" style="height: 38px; padding: 0 10px; border: 1px solid #3b3858; border-radius: 8px; background: #1b1828; color: #ede9f9; font: inherit; font-size: 16px;"><option>All formats</option><option>Standard</option><option>Pioneer</option></select>
+    </header>
+
+    <section aria-label="Shared decks" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px;">
+      <sc-for list="{{decks}}" as="d" hint-placeholder-count="6">
+        <a href="Main.dc.html" style="display: flex; flex-direction: column; gap: 10px; padding: 14px; background: #1b1828; border: 1px solid #3b3858; border-radius: 10px; text-decoration: none; color: #ede9f9;">
+          <div style="display: flex; gap: 6px; height: 84px;">
+            <sc-for list="{{d.art}}" as="a" hint-placeholder-count="3"><span style="flex: 1 1 0; border-radius: 6px; background: {{a.bg}}; border: 1px solid #3b3858;"></span></sc-for>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-weight: 600; font-size: 15px;">{{d.name}}</span>
+            <span style="flex-grow: 1;"></span>
+            <span style="display: flex; gap: 2px;"><sc-for list="{{d.colors}}" as="c" hint-placeholder-count="2"><img src="{{c.src}}" alt="{{c.name}}" style="width: 16px; height: 16px;"></sc-for></span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: #9896b2;">
+            <span>by {{d.user}}</span><span>{{d.format}}</span><span style="flex-grow: 1;"></span>
+            <span style="display: flex; align-items: center; gap: 4px; color: #f0a3c4;"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7-4.4-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.6-9.5 9-9.5 9z"></path></svg>{{d.likes}}</span>
+          </div>
+        </a>
+      </sc-for>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const S = { W: '/_blob/90b766c2434a0efa5be951ff5d89b8fd', U: '/_blob/028c7592507164bb536a783c1f1b2a34', B: '/_blob/46afee16733e95c88a3939e4c7665cc3', R: '/_blob/8f6cc918d5c727dc585885c1b1fd7f8c', G: '/_blob/c1b0dc79ba6fe3caada1836113544edc' };
+    const N = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+    const T = { W: '#4a4636', U: '#1f3a5a', B: '#2d2a38', R: '#5a2a22', G: '#1f4a33' };
+    const mk = (name, user, k, format, likes) => ({ name, user, format, likes,
+      colors: k.split('').map(c => ({ src: S[c], name: N[c] })),
+      art: [0,1,2].map(i => ({ bg: T[k[i % k.length]] })) });
+    return { decks: [
+      mk('Mono-Red Burn', '[username]', 'R', 'Standard', 42),
+      mk('Esper Midrange', '[username]', 'WUB', 'Standard', 31),
+      mk('Golgari Lizards', 'prmichaelsen', 'BRG', 'Standard', 18),
+      mk('Izzet Phoenix', '[username]', 'UR', 'Pioneer', 15),
+      mk('Boros Energy', '[username]', 'RW', 'Modern', 12),
+      mk('Simic Ramp', '[username]', 'UG', 'Standard', 9)
+    ] };
+  }
+}
+</script>
+</body>
+</html>

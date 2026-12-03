@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spellscape account</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0;background:#12101c}
+a{color:#c4a5f2}a:hover{color:#ede9f9}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; align-items: stretch; background: #12101c; color: #ede9f9; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45;">
+  <dc-import name="Sidebar" active="account" hint-size="208px,900px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 18px 24px 32px; max-width: 760px;">
+    <h1 style="margin: 0; font-size: 22px; font-weight: 700;">Account</h1>
+
+    <section style="background: #1b1828; border: 1px solid #3b3858; border-radius: 10px; padding: 16px 18px; display: flex; align-items: center; gap: 14px;">
+      <span style="width: 44px; height: 44px; border-radius: 50%; background: #5a4f86; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px;">P</span>
+      <div style="display: flex; flex-direction: column;"><span style="font-weight: 600; font-size: 16px;">prmichaelsen</span><span style="color: #9896b2; font-size: 13px;">Public profile: spellscape /u/prmichaelsen · 7 decks, 3 shared</span></div>
+      <span style="flex-grow: 1;"></span>
+      <button style="height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #ede9f9; font: inherit;">Edit username</button>
+    </section>
+
+    <section style="background: #1b1828; border: 1px solid #3b3858; border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: flex; align-items: center; gap: 10px;"><span style="font-weight: 600;">AI usage</span><span style="flex-grow: 1;"></span><span style="color: #9896b2; font-size: 13px;">resets Jan 1</span></div>
+      <div style="height: 8px; border-radius: 4px; background: #2a2740; overflow: hidden;"><div style="width: 52%; height: 100%; background: #9b5de5;"></div></div>
+      <span style="color: #c9c5dc; font-size: 13px;">$0.52 of $1.00 used this month · $0.48 left</span>
+    </section>
+
+    <section style="background: #1b1828; border: 1px solid #3b3858; border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: flex; align-items: center; gap: 10px;"><span style="font-weight: 600;">Passkeys</span><span style="flex-grow: 1;"></span><button style="height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #ede9f9; font: inherit; font-size: 13px;">Add passkey</button></div>
+      <div style="display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #2a2740;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9896b2" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="15" r="4"></circle><path d="M11 12l8-8M16 7l2 2"></path></svg><span>iPhone</span><span style="color: #9896b2; font-size: 13px;">added Nov 29</span><span style="flex-grow: 1;"></span><button style="height: 32px; padding: 0 10px; border: 0; background: transparent; color: #fca5a5; font: inherit; font-size: 13px;">Remove</button></div>
+      <div style="display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #2a2740;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9896b2" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="15" r="4"></circle><path d="M11 12l8-8M16 7l2 2"></path></svg><span>MacBook</span><span style="color: #9896b2; font-size: 13px;">added Nov 30</span><span style="flex-grow: 1;"></span><button style="height: 32px; padding: 0 10px; border: 0; background: transparent; color: #fca5a5; font: inherit; font-size: 13px;">Remove</button></div>
+      <span style="color: #9896b2; font-size: 13px;">Spellscape has no email recovery. Keep at least two passkeys so you can always get back in.</span>
+    </section>
+
+    <div style="display: flex; gap: 10px;">
+      <button style="height: 38px; padding: 0 16px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #ede9f9; font: inherit;">Sign out</button>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spellscape community deck search</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0;background:#12101c}
+a{color:#c4a5f2}a:hover{color:#ede9f9}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; align-items: stretch; background: #12101c; color: #ede9f9; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45;">
+  <dc-import name="Sidebar" active="deck-search" hint-size="208px,900px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 18px 24px 32px;">
+    <h1 style="margin: 0; font-size: 22px; font-weight: 700;">Search shared decks</h1>
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+      <label for="ds-q" style="flex: 1 1 320px; min-width: 240px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #9b5de5; border-radius: 8px; background: #1b1828;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9896b2" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+        <input id="ds-q" value="Iridescent Vinelasher" placeholder="Deck name, creator, or a card in the deck" style="flex-grow: 1; min-width: 0; border: 0; background: transparent; color: #ede9f9; font: inherit; font-size: 16px; outline: none;">
+      </label>
+      <div role="group" aria-label="Filter by colors" style="display: flex; gap: 4px;">
+        <sc-for list="{{pips}}" as="p" hint-placeholder-count="7"><button aria-label="{{p.name}}" aria-pressed="{{p.pressed}}" style="{{p.style}}"><img src="{{p.src}}" alt="" style="width: 22px; height: 22px; display: block;"></button></sc-for>
+      </div>
+      <label for="ds-f" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">Format</label>
+      <select id="ds-f" style="height: 40px; padding: 0 10px; border: 1px solid #3b3858; border-radius: 8px; background: #1b1828; color: #ede9f9; font: inherit; font-size: 16px;"><option>Standard</option><option>All formats</option></select>
+    </div>
+    <span style="color: #9896b2; font-size: 13px;">[N] shared decks play Iridescent Vinelasher</span>
+
+    <section aria-label="Results" style="display: flex; flex-direction: column; gap: 8px;">
+      <sc-for list="{{decks}}" as="d" hint-placeholder-count="4">
+        <a href="Main.dc.html" style="display: flex; align-items: center; gap: 14px; padding: 12px 14px; background: #1b1828; border: 1px solid #3b3858; border-radius: 10px; text-decoration: none; color: #ede9f9;">
+          <span style="display: flex; gap: 3px;"><sc-for list="{{d.colors}}" as="c" hint-placeholder-count="2"><img src="{{c.src}}" alt="{{c.name}}" style="width: 18px; height: 18px;"></sc-for></span>
+          <span style="font-weight: 600;">{{d.name}}</span>
+          <span style="color: #9896b2; font-size: 13px;">by {{d.user}} · {{d.format}}</span>
+          <span style="flex-grow: 1;"></span>
+          <span style="padding: 2px 8px; border-radius: 99px; background: rgba(155,93,229,.18); font-size: 12px;">x{{d.copies}} Iridescent Vinelasher</span>
+          <span style="display: flex; align-items: center; gap: 4px; color: #f0a3c4; font-size: 13px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7-4.4-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.6-9.5 9-9.5 9z"></path></svg>{{d.likes}}</span>
+        </a>
+      </sc-for>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const S = { W: '/_blob/90b766c2434a0efa5be951ff5d89b8fd', U: '/_blob/028c7592507164bb536a783c1f1b2a34', B: '/_blob/46afee16733e95c88a3939e4c7665cc3', R: '/_blob/8f6cc918d5c727dc585885c1b1fd7f8c', G: '/_blob/c1b0dc79ba6fe3caada1836113544edc', C: '/_blob/c3930d33c2553796e5a1613ace466628', M: '/_blob/5d6a56d67bf7c5c8419d9b46c78c96f7' };
+    const N = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless', M: 'Multicolor' };
+    const on = ['B'];
+    const mk = (name, user, k, format, copies, likes) => ({ name, user, format, copies, likes, colors: k.split('').map(c => ({ src: S[c], name: N[c] })) });
+    return {
+      pips: ['W','U','B','R','G','C','M'].map(k => ({ name: N[k], src: S[k], pressed: on.includes(k) ? 'true' : 'false',
+        style: 'width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: ' + (on.includes(k) ? '#252236' : 'transparent') + '; border: 2px solid ' + (on.includes(k) ? '#9b5de5' : 'transparent') + '; opacity: ' + (on.includes(k) ? '1' : '0.45') + ';' })),
+      decks: [mk('Golgari Lizards', 'prmichaelsen', 'BRG', 'Standard', 4, 18), mk('[Shared deck]', '[username]', 'BR', 'Standard', 4, 11), mk('[Shared deck]', '[username]', 'B', 'Standard', 3, 6), mk('[Shared deck]', '[username]', 'BG', 'Standard', 2, 2)]
+    };
+  }
+}
+</script>
+</body>
+</html>

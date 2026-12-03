@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spellscape export deck</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0;background:#12101c}
+a{color:#c4a5f2}a:hover{color:#ede9f9}
+</style>
+</helmet>
+<div style="position: relative; min-height: 900px; display: flex; flex-wrap: wrap; align-items: stretch; background: #12101c; color: #ede9f9; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45;">
+  <dc-import name="Sidebar" active="deck" hint-size="208px,900px"></dc-import>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 18px 24px; opacity: 0.35;">
+    <h1 style="margin: 0; font-size: 22px; font-weight: 700;">Golgari Lizards</h1>
+  </main>
+  <div style="position: absolute; inset: 0; background: rgba(8,6,14,.6);"></div>
+
+  <section role="dialog" aria-label="Export deck" style="position: absolute; top: 60px; left: 50%; transform: translateX(-50%); width: min(880px, calc(100% - 32px)); background: #1b1828; border: 1px solid #4a4568; border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.55); display: flex; flex-direction: column;">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 14px 16px 0 20px;">
+      <h2 style="margin: 0; font-size: 18px; font-weight: 700;">Export Golgari Lizards</h2>
+      <span style="flex-grow: 1;"></span>
+      <a href="Main.dc.html" aria-label="Close" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; color: #9896b2;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></a>
+    </div>
+    <div role="tablist" style="display: flex; gap: 4px; padding: 10px 20px 0; border-bottom: 1px solid #3b3858;">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+        <button role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button>
+      </sc-for>
+    </div>
+
+    <sc-if value="{{isImage}}" hint-placeholder-val="{{true}}">
+      <div style="display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 20px;">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px;">
+          <div role="group" aria-label="Layout" style="display: flex; border: 1px solid #3b3858; border-radius: 8px; overflow: hidden;">
+            <button aria-pressed="false" style="height: 36px; padding: 0 14px; border: 0; background: transparent; color: #9896b2; font: inherit;">Stacked</button>
+            <button aria-pressed="true" style="height: 36px; padding: 0 14px; border: 0; border-left: 1px solid #3b3858; background: #252236; color: #ede9f9; font: inherit; font-weight: 600;">Grid</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <span style="color: #9896b2; font-size: 13px;">Columns</span>
+            <button aria-label="Fewer columns" onClick="{{minus}}" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #ede9f9; display: flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+            <span style="min-width: 24px; text-align: center; font-weight: 700;">{{cols}}</span>
+            <button aria-label="More columns" onClick="{{plus}}" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #ede9f9; display: flex; align-items: center; justify-content: center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+          </div>
+          <label style="display: flex; align-items: center; gap: 8px; font-size: 13px;"><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #9b5de5;">Include sideboard</label>
+        </div>
+        <div aria-label="Image preview" style="background: #12101c; border: 1px solid #3b3858; border-radius: 10px; padding: 14px; display: grid; grid-template-columns: {{gridCols}}; gap: 6px; max-height: 360px; overflow: hidden;">
+          <sc-for list="{{tiles}}" as="t" hint-placeholder-count="16"><span style="aspect-ratio: 63 / 88; border-radius: 4px; background: {{t.bg}}; border: 1px solid #3b3858;"></span></sc-for>
+        </div>
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+          <button style="height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #ede9f9; font: inherit;">Save image</button>
+          <button style="height: 40px; padding: 0 16px; border-radius: 8px; border: 0; background: #9b5de5; color: #fff; font: inherit; font-weight: 600;">Copy image</button>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isText}}" hint-placeholder-val="{{false}}">
+      <div style="display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 20px;">
+        <div role="group" aria-label="Text format" style="display: flex; gap: 6px;">
+          <button aria-pressed="true" style="height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #9b5de5; background: rgba(155,93,229,.14); color: #ede9f9; font: inherit; font-size: 13px;">MTG Arena</button>
+          <button aria-pressed="false" style="height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #9896b2; font: inherit; font-size: 13px;">Plain list</button>
+        </div>
+        <pre style="margin: 0; padding: 14px; background: #12101c; border: 1px solid #3b3858; border-radius: 10px; font-family: ui-monospace, monospace; font-size: 13px; color: #c9c5dc; white-space: pre-wrap; max-height: 300px; overflow: auto;">Deck
+4 Iridescent Vinelasher
+2 Lively Dirge
+4 Dredger's Insight
+10 Swamp
+8 Forest
+...
+
+Sideboard
+3 [Sideboard removal]
+...</pre>
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+          <button style="height: 40px; padding: 0 16px; border-radius: 8px; border: 0; background: #9b5de5; color: #fff; font: inherit; font-weight: 600;">Copy for Arena</button>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isShare}}" hint-placeholder-val="{{false}}">
+      <div style="display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 20px;">
+        <p style="margin: 0; color: #c9c5dc;">Publishing makes this deck visible in Community and gives it a link anyone can open. You can unpublish it any time.</p>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 40px; border: 1px solid #3b3858; border-radius: 8px; background: #12101c; font-family: ui-monospace, monospace; font-size: 13px; color: #9896b2;">spellscape /u/prmichaelsen/golgari-lizards</div>
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+          <button style="height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #ede9f9; font: inherit;">Copy link</button>
+          <button style="height: 40px; padding: 0 16px; border-radius: 8px; border: 0; background: #9b5de5; color: #fff; font: inherit; font-weight: 600;">Share publicly</button>
+        </div>
+      </div>
+    </sc-if>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'image', cols: 8 }; }
+  renderVals() {
+    const st = this.state;
+    const tabs = [['image','Image'],['text','Text'],['share','Share link']].map(([id, label]) => ({ label, sel: st.tab === id ? 'true' : 'false', pick: () => this.setState({ tab: id }),
+      style: 'height: 38px; padding: 0 14px; border: 0; background: transparent; font: inherit; cursor: pointer; color: ' + (st.tab === id ? '#ede9f9' : '#9896b2') + '; font-weight: ' + (st.tab === id ? '700' : '500') + '; box-shadow: ' + (st.tab === id ? 'inset 0 -2px 0 #9b5de5' : 'none') + ';' }));
+    const pal = ['#2d2a38','#1f4a33','#5a2a22','#2a2740'];
+    const n = 24;
+    return { tabs, isImage: st.tab === 'image', isText: st.tab === 'text', isShare: st.tab === 'share', cols: st.cols,
+      minus: () => this.setState({ cols: Math.max(1, st.cols - 1) }), plus: () => this.setState({ cols: Math.min(12, st.cols + 1) }),
+      gridCols: 'repeat(' + st.cols + ', minmax(0, 1fr))',
+      tiles: Array.from({ length: n }, (_, i) => ({ bg: pal[i % 4] })) };
+  }
+}
+</script>
+</body>
+</html>

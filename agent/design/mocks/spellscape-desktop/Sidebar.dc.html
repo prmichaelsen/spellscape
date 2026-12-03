@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spellscape sidebar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<nav aria-label="Spellscape" style="width: 208px; min-height: 900px; height: 100%; box-sizing: border-box; background: #1b1828; border-right: 1px solid #3b3858; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; font-size: 14px; color: #ede9f9;">
+  <div style="padding: 18px 20px; border-bottom: 1px solid #3b3858; display: flex; align-items: center; gap: 10px;">
+    <svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#252236"></rect><g transform="rotate(16 32 52)"><rect x="20" y="12" width="24" height="36" rx="4" fill="#3b3858"></rect></g><rect x="20" y="12" width="24" height="36" rx="4" fill="#5a4f86"></rect><g transform="rotate(-16 32 52)"><rect x="20" y="12" width="24" height="36" rx="4" fill="#9b5de5"></rect><path d="M32 22 L34 28 L40 30 L34 32 L32 38 L30 32 L24 30 L30 28 Z" fill="#fff"></path></g></svg>
+    <span style="font-size: 20px; font-weight: 800; color: #c4a5f2;">Spellscape</span>
+  </div>
+  <sc-for list="{{items}}" as="it" hint-placeholder-count="5">
+    <a href="{{it.href}}" style="{{it.style}}">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{it.icon}}"></path></svg>
+      <span>{{it.label}}</span>
+      <span style="margin-left: auto; color: #9896b2; font-size: 12px; font-weight: 500;">{{it.count}}</span>
+      <sc-if value="{{it.parent}}" hint-placeholder-val="{{false}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="{{it.chevStyle}}"><path d="M9 6l6 6-6 6"></path></svg></sc-if>
+    </a>
+  </sc-for>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["deck","cards","decks","popular","recent","meta","deck-search","account"],"default":"deck"},"$preview":{"width":208,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const active = this.props.active ?? 'deck';
+    const base = 'display: flex; align-items: center; gap: 10px; padding: 11px 20px; border-bottom: 1px solid #2a2740; text-decoration: none;';
+    const on = base + ' background: #252236; color: #c4a5f2; font-weight: 700; box-shadow: inset 3px 0 0 #9b5de5;';
+    const off = base + ' color: #ede9f9;';
+    const defs = [
+      { id: 'deck', label: 'Deck', count: '60', href: 'Main.dc.html', icon: 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 7h6' },
+      { id: 'cards', label: 'Card search', count: '', href: 'Search.dc.html', icon: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20 20l-3.5-3.5' },
+      { id: 'decks', label: 'My decks', count: '7', href: 'MyDecks.dc.html', icon: 'M4 6h16M4 12h16M4 18h10' },
+      { id: 'community', label: 'Community', count: '', href: 'Community.dc.html', expandable: true, icon: 'M9 5a3 3 0 1 0 0 6a3 3 0 0 0 0-6zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M17 7a2.5 2.5 0 1 0 0 5M15 20c0-2.5 1.5-4.5 4-4.5', parent: true },
+      { id: 'popular', icon: 'M12 21s-7-4.4-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.6-9.5 9-9.5 9z', label: 'Popular', count: '', href: 'Community.dc.html', sub: true },
+      { id: 'recent', icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3 2', label: 'Recent', count: '', href: 'Community.dc.html', sub: true },
+      { id: 'meta', icon: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3', label: 'Meta', count: '', href: 'Meta.dc.html', sub: true },
+      { id: 'deck-search', icon: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20 20l-3.5-3.5', label: 'Search', count: '', href: 'DeckSearch.dc.html', sub: true },
+      { id: 'account', label: 'Account', count: '', href: 'Account.dc.html', icon: 'M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM4 21c0-4.4 3.6-8 8-8s8 3.6 8 8' }
+    ];
+    const subIds = ['popular','recent','meta','deck-search'];
+    const subBase = 'display: flex; align-items: center; gap: 10px; padding: 9px 20px 9px 32px; font-size: 13px; text-decoration: none;';
+    const style = (d) => {
+      if (d.sub) { const last = d.id === 'deck-search' ? ' border-bottom: 1px solid #2a2740;' : '';
+        return (d.id === active ? subBase + ' color: #c4a5f2; font-weight: 700; background: #252236; box-shadow: inset 3px 0 0 #9b5de5;' : subBase + ' color: #c9c5dc;') + last; }
+      if (d.parent) return off.replace('border-bottom: 1px solid #2a2740;', 'border-bottom: 0;') + (subIds.includes(active) ? ' color: #c4a5f2; font-weight: 600;' : '');
+      return d.id === active ? on : off;
+    };
+    const expanded = subIds.includes(active);
+    return { items: defs.filter(d => !d.sub || expanded).map(d => ({ ...d, parent: !!d.parent, style: style(d),
+      chevStyle: 'color: #9896b2; margin-left: 4px; transform: rotate(' + (expanded ? '90' : '0') + 'deg);' })) };
+  }
+}
+</script>
+</body>
+</html>

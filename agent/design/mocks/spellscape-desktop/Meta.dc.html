@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spellscape community meta</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0;background:#12101c}
+a{color:#c4a5f2}a:hover{color:#ede9f9}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; align-items: stretch; background: #12101c; color: #ede9f9; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45;">
+  <dc-import name="Sidebar" active="meta" hint-size="208px,900px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 18px 24px 32px;">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px;">
+      <h1 style="margin: 0; font-size: 22px; font-weight: 700;">Standard meta</h1>
+      <span style="color: #9896b2; font-size: 13px;">Tournament decklists, week of [date]</span>
+      <span style="flex-grow: 1;"></span>
+      <label for="mt-f" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">Format</label>
+      <select id="mt-f" style="height: 38px; padding: 0 10px; border: 1px solid #3b3858; border-radius: 8px; background: #1b1828; color: #ede9f9; font: inherit; font-size: 16px;"><option>Standard</option><option>Pioneer</option></select>
+    </header>
+
+    <div style="background: #1b1828; border: 1px solid #3b3858; border-radius: 10px; overflow-x: auto;">
+      <table style="width: 100%; border-collapse: collapse;">
+        <thead><tr>
+          <th style="text-align: left; font-weight: 500; font-size: 11px; letter-spacing: .06em; color: #9896b2; padding: 10px 14px; border-bottom: 1px solid #3b3858;">ARCHETYPE</th>
+          <th style="text-align: left; font-weight: 500; font-size: 11px; letter-spacing: .06em; color: #9896b2; padding: 10px 14px; border-bottom: 1px solid #3b3858;">COLORS</th>
+          <th style="text-align: left; font-weight: 500; font-size: 11px; letter-spacing: .06em; color: #9896b2; padding: 10px 14px; border-bottom: 1px solid #3b3858; width: 40%;">SHARE OF FIELD</th>
+          <th style="padding: 10px 14px; border-bottom: 1px solid #3b3858;"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden;">Actions</span></th>
+        </tr></thead>
+        <tbody>
+          <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+            <tr>
+              <td style="padding: 12px 14px; border-bottom: 1px solid #2a2740; font-weight: 600;">{{r.name}}</td>
+              <td style="padding: 12px 14px; border-bottom: 1px solid #2a2740;"><div style="display: flex; gap: 3px;"><sc-for list="{{r.colors}}" as="c" hint-placeholder-count="2"><img src="{{c.src}}" alt="{{c.name}}" style="width: 18px; height: 18px;"></sc-for></div></td>
+              <td style="padding: 12px 14px; border-bottom: 1px solid #2a2740;"><div style="display: flex; align-items: center; gap: 10px;"><div style="flex-grow: 1; height: 8px; border-radius: 4px; background: #2a2740; overflow: hidden;"><div style="height: 100%; width: {{r.w}}%; background: #9b5de5;"></div></div><span style="width: 44px; text-align: right; font-variant-numeric: tabular-nums;">{{r.share}}</span></div></td>
+              <td style="padding: 6px 14px; border-bottom: 1px solid #2a2740; text-align: right;"><button style="height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #ede9f9; font: inherit; font-size: 13px;">Load sample list</button></td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin: 0; color: #9896b2; font-size: 12px;">Data from magic.gg published decklists, week of [date]. Archetypes are grouped by shared cards.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const S = { W: '/_blob/90b766c2434a0efa5be951ff5d89b8fd', U: '/_blob/028c7592507164bb536a783c1f1b2a34', B: '/_blob/46afee16733e95c88a3939e4c7665cc3', R: '/_blob/8f6cc918d5c727dc585885c1b1fd7f8c', G: '/_blob/c1b0dc79ba6fe3caada1836113544edc' };
+    const N = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+    const mk = (name, k, pct) => ({ name, share: '[' + pct + '%]', w: pct * 4, colors: k.split('').map(c => ({ src: S[c], name: N[c] })) });
+    return { rows: [mk('[Archetype A]', 'R', 18), mk('[Archetype B]', 'WUB', 14), mk('[Archetype C]', 'BG', 11), mk('[Archetype D]', 'UR', 9), mk('[Archetype E]', 'WG', 7), mk('[Archetype F]', 'UB', 6)] };
+  }
+}
+</script>
+</body>
+</html>

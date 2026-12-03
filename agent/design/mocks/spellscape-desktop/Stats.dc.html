@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spellscape deck stats drawer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0;background:#12101c}
+a{color:#c4a5f2}a:hover{color:#ede9f9}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; align-items: stretch; background: #12101c; color: #ede9f9; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45;">
+  <dc-import name="Sidebar" active="deck" hint-size="208px,900px"></dc-import>
+
+  <main style="flex: 999 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 18px 24px 32px; opacity: 0.4;">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px;">
+      <h1 style="margin: 0; font-size: 22px; font-weight: 700;">Golgari Lizards</h1>
+      <span style="color: #9896b2; font-size: 13px;">60 cards · avg MV 3.38 · $401.65</span>
+    </header>
+    <div style="height: 44px; border-radius: 8px; background: #1b1828; border: 1px solid #3b3858;"></div>
+    <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px;">
+      <sc-for list="{{ghost}}" as="g" hint-placeholder-count="5"><div style="aspect-ratio: 63 / 88; border-radius: 8px; background: #1b1828; border: 1px solid #3b3858;"></div></sc-for>
+    </div>
+  </main>
+
+  <aside aria-label="Deck stats" style="flex: 1 1 460px; max-width: 520px; min-width: 360px; background: #1b1828; border-left: 1px solid #3b3858; display: flex; flex-direction: column;">
+    <div style="height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 18px; border-bottom: 1px solid #3b3858;">
+      <span style="font-weight: 700; font-size: 16px;">Deck stats</span>
+      <span style="flex-grow: 1;"></span>
+      <a href="Main.dc.html" aria-label="Close stats" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; color: #9896b2;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 18px; padding: 16px 18px 24px;">
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;">
+        <div style="background: #252236; border-radius: 8px; padding: 10px 12px;"><div style="font-size: 11px; letter-spacing: .06em; color: #9896b2;">AVG MV</div><div style="font-size: 22px; font-weight: 700;">3.38</div></div>
+        <div style="background: #252236; border-radius: 8px; padding: 10px 12px;"><div style="font-size: 11px; letter-spacing: .06em; color: #9896b2;">LANDS</div><div style="font-size: 22px; font-weight: 700;">28</div><div style="font-size: 12px; color: #fbbf24;">try about 27</div></div>
+        <div style="background: #252236; border-radius: 8px; padding: 10px 12px;"><div style="font-size: 11px; letter-spacing: .06em; color: #9896b2;">PRICE</div><div style="font-size: 22px; font-weight: 700;">$401.65</div></div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <span style="font-size: 11px; letter-spacing: .06em; color: #9896b2;">MANA CURVE (NONLAND)</span>
+        <div style="display: flex; gap: 10px; align-items: flex-end; height: 120px; border-bottom: 1px solid #3b3858; padding-bottom: 2px;">
+          <sc-for list="{{curve}}" as="c" hint-placeholder-count="6">
+            <div style="flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%;"><span style="font-size: 11px; color: #c9c5dc;">{{c.n}}</span><span style="width: 100%; max-width: 40px; height: {{c.h}}px; background: #9b5de5; border-radius: 3px 3px 0 0;"></span></div>
+          </sc-for>
+        </div>
+        <div style="display: flex; gap: 10px;"><sc-for list="{{curve}}" as="c" hint-placeholder-count="6"><span style="flex: 1 1 0; text-align: center; font-size: 11px; color: #9896b2;">{{c.mv}}</span></sc-for></div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <span style="font-size: 11px; letter-spacing: .06em; color: #9896b2;">TYPES</span>
+        <sc-for list="{{types}}" as="t" hint-placeholder-count="5">
+          <div style="display: flex; align-items: center; gap: 10px;"><span style="width: 96px; font-size: 13px;">{{t.k}}</span><span style="height: 10px; width: {{t.w}}px; background: #5a4f86; border-radius: 5px;"></span><span style="font-size: 12px; color: #9896b2;">{{t.n}}</span></div>
+        </sc-for>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <span style="font-size: 11px; letter-spacing: .06em; color: #9896b2;">COLORS (MANA SYMBOLS)</span>
+        <div style="display: flex; gap: 16px; align-items: center;">
+          <span style="display: flex; align-items: center; gap: 6px;"><img src="/_blob/46afee16733e95c88a3939e4c7665cc3" alt="Black" style="width: 20px; height: 20px;">22</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><img src="/_blob/c1b0dc79ba6fe3caada1836113544edc" alt="Green" style="width: 20px; height: 20px;">17</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><img src="/_blob/8f6cc918d5c727dc585885c1b1fd7f8c" alt="Red" style="width: 20px; height: 20px;">6</span>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <span style="font-size: 11px; letter-spacing: .06em; color: #9896b2;">LEGALITY</span>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+          <span style="padding: 2px 8px; border-radius: 99px; background: rgba(74,222,128,.14); color: #86efac; font-size: 12px;">Standard</span>
+          <span style="padding: 2px 8px; border-radius: 99px; background: rgba(74,222,128,.14); color: #86efac; font-size: 12px;">Pioneer</span>
+          <span style="padding: 2px 8px; border-radius: 99px; background: rgba(74,222,128,.14); color: #86efac; font-size: 12px;">Modern</span>
+          <span style="padding: 2px 8px; border-radius: 99px; background: rgba(248,113,113,.14); color: #fca5a5; font-size: 12px;">Pauper</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      ghost: [1,2,3,4,5],
+      curve: [{mv:'1',n:6,h:36},{mv:'2',n:9,h:54},{mv:'3',n:5,h:30},{mv:'4',n:8,h:48},{mv:'5',n:3,h:18},{mv:'6+',n:1,h:6}],
+      types: [{k:'Creature',n:20,w:200},{k:'Instant',n:5,w:50},{k:'Sorcery',n:4,w:40},{k:'Enchantment',n:3,w:30},{k:'Land',n:28,w:280}]
+    };
+  }
+}
+</script>
+</body>
+</html>

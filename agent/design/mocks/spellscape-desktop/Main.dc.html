@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spellscape deck view, desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0;background:#12101c}
+a{color:#c4a5f2}a:hover{color:#ede9f9}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; align-items: stretch; background: #12101c; color: #ede9f9; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45;">
+  <dc-import name="Sidebar" active="deck" hint-size="208px,900px"></dc-import>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 18px 24px 32px;">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px;">
+      <h1 style="margin: 0; font-size: 22px; font-weight: 700;">Golgari Lizards</h1>
+      <span style="padding: 3px 10px; border-radius: 99px; background: #252236; border: 1px solid #3b3858; color: #9896b2; font-size: 12px;">Standard</span>
+      <span style="color: #9896b2; font-size: 13px;">60 cards · avg MV 3.38 · $401.65</span>
+      <span style="flex-grow: 1;"></span>
+      <a href="Stats.dc.html" style="height: 38px; padding: 0 14px; border-radius: 8px; border: 1px solid #3b3858; color: #ede9f9; text-decoration: none; display: flex; align-items: center; gap: 8px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"></path></svg>Stats</a>
+      <a href="Export.dc.html" style="height: 38px; padding: 0 14px; border-radius: 8px; border: 1px solid #3b3858; color: #ede9f9; text-decoration: none; display: flex; align-items: center; gap: 8px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 21h14"></path></svg>Export</a>
+      <button aria-pressed="true" style="height: 38px; padding: 0 14px; border-radius: 8px; border: 1px solid #9b5de5; background: rgba(155,93,229,.14); color: #ede9f9; font: inherit; display: flex; align-items: center; gap: 8px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Deck chat</button>
+    </header>
+
+    <dc-import name="FilterBar" active="BRG" adv-count="{{zero}}" pop-open="{{yes}}" hint-size="100%,44px"></dc-import>
+
+    <div style="display: flex; gap: 8px; align-items: center;">
+      <button style="height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #9b5de5; background: rgba(155,93,229,.14); color: #ede9f9; font: inherit; font-size: 13px;">Group: mana value</button>
+      <button style="height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #9896b2; font: inherit; font-size: 13px;">Type</button>
+      <button style="height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #3b3858; background: transparent; color: #9896b2; font: inherit; font-size: 13px;">Color</button>
+      <span style="flex-grow: 1;"></span>
+      <span style="color: #9896b2; font-size: 13px;">Main 60 · Sideboard 15</span>
+    </div>
+
+    <section aria-label="Deck cards" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px;">
+      <sc-for list="{{cols}}" as="col" hint-placeholder-count="6">
+        <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
+          <div style="display: flex; justify-content: space-between; font-size: 12px; color: #9896b2; padding: 0 2px;"><span>{{col.label}}</span><span>{{col.count}}</span></div>
+          <sc-for list="{{col.cards}}" as="card" hint-placeholder-count="3">
+            <div style="position: relative; aspect-ratio: 63 / 88; max-width: 100%; border-radius: 8px; border: 1px solid #3b3858; background: {{card.bg}}; padding: 8px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between;">
+              <span style="font-size: 12px; font-weight: 600; line-height: 1.25;">{{card.name}}</span>
+              <span style="font-size: 10px; color: #c9c5dc;">{{card.type}}</span>
+              <span style="position: absolute; top: 6px; right: 6px; padding: 1px 6px; border-radius: 99px; background: rgba(18,16,28,.85); font-size: 11px; font-weight: 700;">x{{card.qty}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </sc-for>
+    </section>
+
+    <section aria-label="Sideboard" style="display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #3b3858; padding-top: 14px;">
+      <div style="display: flex; align-items: center; gap: 10px;"><h2 style="margin: 0; font-size: 15px; font-weight: 700;">Sideboard</h2><span style="color: #9896b2; font-size: 13px;">15 of 15</span><span style="flex-grow: 1;"></span><span style="color: #9896b2; font-size: 12px;">Tap a card for move-to-main controls</span></div>
+      <div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px;">
+        <sc-for list="{{side}}" as="card" hint-placeholder-count="6">
+          <div style="position: relative; aspect-ratio: 63 / 88; border-radius: 8px; border: 1px solid #3b3858; background: {{card.bg}}; padding: 7px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between;">
+            <span style="font-size: 11px; font-weight: 600; line-height: 1.25;">{{card.name}}</span>
+            <span style="font-size: 10px; color: #c9c5dc;">{{card.type}}</span>
+            <span style="position: absolute; top: 5px; right: 5px; padding: 1px 6px; border-radius: 99px; background: rgba(18,16,28,.85); font-size: 11px; font-weight: 700;">x{{card.qty}}</span>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </main>
+
+  <aside aria-label="Deck chat" style="flex: 1 1 340px; max-width: 360px; min-width: 300px; background: #1b1828; border-left: 1px solid #3b3858; display: flex; flex-direction: column;">
+    <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 10px; padding: 14px;">
+      <div style="align-self: flex-start; max-width: 88%; background: #252236; border: 1px solid #3b3858; border-radius: 12px 12px 12px 2px; padding: 9px 12px;">Ask me anything about this deck: strategy, card choices, replacements, counters.</div>
+      <div style="align-self: flex-end; max-width: 88%; background: #9b5de5; color: #fff; border-radius: 12px 12px 2px 12px; padding: 9px 12px;">What are my deck's weaknesses?</div>
+      <div style="align-self: flex-start; max-width: 88%; background: #252236; border: 1px solid #3b3858; border-radius: 12px 12px 12px 2px; padding: 9px 12px;">Your curve is heavy at 4 and 5, and you have few answers to flyers. Two cheaper removal spells would help.</div>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 12px 10px; border-top: 1px solid #3b3858;">
+      <label for="ss-chat" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">Message</label>
+      <textarea id="ss-chat" rows="1" placeholder="Ask about your deck" style="flex-grow: 1; resize: none; min-height: 40px; box-sizing: border-box; padding: 9px 12px; border: 1px solid #3b3858; border-radius: 8px; background: #12101c; color: #ede9f9; font: inherit; font-size: 16px;"></textarea>
+      <button aria-label="Send" style="width: 40px; height: 40px; border: 0; border-radius: 8px; background: #9b5de5; color: #fff; display: flex; align-items: center; justify-content: center;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+      <span style="flex-basis: 100%; font-size: 12px; color: #9896b2;">$0.48 of AI left this month</span>
+    </div>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const B = '#2d2a38', R = '#5a2a22', G = '#1f4a33', L = '#2a2740';
+    return {
+      zero: 0, yes: true,
+      side: [
+        { name: '[Sideboard removal]', type: 'Instant', qty: 3, bg: '#2d2a38' },
+        { name: '[Graveyard hate]', type: 'Artifact', qty: 2, bg: '#2a2740' },
+        { name: '[Anti-flyer]', type: 'Creature', qty: 3, bg: '#1f4a33' },
+        { name: '[Sweeper]', type: 'Sorcery', qty: 2, bg: '#5a2a22' },
+        { name: '[Discard]', type: 'Sorcery', qty: 3, bg: '#2d2a38' },
+        { name: '[Artifact removal]', type: 'Instant', qty: 2, bg: '#1f4a33' }
+      ],
+      cols: [
+        { label: 'Mana value 1', count: 6, cards: [
+          { name: 'Iridescent Vinelasher', type: 'Creature, Lizard Assassin', qty: 4, bg: B },
+          { name: '[One-drop]', type: 'Instant', qty: 2, bg: B } ] },
+        { label: 'Mana value 2', count: 9, cards: [
+          { name: 'Lively Dirge', type: 'Sorcery', qty: 2, bg: B },
+          { name: "Dredger's Insight", type: 'Enchantment', qty: 4, bg: G },
+          { name: '[Two-drop]', type: 'Creature', qty: 3, bg: R } ] },
+        { label: 'Mana value 3', count: 5, cards: [
+          { name: '[Three-drop]', type: 'Creature', qty: 3, bg: G },
+          { name: '[Removal]', type: 'Instant', qty: 2, bg: R } ] },
+        { label: 'Mana value 4', count: 8, cards: [
+          { name: '[Four-drop]', type: 'Legendary Creature', qty: 4, bg: B },
+          { name: '[Four-drop]', type: 'Creature', qty: 4, bg: G } ] },
+        { label: 'Mana value 5+', count: 4, cards: [
+          { name: '[Finisher]', type: 'Creature', qty: 2, bg: R },
+          { name: '[Finisher]', type: 'Sorcery', qty: 2, bg: B } ] },
+        { label: 'Lands', count: 28, cards: [
+          { name: 'Swamp', type: 'Basic Land', qty: 10, bg: L },
+          { name: 'Forest', type: 'Basic Land', qty: 8, bg: L },
+          { name: '[Dual land]', type: 'Land', qty: 10, bg: L } ] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
