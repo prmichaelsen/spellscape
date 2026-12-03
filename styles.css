@@ -484,6 +484,42 @@ a:hover { text-decoration: underline; }
   color: var(--text);
 }
 
+/* Explain-card button (P9.1) */
+.pd-explain-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+.pd-explain-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent2) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent2) 35%, transparent);
+  color: var(--accent2);
+  font-size: .75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+  white-space: nowrap;
+}
+.pd-explain-btn:hover {
+  background: color-mix(in srgb, var(--accent2) 20%, transparent);
+  border-color: color-mix(in srgb, var(--accent2) 55%, transparent);
+}
+.pd-explain-btn:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.pd-explain-loading {
+  font-size: .72rem;
+  color: var(--dim);
+  font-style: italic;
+}
+
 /* Desktop: side-by-side card + keyword panel */
 @media (min-width: 768px) {
   .preview-inner {

@@ -483,6 +483,91 @@ async function _renderPreviewAsync(card, panel, aiReasoning, gen) {
     panel.appendChild(sec);
   }
 
+  // ── 1b. "Explain this card" button (P9.1 — signed-in, allowlisted users)
+  if (PHASE >= 9 && _p8User && !aiReasoning) {
+    const wrap = document.createElement('div');
+    wrap.className = 'pd-explain-wrap';
+
+    const btn = document.createElement('button');
+    btn.className = 'pd-explain-btn';
+    btn.setAttribute('type', 'button');
+    btn.setAttribute('aria-label', 'Explain this card in my deck');
+    btn.innerHTML =
+      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" ' +
+      'stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
+      'stroke-linejoin="round" aria-hidden="true">' +
+      '<circle cx="12" cy="12" r="10"/>' +
+      '<path d="M12 16v-4"/><path d="M12 8h.01"/>' +
+      '</svg>Explain this card';
+    wrap.appendChild(btn);
+    panel.appendChild(wrap);
+
+    // Result container (hidden until explain fires)
+    const resultSec = document.createElement('div');
+    resultSec.className = 'pd-ai-reason';
+    resultSec.hidden = true;
+    const resultLbl = document.createElement('div');
+    resultLbl.className = 'pd-ai-reason-label';
+    resultLbl.textContent = 'Card explained';
+    const resultTxt = document.createElement('div');
+    resultTxt.className = 'pd-ai-reason-text';
+    resultSec.appendChild(resultLbl);
+    resultSec.appendChild(resultTxt);
+    panel.appendChild(resultSec);
+
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation(); // prevent bubble to previewOverlay's dismiss handler
+      if (_previewGen !== gen) return;
+      btn.disabled = true;
+      btn.textContent = 'Thinking…';
+
+      // Build deck context from current deck state
+      const deck = (_lastMainEntries || []).slice(0, 60).map(e => ({
+        name:  e.name,
+        count: e.qty ?? e.count ?? 1,
+      }));
+
+      let explanation = null;
+      try {
+        const r = await apiCall('/api/ai/explain', {
+          method: 'POST',
+          body: {
+            card_name: card.name,
+            deck,
+            archetype: _archetypeData?.archetype ?? '',
+          },
+        });
+        if (_previewGen !== gen) return;
+        if (r.ok && r.data?.explanation) {
+          explanation = r.data.explanation;
+        } else {
+          const msg = r.data?.error || 'Could not explain this card right now.';
+          showToast(msg);
+        }
+      } catch {
+        if (_previewGen !== gen) return;
+        showToast('Explain request failed. Try again.');
+      }
+
+      if (_previewGen !== gen) return;
+      if (explanation) {
+        resultTxt.textContent = explanation;
+        resultSec.hidden = false;
+        wrap.hidden = true;   // hide button row once result shows
+        panel.hidden = false; // ensure panel visible
+      } else {
+        btn.disabled = false;
+        btn.innerHTML =
+          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" ' +
+          'stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
+          'stroke-linejoin="round" aria-hidden="true">' +
+          '<circle cx="12" cy="12" r="10"/>' +
+          '<path d="M12 16v-4"/><path d="M12 8h.01"/>' +
+          '</svg>Explain this card';
+      }
+    });
+  }
+
   // ── 2. Keyword definitions ──────────────────────────────────────────────
   const shownKeys = new Set();
   const toShow    = [];
