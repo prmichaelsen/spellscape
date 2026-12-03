@@ -7,6 +7,7 @@
  *  - Without active deck: "Browsing without a deck" notice, hold still previews
  *  - Advanced filters: mana value chips, type, subtype typeahead, set typeahead,
  *    current Scryfall query display, Clear filters button
+ *  - Land button opens an 8-toggle popover (W/U/B/R/G/C/M/L) for color + type:land
  *
  * @module desktop/views/search
  */
@@ -25,37 +26,64 @@ const FORMATS = [
 
 export class SearchView {
   constructor(shell) {
-    this.shell      = shell;
-    this._nextUrl    = null;
-    this._loading    = false;
-    this._advOpen    = false;
-    this._colors     = new Set();
-    this._format     = '';
-    this._mvFilter   = new Set();   // mana value chips
-    this._typeFilter = new Set();   // type button chips
-    this._subtypes   = new Set();   // subtype tag pills
+    this.shell          = shell;
+    this._nextUrl       = null;
+    this._loading       = false;
+    this._advOpen       = false;
+    this._colors        = new Set();
+    this._format        = '';
+    this._mvFilter      = new Set();   // mana value chips
+    this._typeFilter    = new Set();   // type button chips
+    this._subtypes      = new Set();   // subtype tag pills
+    this._landPopOpen   = false;
+    this._pipBtns       = {};          // sym -> main pip button
+    this._popBtns       = {};          // sym -> popover button
+    this._landBtn       = null;
+    this._bannerSpan    = null;
+    this._filterBadge   = null;
   }
 
   render() {
     this._root = document.createElement('div');
     this._root.className = 'dsv-search';
 
-    // Active deck banner
-    this._deckBanner = document.createElement('div');
-    this._deckBanner.className = 'dsv-search-banner';
-    this._refreshBanner();
-    this._root.appendChild(this._deckBanner);
+    // ── Page header: title + inline banner ─────────────────────
+    const hdr = document.createElement('div');
+    hdr.className = 'dsv-search-hdr';
 
-    // Search bar
+    const titleEl = document.createElement('h1');
+    titleEl.className = 'dsv-search-page-title';
+    titleEl.textContent = 'Card search';
+    hdr.appendChild(titleEl);
+
+    this._bannerSpan = document.createElement('span');
+    this._bannerSpan.className = 'dsv-search-banner-text';
+    this._refreshBanner();
+    hdr.appendChild(this._bannerSpan);
+
+    this._root.appendChild(hdr);
+
+    // ── Search bar (single flex-wrap row) ───────────────────────
     const bar = document.createElement('div');
     bar.className = 'dsv-search-bar';
 
-    const queryWrap = document.createElement('div');
+    // Query wrap: bordered container with icon + input + Ctrl K hint
+    const queryWrap = document.createElement('label');
     queryWrap.className = 'dsv-search-query-wrap';
+    queryWrap.setAttribute('for', 'dsSearchQuery');
 
-    this._queryInput = document.createElement('textarea');
+    const searchIconEl = document.createElement('span');
+    searchIconEl.className = 'dsv-search-icon';
+    searchIconEl.setAttribute('aria-hidden', 'true');
+    searchIconEl.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"
+      viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+    </svg>`;
+
+    this._queryInput = document.createElement('input');
+    this._queryInput.type        = 'search';
     this._queryInput.id          = 'dsSearchQuery';
-    this._queryInput.rows        = 1;
     this._queryInput.placeholder = 'Search: lightning bolt, t:creature c:r mv<=2 …';
     this._queryInput.className   = 'dsv-search-query';
     this._queryInput.setAttribute('aria-label', 'Scryfall card search');
@@ -64,37 +92,18 @@ export class SearchView {
     this._queryInput.setAttribute('autocapitalize', 'off');
     this._queryInput.setAttribute('enterkeyhint',   'search');
     this._queryInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this._search(); }
+      if (e.key === 'Enter') { e.preventDefault(); this._search(); }
     });
 
-    const clearBtn = document.createElement('button');
-    clearBtn.className = 'dsv-search-clear';
-    clearBtn.setAttribute('aria-label', 'Clear search');
-    clearBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"
-      viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-    </svg>`;
-    clearBtn.addEventListener('click', () => {
-      this._queryInput.value = '';
-      this._queryDisplay.hidden = true;
-      this._results.innerHTML  = '';
-      this._moreBtn.hidden     = true;
-      this._nextUrl            = null;
-    });
+    const ctrlK = document.createElement('span');
+    ctrlK.className = 'dsv-search-ctrlk';
+    ctrlK.textContent = 'Ctrl K';
+    ctrlK.setAttribute('aria-hidden', 'true');
 
-    queryWrap.append(this._queryInput, clearBtn);
+    queryWrap.append(searchIconEl, this._queryInput, ctrlK);
+    bar.appendChild(queryWrap);
 
-    const searchBtn = document.createElement('button');
-    searchBtn.className = 'btn-ghost dsv-search-btn';
-    searchBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"
-      viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
-    </svg>`;
-    searchBtn.setAttribute('aria-label', 'Search cards');
-    searchBtn.addEventListener('click', () => this._search());
-
+    // AI Search button
     const aiBtn = document.createElement('button');
     aiBtn.className = 'btn-ghost dsv-ai-btn';
     aiBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"
@@ -105,52 +114,87 @@ export class SearchView {
     <span>AI Search</span>`;
     aiBtn.setAttribute('aria-label', 'AI card search');
     aiBtn.addEventListener('click', () => this._aiSearch());
+    bar.appendChild(aiBtn);
 
-    const filterToggle = document.createElement('button');
-    filterToggle.className = 'btn-ghost dsv-filter-toggle';
-    filterToggle.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"
-      viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <line x1="4" y1="6" x2="20" y2="6"/>
-      <line x1="8" y1="12" x2="16" y2="12"/>
-      <line x1="11" y1="18" x2="13" y2="18"/>
-    </svg>`;
-    filterToggle.setAttribute('aria-label', 'Advanced filters');
-    filterToggle.setAttribute('aria-expanded', 'false');
-    filterToggle.addEventListener('click', () => {
-      this._advOpen = !this._advOpen;
-      this._advFilters.hidden = !this._advOpen;
-      filterToggle.setAttribute('aria-expanded', String(this._advOpen));
-      filterToggle.classList.toggle('active', this._advOpen);
-    });
+    // Color pips + Land button group
+    const colorGroup = document.createElement('div');
+    colorGroup.className = 'dsv-search-color-group';
 
-    bar.append(queryWrap, searchBtn, aiBtn, filterToggle);
-
-    // Color filter row
-    const colorRow = document.createElement('div');
-    colorRow.className = 'dsv-search-color-row';
     for (const sym of ['W', 'U', 'B', 'R', 'G', 'C', 'M']) {
       const pip = document.createElement('button');
       pip.className = `dsv-color-pip color-pip-${sym.toLowerCase()}`;
       pip.dataset.color = sym;
       pip.setAttribute('aria-label', sym);
       pip.setAttribute('aria-pressed', 'false');
-      const img = manaSymbol(sym, 'sm');
-      pip.appendChild(img);
+      pip.appendChild(manaSymbol(sym, 'sm'));
       pip.addEventListener('click', () => {
         const on = this._colors.has(sym);
         if (on) this._colors.delete(sym); else this._colors.add(sym);
-        pip.setAttribute('aria-pressed', String(!on));
-        pip.classList.toggle('active', !on);
-        // Dim inactive pips when any filter is active
-        const hasActive = this._colors.size > 0;
-        colorRow.querySelectorAll('.dsv-color-pip').forEach(p => {
-          p.style.opacity = (hasActive && !p.classList.contains('active')) ? '0.45' : '';
-        });
+        this._updatePipVisuals();
+        this._updateFilterBadge();
       });
-      colorRow.appendChild(pip);
+      this._pipBtns[sym] = pip;
+      colorGroup.appendChild(pip);
     }
 
+    // Land button (opens 8-toggle popover)
+    const landBtn = document.createElement('button');
+    landBtn.className = 'dsv-land-btn';
+    landBtn.setAttribute('aria-label', 'Land and all color filters');
+    landBtn.setAttribute('aria-haspopup', 'true');
+    landBtn.setAttribute('aria-expanded', 'false');
+    landBtn.appendChild(manaSymbol('LAND', 'sm'));
+    this._landBtn = landBtn;
+
+    this._landPop = document.createElement('div');
+    this._landPop.className = 'dsv-land-popover';
+    this._landPop.setAttribute('role', 'dialog');
+    this._landPop.setAttribute('aria-label', 'Color filters');
+    this._landPop.hidden = true;
+
+    const popGrid = document.createElement('div');
+    popGrid.className = 'dsv-land-pop-grid';
+    for (const sym of ['W', 'U', 'B', 'R', 'G', 'C', 'M', 'L']) {
+      const btn = document.createElement('button');
+      btn.className = 'dsv-land-pop-btn';
+      btn.dataset.color = sym;
+      btn.setAttribute('aria-pressed', 'false');
+      btn.setAttribute('aria-label', sym === 'L' ? 'Land' : sym);
+      btn.appendChild(manaSymbol(sym === 'L' ? 'LAND' : sym, 'sm'));
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const on = this._colors.has(sym);
+        if (on) this._colors.delete(sym); else this._colors.add(sym);
+        this._updatePipVisuals();
+        this._updateFilterBadge();
+      });
+      this._popBtns[sym] = btn;
+      popGrid.appendChild(btn);
+    }
+    this._landPop.appendChild(popGrid);
+
+    landBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._landPopOpen = !this._landPopOpen;
+      this._landPop.hidden = !this._landPopOpen;
+      landBtn.setAttribute('aria-expanded', String(this._landPopOpen));
+      if (this._landPopOpen) this._updatePipVisuals();
+    });
+
+    // Close popover on click outside
+    document.addEventListener('click', () => {
+      if (this._landPopOpen) {
+        this._landPopOpen = false;
+        this._landPop.hidden = true;
+        landBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    colorGroup.appendChild(landBtn);
+    colorGroup.appendChild(this._landPop);
+    bar.appendChild(colorGroup);
+
+    // Format select
     const fmtSel = document.createElement('select');
     fmtSel.className = 'dsv-format-select';
     fmtSel.setAttribute('aria-label', 'Format filter');
@@ -159,11 +203,41 @@ export class SearchView {
       o.value = v; o.textContent = l;
       fmtSel.appendChild(o);
     }
-    fmtSel.addEventListener('change', () => { this._format = fmtSel.value; });
-    colorRow.appendChild(fmtSel);
-    bar.appendChild(colorRow);
+    fmtSel.addEventListener('change', () => {
+      this._format = fmtSel.value;
+      this._updateFilterBadge();
+    });
+    bar.appendChild(fmtSel);
 
-    // Advanced filters
+    // Filters toggle button (with badge)
+    const filterToggle = document.createElement('button');
+    filterToggle.className = 'btn-ghost dsv-filter-toggle';
+    filterToggle.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"
+      viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="4" y1="6" x2="20" y2="6"/>
+      <line x1="8" y1="12" x2="16" y2="12"/>
+      <line x1="11" y1="18" x2="13" y2="18"/>
+    </svg>Filters`;
+    filterToggle.setAttribute('aria-label', 'Advanced filters');
+    filterToggle.setAttribute('aria-expanded', 'false');
+
+    this._filterBadge = document.createElement('span');
+    this._filterBadge.className = 'dsv-filters-badge';
+    this._filterBadge.hidden = true;
+    filterToggle.appendChild(this._filterBadge);
+
+    filterToggle.addEventListener('click', () => {
+      this._advOpen = !this._advOpen;
+      this._advFilters.hidden = !this._advOpen;
+      filterToggle.setAttribute('aria-expanded', String(this._advOpen));
+      filterToggle.classList.toggle('active', this._advOpen);
+    });
+    bar.appendChild(filterToggle);
+
+    this._root.appendChild(bar);
+
+    // ── Advanced filters panel (full-width, below bar) ──────────
     this._advFilters = document.createElement('div');
     this._advFilters.className = 'dsv-adv-filters';
     this._advFilters.hidden    = true;
@@ -188,6 +262,7 @@ export class SearchView {
         const on = this._mvFilter.has(v);
         if (on) this._mvFilter.delete(v); else this._mvFilter.add(v);
         chip.classList.toggle('active', !on);
+        this._updateFilterBadge();
       });
       mvChips.appendChild(chip);
     }
@@ -210,6 +285,7 @@ export class SearchView {
         const on = this._typeFilter.has(type);
         if (on) this._typeFilter.delete(type); else this._typeFilter.add(type);
         chip.classList.toggle('active', !on);
+        this._updateFilterBadge();
       });
       this._typeChipsEl.appendChild(chip);
     }
@@ -236,7 +312,7 @@ export class SearchView {
       const tag = document.createElement('span');
       tag.className = 'dsv-subtype-tag';
       tag.dataset.sub = val;
-      const tagText = document.createTextNode(val + ' ');
+      const tagText = document.createTextNode(val + ' ');
       const removeBtn = document.createElement('button');
       removeBtn.className = 'dsv-subtype-tag-remove';
       removeBtn.setAttribute('aria-label', `Remove ${val}`);
@@ -245,9 +321,11 @@ export class SearchView {
         e.stopPropagation();
         this._subtypes.delete(val);
         tag.remove();
+        this._updateFilterBadge();
       });
       tag.append(tagText, removeBtn);
       this._subtypeWrap.insertBefore(tag, this._subtypeInput);
+      this._updateFilterBadge();
     };
 
     this._subtypeInput.addEventListener('keydown', (e) => {
@@ -260,6 +338,7 @@ export class SearchView {
         const last = [...this._subtypes].pop();
         this._subtypes.delete(last);
         this._subtypeWrap.querySelector(`[data-sub="${CSS.escape(last)}"]`)?.remove();
+        this._updateFilterBadge();
       }
     });
     this._subtypeWrap.addEventListener('click', () => this._subtypeInput.focus());
@@ -278,6 +357,7 @@ export class SearchView {
     this._setInput.placeholder = 'e.g. MH3';
     this._setInput.className   = 'dsv-adv-input';
     this._setInput.setAttribute('aria-label', 'Set filter');
+    this._setInput.addEventListener('input', () => this._updateFilterBadge());
     setCol.append(setColLbl, this._setInput);
     advGrid.appendChild(setCol);
 
@@ -296,7 +376,7 @@ export class SearchView {
     advQueryRow.append(this._queryDisplay, clearFiltersBtn);
     this._advFilters.appendChild(advQueryRow);
 
-    bar.appendChild(this._advFilters);
+    this._root.appendChild(this._advFilters);
 
     // Status
     this._status = document.createElement('div');
@@ -316,32 +396,89 @@ export class SearchView {
     this._moreBtn.hidden      = true;
     this._moreBtn.addEventListener('click', () => this._loadMore());
 
-    this._root.append(bar, this._status, this._results, this._moreBtn);
+    this._root.append(this._status, this._results, this._moreBtn);
     return this._root;
   }
 
   _refreshBanner() {
+    if (!this._bannerSpan) return;
     const deck = this.shell.getActiveDeck();
     if (deck) {
-      this._deckBanner.hidden = false;
-      this._deckBanner.innerHTML = `Adding to
-        <strong>${deck.name}</strong>
-        <button class="dsv-banner-change btn-ghost">change</button>`;
-      this._deckBanner.querySelector('.dsv-banner-change')
-        ?.addEventListener('click', () => this.shell._navigate('mydecks'));
+      this._bannerSpan.className = 'dsv-search-banner-text';
+      this._bannerSpan.innerHTML = '';
+      const prefix = document.createTextNode('Adding to ');
+      const strong = document.createElement('strong');
+      strong.textContent = deck.name;
+      const sep = document.createTextNode(' · ');
+      const changeBtn = document.createElement('button');
+      changeBtn.className = 'dsv-banner-change btn-ghost';
+      changeBtn.textContent = 'change';
+      changeBtn.addEventListener('click', () => this.shell._navigate('mydecks'));
+      this._bannerSpan.append(prefix, strong, sep, changeBtn);
     } else {
-      this._deckBanner.hidden = false;
-      this._deckBanner.innerHTML =
-        'Browsing without a deck. Set an active deck to add cards.';
-      this._deckBanner.className = 'dsv-search-banner dsv-search-banner--no-deck';
+      this._bannerSpan.className = 'dsv-search-banner-text dsv-search-banner-text--no-deck';
+      this._bannerSpan.innerHTML = '';
+      const text = document.createTextNode('Browsing without a deck. ');
+      const link = document.createElement('button');
+      link.className = 'dsv-banner-change btn-ghost';
+      link.textContent = 'Set an active deck';
+      link.addEventListener('click', () => this.shell._navigate('mydecks'));
+      const suffix = document.createTextNode(' to add cards.');
+      this._bannerSpan.append(text, link, suffix);
     }
   }
+
+  // ── Pip visual sync ───────────────────────────────────────────
+
+  _updatePipVisuals() {
+    const hasActive = this._colors.size > 0;
+    for (const [sym, btn] of Object.entries(this._pipBtns)) {
+      const on = this._colors.has(sym);
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.style.opacity = (hasActive && !on) ? '0.45' : '';
+    }
+    for (const [sym, btn] of Object.entries(this._popBtns)) {
+      const on = this._colors.has(sym);
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
+    // Land button: highlight when C, M, or L is in the active set
+    if (this._landBtn) {
+      const extraOn = this._colors.has('C') || this._colors.has('M') || this._colors.has('L');
+      this._landBtn.classList.toggle('active', extraOn);
+    }
+  }
+
+  // ── Filter badge ──────────────────────────────────────────────
+
+  _getAdvFilterCount() {
+    let n = 0;
+    if (this._colors.size > 0)        n++;
+    if (this._format)                  n++;
+    if (this._mvFilter.size > 0)       n++;
+    if (this._typeFilter.size > 0)     n++;
+    if (this._subtypes.size > 0)       n++;
+    if (this._setInput?.value.trim())  n++;
+    return n;
+  }
+
+  _updateFilterBadge() {
+    if (!this._filterBadge) return;
+    const n = this._getAdvFilterCount();
+    this._filterBadge.textContent = String(n);
+    this._filterBadge.hidden = n === 0;
+  }
+
+  // ── Query builder ─────────────────────────────────────────────
 
   _buildQuery() {
     const parts = [this._queryInput.value.trim()];
 
     if (this._colors.size > 0) {
-      parts.push(`c:${[...this._colors].join('')}`);
+      const colorLetters = [...this._colors].filter(c => c !== 'L');
+      if (colorLetters.length > 0) parts.push(`c:${colorLetters.join('')}`);
+      if (this._colors.has('L'))   parts.push('t:land');
     }
     if (this._format) {
       parts.push(`f:${this._format}`);
@@ -443,10 +580,12 @@ export class SearchView {
     if (this._subtypeWrap) {
       this._subtypeWrap.querySelectorAll('.dsv-subtype-tag').forEach(t => t.remove());
     }
-    this._root.querySelectorAll('.dsv-color-pip, .dsv-mv-chip, .dsv-type-chip').forEach(el => {
+    this._root.querySelectorAll('.dsv-mv-chip, .dsv-type-chip').forEach(el => {
       el.classList.remove('active');
       el.setAttribute('aria-pressed', 'false');
     });
+    this._updatePipVisuals();
+    this._updateFilterBadge();
   }
 
   _appendResults(cards, reasoning) {
