@@ -92,16 +92,17 @@ const NAV_ACCOUNT = {
           </svg>`,
 };
 
-// ── Hand / brand icon ────────────────────────────────────────────────────────
-const HAND_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"
-  viewBox="0 0 24 24" fill="none" stroke="currentColor"
-  stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"
-  aria-hidden="true" style="color:var(--accent)">
-  <path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/>
-  <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/>
-  <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/>
-  <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
-</svg>`;
+// ── Brand icon ───────────────────────────────────────────────────────────────
+// Use the shipped favicon (assets/icons/favicon.svg — fanned hand with purple
+// left card) instead of a generic hand outline.
+const BRAND_ICON_HTML = `<img
+  src="assets/icons/favicon.svg"
+  alt=""
+  aria-hidden="true"
+  width="28"
+  height="28"
+  class="ds-brand-icon"
+>`;
 
 // ── Shell class ──────────────────────────────────────────────────────────────
 export class DesktopShell {
@@ -140,6 +141,10 @@ export class DesktopShell {
 
     // Update sidebar badge
     this._refreshDeckBadge();
+
+    // Load deck from URL hash (e.g. shared links)
+    this._loadHashDeck();
+    window.addEventListener('hashchange', () => this._loadHashDeck());
   }
 
   // ── Layout ─────────────────────────────────────────────────────────────────
@@ -186,7 +191,7 @@ export class DesktopShell {
     const brand = document.createElement('div');
     brand.className = 'ds-brand';
     brand.innerHTML = `
-      ${HAND_SVG}
+      ${BRAND_ICON_HTML}
       <span class="ds-brand-name">Spellscape</span>
     `;
     this.sidebar.appendChild(brand);
@@ -292,6 +297,32 @@ export class DesktopShell {
     });
 
     document.body.appendChild(this._previewOverlay);
+  }
+
+  // ── Hash / URL deck loading ────────────────────────────────────────────────
+
+  /**
+   * Decode a deck from the URL hash and load it into the deck view.
+   * Hash format: base64(encodeURIComponent(decklistText))  — same as mobile.
+   * Falls back to plain decodeURIComponent for legacy links.
+   */
+  _loadHashDeck() {
+    const h = window.location.hash.slice(1);
+    if (!h) return;
+    let text;
+    try { text = decodeURIComponent(atob(h)); }
+    catch (e) {
+      try { text = decodeURIComponent(h); }
+      catch (e2) { return; }
+    }
+    if (!text || !text.trim()) return;
+
+    const deckView = this._views.deck;
+    if (!deckView) return;
+
+    // Switch to deck view, then load
+    if (this._currentView !== 'deck') this._navigate('deck');
+    deckView.loadFromText(text);
   }
 
   // ── View management ────────────────────────────────────────────────────────

@@ -136,6 +136,18 @@ export class DeckView {
     return panel;
   }
 
+  /**
+   * Public API: load a deck from raw decklist text (e.g. from URL hash).
+   * Idempotent — safe to call before or after render().
+   */
+  loadFromText(text) {
+    if (!text || !text.trim()) return;
+    if (this._importInput) {
+      this._importInput.value = text;
+    }
+    this._onImport();
+  }
+
   async _onImport() {
     const text = this._importInput.value.trim();
     if (!text) return;

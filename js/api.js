@@ -138,6 +138,26 @@ export async function signInWithPassword(username, password) {
   });
 }
 
+/**
+ * Register a new account (username + optional password).
+ * Uses a synthetic .invalid email so no real email is required.
+ */
+export async function registerAccount(username, password) {
+  const syntheticEmail = `${
+    username.toLowerCase().replace(/[^a-z0-9._-]/g, '')
+  }@users.spellscape.invalid`;
+  const finalPassword = password || (
+    Array.from(
+      crypto.getRandomValues(new Uint8Array(18)),
+      b => b.toString(36).padStart(2, '0'),
+    ).join('').slice(0, 24)
+  );
+  return apiCall('/api/auth/sign-up/email', {
+    method: 'POST',
+    body:   { email: syntheticEmail, password: finalPassword, name: username, username },
+  });
+}
+
 // ── Cloud decks ──────────────────────────────────────────────────────────────
 
 /** Load all cloud decks for current user. */

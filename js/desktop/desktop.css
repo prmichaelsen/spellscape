@@ -1386,3 +1386,90 @@
 
 .dsv-signout-btn { color: var(--dim); }
 .dsv-signout-btn:hover { color: var(--danger); border-color: var(--danger); }
+
+/* ── Auth UI (signed-out account view) ─────────────────────────────────────── */
+
+.dsv-account-auth {
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+}
+
+.dsv-auth-passkey-btn { width: 100%; }
+
+.dsv-auth-msg {
+  font-size: .85rem;
+  min-height: 1.2em;
+  margin: 0;
+}
+.dsv-auth-msg.error { color: var(--danger); }
+.dsv-auth-msg.ok    { color: #22c55e; }
+
+.dsv-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: .8rem;
+}
+.dsv-auth-divider::before,
+.dsv-auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.dsv-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dsv-auth-label {
+  font-size: .82rem;
+  color: var(--muted);
+  font-weight: 500;
+  margin-bottom: -4px;
+}
+
+.dsv-auth-input {
+  font-size: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--elevated);
+  color: var(--fg);
+  width: 100%;
+  box-sizing: border-box;
+}
+.dsv-auth-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.dsv-auth-switch { font-size: .85rem; }
+
+.btn-link {
+  background: none;
+  border: none;
+  color: var(--accent2);
+  cursor: pointer;
+  font-size: inherit;
+  padding: 0;
+  text-decoration: underline;
+}
+.btn-link:hover { opacity: .8; }
+
+.dsv-username-avail {
+  font-size: .78rem;
+  margin-top: -4px;
+}
+.dsv-username-avail.available { color: #22c55e; }
+.dsv-username-avail.taken     { color: var(--danger); }
+.dsv-username-avail.checking  { color: var(--muted); }
+
+/* Brand favicon in sidebar */
+.ds-brand-icon { display: block; flex-shrink: 0; }

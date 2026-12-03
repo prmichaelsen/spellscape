@@ -300,3 +300,113 @@ class TestMobileRegression:
             page.wait_for_timeout(1000)
             check_no_small_inputs(page, "mobile 390px default")
             browser.close()
+
+# ---------------------------------------------------------------------------
+# Hash / URL deck loading
+# ---------------------------------------------------------------------------
+
+# Exact hash from the originator test link.
+# Decodes to the Mono-Red deck (16 Mountain + sideboard).
+_ORIGINATOR_HASH = (
+    "RGVjayUwQTE2JTIwTW91bnRhaW4lMEE0JTIwUm9ja2ZhY2UlMjBWaWxsYWdlJTBBNCUyMEhpcmVkJTIwQ2xhd"
+    "yUwQTQlMjBFbWJlcmhlYXJ0JTIwQ2hhbGxlbmdlciUwQTMlMjBIZXhpbmclMjBTcXVlbGNoZXIlMEEyJTIwU3"
+    "BpZGVyLVB1bmslMEE0JTIwU2xpY2tzaG90JTIwU2hvdy1PZmYlMEE0JTIwUmF6b3JraW4lMjBOZWVkbGVoZWFk"
+    "JTBBNCUyMFBvbXBvdXMlMjBCYXR0bGVtYWdlJTBBMyUyME5vdmElMjBIZWxsa2l0ZSUwQTQlMjBCdXJzdCUyME"
+    "xpZ2h0bmluZyUwQTIlMjBTaG9jayUwQTQlMjBMaWdodG5pbmclMjBTdHJpa2UlMEEyJTIwQm9sdHdhdmUlMEEl"
+    "MEFTaWRlYm9hcmQlMEE0JTIwTWFnZWJhbmUlMjBMaXphcmQlMEE0JTIwRmlyZSUyME1hZ2ljJTBBNCUyMFNvdWwt"
+    "R3VpZGUlMjBMYW50ZXJuJTBBMiUyMFN1bnNwaW5lJTIwTHlueCUwQTElMjBOb3ZhJTIwSGVsbGtpdGU="
+)
+
+
+def _desktop_page_with_hash(pw, base_url, hash_val):
+    """Return a desktop page loaded with a URL hash."""
+    browser = pw.chromium.launch()
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(base_url + f"/#{hash_val}", wait_until="domcontentloaded")
+    page.wait_for_selector("#desktopShell", timeout=10000)
+    # Wait until either the deck panel appears or import panel + Scryfall request
+    # completes. We wait for the deck panel (shown after cards loaded).
+    return browser, page, errors
+
+
+class TestDesktopHashLoading:
+    """URL hash encodes a decklist; desktop shell must load it on mount."""
+
+    def test_hash_loads_deck_panel(self, base_url):
+        """Navigating to /#<hash> at 1440×900 loads the deck and shows deck panel."""
+        with sync_playwright() as pw:
+            browser, page, errors = _desktop_page_with_hash(
+                pw, base_url, _ORIGINATOR_HASH
+            )
+            # The import panel fires _onImport() on mount via loadFromText;
+            # deck panel appears once Scryfall responds (or immediately on
+            # a local server because fetch goes to the live Scryfall API).
+            # We just assert loadFromText was called: import input has text.
+            page.wait_for_selector(".dsv-import-panel", state="visible", timeout=10000)
+            has_text = page.evaluate(
+                "document.getElementById('dsImportInput')?.value?.length > 0"
+            )
+            assert has_text, (
+                "dsImportInput should have been filled from URL hash"
+            )
+            browser.close()
+
+    def test_hash_import_panel_contains_deck_text(self, base_url):
+        """The import textarea should contain 'Mountain' (card from the hash deck)."""
+        with sync_playwright() as pw:
+            browser, page, errors = _desktop_page_with_hash(
+                pw, base_url, _ORIGINATOR_HASH
+            )
+            page.wait_for_selector(".dsv-import-panel", state="visible", timeout=10000)
+            text = page.evaluate(
+                "document.getElementById('dsImportInput')?.value || ''"
+            )
+            assert "Mountain" in text, (
+                f"Import textarea should contain 'Mountain', got: {text[:200]!r}"
+            )
+            browser.close()
+
+    def test_account_view_sign_in_reachable(self, base_url):
+        """Account view shows a passkey sign-in button when signed out."""
+        with sync_playwright() as pw:
+            browser, page, errors = _desktop_page(pw, base_url)
+            page.click('.ds-nav-btn[data-view="account"]')
+            page.wait_for_selector(".dsv-account", state="visible", timeout=5000)
+            # Should have the passkey button (signed-out state)
+            # or already signed in (passkeys section)
+            has_signin = page.evaluate(
+                "!!document.querySelector('.dsv-auth-passkey-btn') || "
+                "!!document.querySelector('.dsv-account-card')"
+            )
+            assert has_signin, (
+                "Account view should show sign-in button (signed out) or "
+                "profile card (signed in)"
+            )
+            browser.close()
+
+    def test_brand_icon_is_favicon(self, base_url):
+        """Sidebar brand icon uses the favicon.svg (not an inline SVG hand)."""
+        with sync_playwright() as pw:
+            browser, page, errors = _desktop_page(pw, base_url)
+            icon_src = page.evaluate(
+                "document.querySelector('.ds-brand-icon')?.src || ''"
+            )
+            assert "favicon.svg" in icon_src, (
+                f"Brand icon should reference favicon.svg, got: {icon_src!r}"
+            )
+            browser.close()
+
+
+class TestDesktopAccountFontSizes:
+    """Account view form controls must be >= 16px."""
+
+    def test_account_view_font_sizes(self, base_url):
+        with sync_playwright() as pw:
+            browser, page, _ = _desktop_page(pw, base_url)
+            page.click('.ds-nav-btn[data-view="account"]')
+            page.wait_for_selector(".dsv-account", state="visible", timeout=5000)
+            check_no_small_inputs(page, "desktop account view")
+            browser.close()

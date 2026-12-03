@@ -1,12 +1,8 @@
 /**
  * Desktop Account view.
  *
- * Sections:
- *  - Profile (username)
- *  - AI usage bar (used / limit)
- *  - Passkeys list (add, remove)
- *  - No email recovery note
- *  - Sign out button
+ * Signed-out: passkey sign-in + username/password sign-in + create account.
+ * Signed-in: profile, AI usage, passkeys list, sign out.
  *
  * @module desktop/views/account
  */
@@ -16,11 +12,15 @@
 import {
   getSession,
   signOut,
+  signInWithPassword,
+  registerAccount,
   getAiUsage,
   listPasskeys,
   deletePasskey,
   getPasskeyRegisterOptions,
   verifyPasskeyRegister,
+  getPasskeyAuthOptions,
+  verifyPasskeyAuth,
 } from '../../api.js';
 
 export class AccountView {
@@ -45,10 +45,290 @@ export class AccountView {
   // ── Signed out ────────────────────────────────────────────────────────────
 
   _renderSignedOut() {
+    this._authView = 'signin';   // 'signin' | 'register'
+    this._authRoot = document.createElement('div');
+    this._authRoot.className = 'dsv-account-auth';
+    this._root.appendChild(this._authRoot);
+    this._buildSignInView();
+  }
+
+  _buildSignInView() {
+    this._authRoot.innerHTML = '';
+    this._authView = 'signin';
+
+    const hdr = document.createElement('h2');
+    hdr.className   = 'dsv-section-title';
+    hdr.textContent = 'Sign in';
+    this._authRoot.appendChild(hdr);
+
+    // Passkey button (primary)
+    const passkeyBtn = document.createElement('button');
+    passkeyBtn.className   = 'btn-primary dsv-auth-passkey-btn';
+    passkeyBtn.textContent = 'Sign in with passkey';
+    passkeyBtn.addEventListener('click', () => this._doPasskeySignIn(passkeyBtn));
+
+    // Error / status message
     const msg = document.createElement('p');
-    msg.className   = 'dsv-account-msg';
-    msg.textContent = 'You are not signed in.';
-    this._root.appendChild(msg);
+    msg.className = 'dsv-auth-msg';
+    msg.setAttribute('aria-live', 'polite');
+    this._authMsg = msg;
+
+    // Divider
+    const divider = document.createElement('div');
+    divider.className = 'dsv-auth-divider';
+    divider.innerHTML = '<span>or</span>';
+
+    // Username/password form
+    const form = document.createElement('div');
+    form.className = 'dsv-auth-form';
+
+    const unLbl = document.createElement('label');
+    unLbl.className   = 'dsv-auth-label';
+    unLbl.htmlFor     = 'dsAuthUsername';
+    unLbl.textContent = 'Username';
+
+    this._authUsername = document.createElement('input');
+    this._authUsername.type        = 'text';
+    this._authUsername.id          = 'dsAuthUsername';
+    this._authUsername.className   = 'dsv-auth-input';
+    this._authUsername.placeholder = 'Username';
+    this._authUsername.autocomplete = 'username';
+
+    const pwLbl = document.createElement('label');
+    pwLbl.className   = 'dsv-auth-label';
+    pwLbl.htmlFor     = 'dsAuthPassword';
+    pwLbl.textContent = 'Password';
+
+    this._authPassword = document.createElement('input');
+    this._authPassword.type        = 'password';
+    this._authPassword.id          = 'dsAuthPassword';
+    this._authPassword.className   = 'dsv-auth-input';
+    this._authPassword.placeholder = 'Password';
+    this._authPassword.autocomplete = 'current-password';
+
+    // Allow Enter to submit
+    this._authPassword.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this._doPasswordSignIn(signInBtn);
+    });
+
+    const signInBtn = document.createElement('button');
+    signInBtn.className   = 'btn-primary';
+    signInBtn.textContent = 'Sign in';
+    signInBtn.addEventListener('click', () => this._doPasswordSignIn(signInBtn));
+
+    form.append(unLbl, this._authUsername, pwLbl, this._authPassword, signInBtn);
+
+    // Switch to register
+    const switchRow = document.createElement('div');
+    switchRow.className = 'dsv-auth-switch';
+
+    const switchLink = document.createElement('button');
+    switchLink.className   = 'btn-link';
+    switchLink.textContent = 'Create account';
+    switchLink.addEventListener('click', () => this._buildRegisterView());
+    switchRow.appendChild(switchLink);
+
+    this._authRoot.append(passkeyBtn, msg, divider, form, switchRow);
+  }
+
+  _buildRegisterView() {
+    this._authRoot.innerHTML = '';
+    this._authView = 'register';
+
+    const hdr = document.createElement('h2');
+    hdr.className   = 'dsv-section-title';
+    hdr.textContent = 'Create account';
+    this._authRoot.appendChild(hdr);
+
+    const msg = document.createElement('p');
+    msg.className = 'dsv-auth-msg';
+    msg.setAttribute('aria-live', 'polite');
+    this._authMsg = msg;
+
+    const form = document.createElement('div');
+    form.className = 'dsv-auth-form';
+
+    // Username + availability
+    const unLbl = document.createElement('label');
+    unLbl.className   = 'dsv-auth-label';
+    unLbl.htmlFor     = 'dsRegUsername';
+    unLbl.textContent = 'Username';
+
+    this._regUsername = document.createElement('input');
+    this._regUsername.type        = 'text';
+    this._regUsername.id          = 'dsRegUsername';
+    this._regUsername.className   = 'dsv-auth-input';
+    this._regUsername.placeholder = 'Choose a username';
+    this._regUsername.autocomplete = 'username';
+
+    const availEl = document.createElement('span');
+    availEl.className = 'dsv-username-avail';
+
+    // Debounced availability check
+    let _availTimer = null;
+    this._regUsername.addEventListener('input', () => {
+      clearTimeout(_availTimer);
+      const v = this._regUsername.value.trim();
+      if (v.length < 2) { availEl.textContent = ''; availEl.className = 'dsv-username-avail'; return; }
+      availEl.textContent = 'Checking…';
+      availEl.className = 'dsv-username-avail checking';
+      _availTimer = setTimeout(async () => {
+        if (this._regUsername.value.trim() !== v) return;
+        try {
+          const { API_BASE } = await import('../../api.js');
+          const res = await fetch(`${API_BASE}/api/auth/is-username-available`, {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify({ username: v }),
+          });
+          const data = await res.json();
+          if (this._regUsername.value.trim() !== v) return;
+          availEl.textContent = data.available ? 'Available' : 'Taken';
+          availEl.className   = `dsv-username-avail ${data.available ? 'available' : 'taken'}`;
+        } catch (_) {
+          availEl.textContent = '';
+          availEl.className = 'dsv-username-avail';
+        }
+      }, 400);
+    });
+
+    // Optional password
+    const pwLbl = document.createElement('label');
+    pwLbl.className   = 'dsv-auth-label';
+    pwLbl.htmlFor     = 'dsRegPassword';
+    pwLbl.textContent = 'Password (optional — you can sign in with a passkey instead)';
+
+    this._regPassword = document.createElement('input');
+    this._regPassword.type        = 'password';
+    this._regPassword.id          = 'dsRegPassword';
+    this._regPassword.className   = 'dsv-auth-input';
+    this._regPassword.placeholder = 'Leave blank to use passkey only';
+    this._regPassword.autocomplete = 'new-password';
+
+    const registerBtn = document.createElement('button');
+    registerBtn.className   = 'btn-primary';
+    registerBtn.textContent = 'Create account';
+    registerBtn.addEventListener('click', () => this._doRegister(registerBtn));
+
+    form.append(unLbl, this._regUsername, availEl, pwLbl, this._regPassword, registerBtn);
+
+    // Note about no email
+    const noteEl = document.createElement('p');
+    noteEl.className   = 'dsv-account-note';
+    noteEl.textContent = 'No email required. If you lose all passkeys and your password, account recovery is not possible.';
+
+    // Switch back to sign in
+    const switchRow = document.createElement('div');
+    switchRow.className = 'dsv-auth-switch';
+
+    const switchLink = document.createElement('button');
+    switchLink.className   = 'btn-link';
+    switchLink.textContent = '← Sign in';
+    switchLink.addEventListener('click', () => this._buildSignInView());
+    switchRow.appendChild(switchLink);
+
+    this._authRoot.append(msg, form, noteEl, switchRow);
+  }
+
+  // ── Auth actions ──────────────────────────────────────────────────────────
+
+  _setMsg(text, isError = true) {
+    if (!this._authMsg) return;
+    this._authMsg.textContent = text;
+    this._authMsg.className = `dsv-auth-msg${isError ? ' error' : ' ok'}`;
+  }
+
+  async _doPasskeySignIn(btn) {
+    btn.disabled = true;
+    btn.textContent = 'Waiting for passkey…';
+    this._setMsg('', false);
+    try {
+      await window._simpleWebAuthnReady;
+      if (!window.startAuthentication) {
+        this._setMsg('Passkey library not loaded'); return;
+      }
+      const opts = await getPasskeyAuthOptions();
+      if (opts.error) { this._setMsg(opts.error); return; }
+
+      let cred;
+      try {
+        cred = await window.startAuthentication({ optionsJSON: opts.options });
+      } catch (e) {
+        if (e.name !== 'NotAllowedError') this._setMsg(e.message || 'Cancelled');
+        return;
+      }
+
+      const r = await verifyPasskeyAuth(cred);
+      if (r.error) { this._setMsg(r.error); return; }
+
+      await this._onAuthSuccess();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sign in with passkey';
+    }
+  }
+
+  async _doPasswordSignIn(btn) {
+    const username = this._authUsername?.value.trim();
+    const password = this._authPassword?.value;
+    if (!username) { this._setMsg('Enter a username'); return; }
+    if (!password) { this._setMsg('Enter a password'); return; }
+    btn.disabled = true;
+    btn.textContent = 'Signing in…';
+    this._setMsg('', false);
+    try {
+      const r = await signInWithPassword(username, password);
+      if (r.error) { this._setMsg(r.error || 'Sign-in failed'); return; }
+      await this._onAuthSuccess();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sign in';
+    }
+  }
+
+  async _doRegister(btn) {
+    const username = this._regUsername?.value.trim();
+    const password = this._regPassword?.value || '';
+    if (!username) { this._setMsg('Choose a username'); return; }
+    if (username.length < 2) { this._setMsg('Username too short (min 2 chars)'); return; }
+    btn.disabled = true;
+    btn.textContent = 'Creating account…';
+    this._setMsg('', false);
+    try {
+      const r = await registerAccount(username, password || undefined);
+      if (r.error) { this._setMsg(r.error || 'Registration failed'); return; }
+
+      // After registration, offer a passkey if the browser supports it
+      if (window.PublicKeyCredential) {
+        this._setMsg('Account created! Adding a passkey for fast sign-in…', false);
+        try {
+          await window._simpleWebAuthnReady;
+          if (window.startRegistration) {
+            const opts = await getPasskeyRegisterOptions();
+            if (!opts.error) {
+              const cred = await window.startRegistration({ optionsJSON: opts.options });
+              await verifyPasskeyRegister(cred);
+            }
+          }
+        } catch (_) { /* passkey registration is optional */ }
+      }
+
+      await this._onAuthSuccess();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Create account';
+    }
+  }
+
+  async _onAuthSuccess() {
+    const session = await getSession();
+    if (session) {
+      this.shell.setSession(session);
+      this._root.innerHTML = '';
+      this._renderSignedIn(session);
+    } else {
+      this._setMsg('Signed in — please reload if the page looks wrong.', false);
+    }
   }
 
   // ── Signed in ─────────────────────────────────────────────────────────────
