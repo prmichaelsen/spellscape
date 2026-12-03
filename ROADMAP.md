@@ -252,6 +252,28 @@ Backend: `spellscape-meta` Worker (Cron, Sundays 03:00 UTC).
 
 ---
 
+## Parked — Billing / AI credit top-ups (revisit later)
+
+Added 2026-12-03 by the control layer; the originator tabled it ("let's
+table the spellscape work, just note it somewhere as something to
+revisit").
+
+Idea: a billing system like askiris.site's so users can top up credits
+for AI features (search, chat, explain, deck generation): prepaid
+credits, packs + custom amount via Stripe Checkout, credit history,
+unused purchases refunded after 12 months, low-balance alerts.
+Open decisions when revisited:
+- Model: keep a free daily allowance (today's per-user limits) and spend
+  credits beyond it (recommended), credits only, or a subscription.
+- Code: copy iris's billing and adapt it (recommended), or extract a
+  shared billing package for both.
+- Mock the billing page in Spellscape's style first.
+- Needs a separate "Spellscape" Stripe account under the patryc LLC
+  organization; keys at agent/secrets/stripe-spellscape.* (authority.md
+  G1: each product's own worker uses only its own Stripe account).
+Already done: the originator's account has an "unlimited" AI flag
+(no daily or global caps), queued 2026-12-03.
+
 ## Phase gate implementation
 
 ```js
