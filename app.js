@@ -1868,9 +1868,19 @@ function initP2() {
 
 // ── P4: Collection mode toggle, service worker registration ──────────────────
 function initP4() {
-  // Register service worker for offline support
+  // Register service worker for offline support and auto-reload on update.
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => { /* non-fatal */ });
+
+    // When a new SW activates (skipWaiting + clients.claim), the old JS
+    // stays in memory on this page. Reload once so users always run the
+    // latest app shell. Guard flag prevents reload loops.
+    let _swReloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (_swReloading) return;
+      _swReloading = true;
+      window.location.reload();
+    });
   }
 
   // Collection mode toggle in settings

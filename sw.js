@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'spellscape-v5c9c37b8';
+const CACHE_NAME = 'spellscape-vc2c42466';
 
 // App shell files to cache on install
 const SHELL = [
@@ -38,7 +38,8 @@ self.addEventListener('install', event => {
   );
 });
 
-// Activate: remove old caches
+// Activate: remove old caches, then claim clients and notify them so the
+// page can reload to pick up the new app shell.
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
@@ -46,13 +47,26 @@ self.addEventListener('activate', event => {
         keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))
       ))
       .then(() => self.clients.claim())
+      .then(() =>
+        // Tell every open page that a new SW has taken control.
+        // The page listens for 'controllerchange' and reloads.
+        self.clients.matchAll({ type: 'window' }).then(clients =>
+          clients.forEach(c => c.postMessage({ type: 'SW_UPDATED' }))
+        )
+      )
   );
 });
 
 // Fetch strategy:
-//   - App shell (same origin): cache-first, then update cache
-//   - Scryfall card images (cards.scryfall.io): cache-first
-//   - Everything else: network-first with cache fallback
+//   - Navigation (HTML): network-first — always fetch the latest index.html
+//     so a new deploy is picked up on the next page load. Falls back to cache
+//     when offline.
+//   - Other same-origin assets: stale-while-revalidate — serve from cache
+//     while updating in the background. Clone the response BEFORE returning
+//     it, because response.clone() throws once the body is consumed.
+//   - Scryfall card images (cards.scryfall.io): cache-first (images rarely
+//     change). Same clone-before-return discipline.
+//   - Everything else: network-first with cache fallback.
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
 
@@ -61,12 +75,30 @@ self.addEventListener('fetch', event => {
   if (url.protocol === 'chrome-extension:') return;
 
   if (url.origin === self.location.origin) {
-    // App shell: stale-while-revalidate
+    // Navigation (HTML page loads): network-first so users always receive
+    // the latest index.html after a deploy.
+    if (event.request.mode === 'navigate') {
+      event.respondWith(
+        fetch(event.request)
+          .then(response => {
+            if (response.ok) {
+              const copy = response.clone(); // clone before body is consumed
+              caches.open(CACHE_NAME).then(c => c.put(event.request, copy));
+            }
+            return response;
+          })
+          .catch(() => caches.match(event.request))
+      );
+      return;
+    }
+
+    // App shell assets: stale-while-revalidate
     event.respondWith(
       caches.match(event.request).then(cached => {
         const networkFetch = fetch(event.request).then(response => {
           if (response.ok) {
-            caches.open(CACHE_NAME).then(c => c.put(event.request, response.clone()));
+            const copy = response.clone(); // clone before body is consumed
+            caches.open(CACHE_NAME).then(c => c.put(event.request, copy));
           }
           return response;
         }).catch(() => null);
@@ -83,7 +115,8 @@ self.addEventListener('fetch', event => {
         if (cached) return cached;
         return fetch(event.request).then(response => {
           if (response.ok) {
-            caches.open(CACHE_NAME).then(c => c.put(event.request, response.clone()));
+            const copy = response.clone(); // clone before body is consumed
+            caches.open(CACHE_NAME).then(c => c.put(event.request, copy));
           }
           return response;
         });
