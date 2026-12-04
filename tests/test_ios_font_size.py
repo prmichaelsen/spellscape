@@ -258,3 +258,16 @@ def test_share_deck_modal_open(base_url):
         page.wait_for_selector("#shareDeckModal", state="visible", timeout=3000)
         check_no_small_inputs(page, "Share deck modal open")
         browser.close()
+
+
+def test_p9_sideboard_guide_modal_open(base_url):
+    """P9.1 sideboard guide modal: textarea and format select must be >= 16px."""
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url, phase=9)
+        page.evaluate("""() => {
+            const modal = document.getElementById('sbGuideModal');
+            if (modal) modal.removeAttribute('hidden');
+        }""")
+        page.wait_for_selector("#sbGuideModal", state="visible", timeout=3000)
+        check_no_small_inputs(page, "P9 sideboard guide modal open")
+        browser.close()

@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=60abf9bb" />
+  <link rel="stylesheet" href="styles.css?v=5021265d" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -304,6 +304,21 @@
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
         </svg>
         <span>AI Chat</span>
+      </button>
+      <!-- P9: Sideboard guide button (only shown when deck has sideboard cards) -->
+      <button class="btn-ghost browser-ai-btn p9-feature" id="browserSbGuideBtn" hidden
+              title="AI sideboard guide" aria-label="AI sideboard guide">
+        <!-- Lucide shuffle icon -->
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <polyline points="16 3 21 3 21 8"/>
+          <line x1="4" y1="20" x2="21" y2="3"/>
+          <polyline points="21 16 21 21 16 21"/>
+          <line x1="15" y1="15" x2="21" y2="21"/>
+        </svg>
+        <span>SB Guide</span>
       </button>
       <div class="browser-color-row" id="browserColorRow">
         <button class="color-filter-btn color-w" data-color="w" aria-label="White" title="White">W</button>
@@ -933,6 +948,61 @@
     </div>
   </div>
 
+  <!-- P9.1: Sideboard guide modal -->
+  <div class="sb-guide-modal" id="sbGuideModal" hidden
+       role="dialog" aria-modal="true" aria-labelledby="sbGuideModalTitle">
+    <div class="gen-deck-sheet">
+      <div class="gen-deck-header">
+        <span class="gen-deck-title" id="sbGuideModalTitle">Sideboard Guide</span>
+        <button class="bmc-close" id="sbGuideClose" aria-label="Close sideboard guide">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="gen-deck-body" id="sbGuideInputArea">
+        <div>
+          <div class="gen-deck-label">Opponent's decklist</div>
+          <textarea id="sbGuideOpponentList" class="gen-deck-input"
+                    placeholder="Paste opponent's MTG Arena decklist here…"
+                    rows="6" autocomplete="off" spellcheck="false"
+                    autocorrect="off" autocapitalize="off"
+                    maxlength="3000"></textarea>
+        </div>
+        <div>
+          <div class="gen-deck-label">Format</div>
+          <select id="sbGuideFmt" class="new-deck-select" style="width:100%;font-size:16px">
+            <option value="">Any format</option>
+            <option value="standard">Standard</option>
+            <option value="pioneer">Pioneer</option>
+            <option value="modern">Modern</option>
+            <option value="commander">Commander</option>
+            <option value="historic">Historic</option>
+            <option value="timeless">Timeless</option>
+          </select>
+        </div>
+        <div id="sbGuideStatus" class="gen-deck-status" hidden></div>
+      </div>
+      <!-- Results area (shown after AI responds) -->
+      <div class="sb-guide-results" id="sbGuideResults" hidden>
+        <div class="sb-guide-bring-in" id="sbGuideBringIn"></div>
+        <div class="sb-guide-sit-out"  id="sbGuideSitOut"></div>
+        <div class="sb-guide-notes"    id="sbGuideNotes"   hidden></div>
+        <button class="btn-ghost sb-guide-reset-btn" id="sbGuideResetBtn" type="button">
+          Analyze a different matchup
+        </button>
+      </div>
+      <div class="gen-deck-footer" id="sbGuideFooter">
+        <button class="btn-ghost" id="sbGuideCancel" type="button">Cancel</button>
+        <button class="btn-primary" id="sbGuideSubmit" type="button">Generate guide</button>
+      </div>
+    </div>
+  </div>
+
   <!-- P8: Share deck modal -->
   <div class="share-deck-modal" id="shareDeckModal" hidden
        role="dialog" aria-modal="true" aria-labelledby="shareDeckModalTitle">
@@ -1011,7 +1081,7 @@
   </script>
 
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=12f337a6"></script>
+  <script src="app.js?v=6ba75244"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>

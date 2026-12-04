@@ -1044,6 +1044,9 @@ function renderMainDeckList(mainEntries, cardMap) {
 // ── Render sideboard ─────────────────────────────────────────────────────────
 function renderSideboard(sbEntries, cardMap) {
   _lastSbEntries = sbEntries;  // keep for canvas export
+  // Sync sideboard guide trigger button visibility (P9.1)
+  if (typeof window._sbGuideSyncTrigger === 'function') window._sbGuideSyncTrigger();
+
   const aside       = document.getElementById('sideboardAside');
   const countLabel  = document.getElementById('sideboardCountLabel');
   const cardsEl     = document.getElementById('sideboardCards');
@@ -6096,6 +6099,9 @@ function initP9() {
 
   // ── P9: AI deck generation ───────────────────────────────────────────────
   initAiDeckGen();
+
+  // ── P9.1: Sideboard guide ────────────────────────────────────────────────
+  initSideboardGuide();
 }
 
 // ── Safe markdown renderer (P9 AI Chat) ──────────────────────────────────────
@@ -8417,6 +8423,207 @@ function initMyDecks() {
   if (btn)      btn.addEventListener('click', openMyDecks);
   if (closeBtn) closeBtn.addEventListener('click', closeMyDecks);
   modal.addEventListener('click', e => { if (e.target === modal) closeMyDecks(); });
+}
+
+// ── P9.1: Sideboard guide ─────────────────────────────────────────────────────
+function initSideboardGuide() {
+  const triggerBtn  = document.getElementById('browserSbGuideBtn');
+  const modal       = document.getElementById('sbGuideModal');
+  const closeBtn    = document.getElementById('sbGuideClose');
+  const cancelBtn   = document.getElementById('sbGuideCancel');
+  const submitBtn   = document.getElementById('sbGuideSubmit');
+  const opponentEl  = document.getElementById('sbGuideOpponentList');
+  const fmtEl       = document.getElementById('sbGuideFmt');
+  const statusEl    = document.getElementById('sbGuideStatus');
+  const inputArea   = document.getElementById('sbGuideInputArea');
+  const resultsEl   = document.getElementById('sbGuideResults');
+  const bringInEl   = document.getElementById('sbGuideBringIn');
+  const sitOutEl    = document.getElementById('sbGuideSitOut');
+  const notesEl     = document.getElementById('sbGuideNotes');
+  const resetBtn    = document.getElementById('sbGuideResetBtn');
+  const footerEl    = document.getElementById('sbGuideFooter');
+
+  if (!modal || !submitBtn || !opponentEl) return;
+
+  // Show the trigger button only when the loaded deck has sideboard cards.
+  // Called after renderSideboard updates _lastSbEntries.
+  function _syncTriggerVisibility() {
+    if (!triggerBtn) return;
+    const hasSb = _lastSbEntries && _lastSbEntries.length > 0;
+    triggerBtn.hidden = !hasSb;
+  }
+
+  // Expose so renderSideboard can call it.
+  window._sbGuideSyncTrigger = _syncTriggerVisibility;
+
+  let _trigger = null;
+
+  function openModal() {
+    _trigger = document.activeElement;
+    // Pre-fill format from the deck format selector if set
+    const deckFmtEl = document.getElementById('formatSelect');
+    if (deckFmtEl && deckFmtEl.value && fmtEl) fmtEl.value = deckFmtEl.value;
+    _resetToInput();
+    _modalStore.openModal('sbGuideModal', () => {
+      opponentEl.focus();
+    });
+  }
+
+  function closeModal() {
+    _modalStore.closeModal();
+    if (_trigger && _trigger.isConnected) {
+      _trigger.focus();
+      _trigger = null;
+    }
+  }
+
+  function _resetToInput() {
+    opponentEl.value = '';
+    statusEl.hidden = true;
+    statusEl.className = 'gen-deck-status';
+    statusEl.textContent = '';
+    resultsEl.hidden = true;
+    inputArea.hidden = false;
+    footerEl.hidden = false;
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Generate guide';
+  }
+
+  function _showResults(data) {
+    // Bring-in section
+    bringInEl.innerHTML = '';
+    if (data.bring_in && data.bring_in.length > 0) {
+      const lbl = document.createElement('div');
+      lbl.className = 'sb-guide-section-label';
+      lbl.textContent = 'Bring In';
+      bringInEl.appendChild(lbl);
+      for (const item of data.bring_in) {
+        const row = document.createElement('div');
+        row.className = 'sb-guide-card-row';
+        const name = document.createElement('div');
+        name.className = 'sb-guide-card-name';
+        name.textContent = item.name;
+        const reason = document.createElement('div');
+        reason.className = 'sb-guide-card-reason';
+        reason.textContent = item.reason;
+        row.append(name, reason);
+        bringInEl.appendChild(row);
+      }
+    }
+
+    // Sit-out section
+    sitOutEl.innerHTML = '';
+    if (data.sit_out && data.sit_out.length > 0) {
+      const lbl = document.createElement('div');
+      lbl.className = 'sb-guide-section-label';
+      lbl.textContent = 'Sit Out';
+      sitOutEl.appendChild(lbl);
+      for (const item of data.sit_out) {
+        const row = document.createElement('div');
+        row.className = 'sb-guide-card-row';
+        const name = document.createElement('div');
+        name.className = 'sb-guide-card-name';
+        name.textContent = item.name;
+        const reason = document.createElement('div');
+        reason.className = 'sb-guide-card-reason';
+        reason.textContent = item.reason;
+        row.append(name, reason);
+        sitOutEl.appendChild(row);
+      }
+    }
+
+    // Matchup notes
+    if (data.notes) {
+      notesEl.textContent = data.notes;
+      notesEl.hidden = false;
+    } else {
+      notesEl.hidden = true;
+    }
+
+    inputArea.hidden = true;
+    footerEl.hidden = true;
+    resultsEl.hidden = false;
+  }
+
+  async function runGuide() {
+    const opponent = opponentEl.value.trim();
+    if (!opponent) {
+      statusEl.textContent = 'Paste the opponent\'s decklist first.';
+      statusEl.className = 'gen-deck-status error';
+      statusEl.hidden = false;
+      return;
+    }
+
+    // Build deck + sideboard from current state
+    if (!_lastMainEntries || _lastMainEntries.length === 0) {
+      statusEl.textContent = 'Load a deck first.';
+      statusEl.className = 'gen-deck-status error';
+      statusEl.hidden = false;
+      return;
+    }
+    if (!_lastSbEntries || _lastSbEntries.length === 0) {
+      statusEl.textContent = 'Your deck has no sideboard cards.';
+      statusEl.className = 'gen-deck-status error';
+      statusEl.hidden = false;
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Thinking…';
+    statusEl.textContent = 'Analyzing matchup…';
+    statusEl.className = 'gen-deck-status';
+    statusEl.hidden = false;
+
+    const deck = (_lastMainEntries || []).slice(0, 80).map(e => ({
+      name:  e.name,
+      count: e.qty ?? e.count ?? 1,
+    }));
+    const sideboard = (_lastSbEntries || []).map(e => ({
+      name:  e.name,
+      count: e.qty ?? e.count ?? 1,
+    }));
+
+    let result = null;
+    try {
+      const r = await apiCall('/api/ai/sideboard', {
+        method: 'POST',
+        body: {
+          deck,
+          sideboard,
+          opponent_list: opponent,
+          archetype: _archetypeData?.archetype ?? '',
+          format:    fmtEl ? fmtEl.value : '',
+        },
+      });
+      if (r.ok && r.data?.bring_in) {
+        result = r.data;
+      } else {
+        const msg = r.data?.error || 'Could not generate a sideboard guide right now.';
+        statusEl.textContent = msg;
+        statusEl.className = 'gen-deck-status error';
+        statusEl.hidden = false;
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Generate guide';
+        return;
+      }
+    } catch {
+      statusEl.textContent = 'Request failed. Try again.';
+      statusEl.className = 'gen-deck-status error';
+      statusEl.hidden = false;
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Generate guide';
+      return;
+    }
+
+    _showResults(result);
+  }
+
+  if (triggerBtn) triggerBtn.addEventListener('click', openModal);
+  closeBtn.addEventListener('click', closeModal);
+  cancelBtn.addEventListener('click', closeModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+  submitBtn.addEventListener('click', runGuide);
+  if (resetBtn) resetBtn.addEventListener('click', _resetToInput);
 }
 
 document.addEventListener('DOMContentLoaded', initApp);
