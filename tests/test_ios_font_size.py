@@ -271,3 +271,16 @@ def test_p9_sideboard_guide_modal_open(base_url):
         page.wait_for_selector("#sbGuideModal", state="visible", timeout=3000)
         check_no_small_inputs(page, "P9 sideboard guide modal open")
         browser.close()
+
+
+def test_p9_upgrade_modal_open(base_url):
+    """P9.1 upgrade path modal: all inputs and selects must be >= 16px."""
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url, phase=9)
+        page.evaluate("""() => {
+            const modal = document.getElementById('upgradeModal');
+            if (modal) modal.removeAttribute('hidden');
+        }""")
+        page.wait_for_selector("#upgradeModal", state="visible", timeout=3000)
+        check_no_small_inputs(page, "P9 upgrade path modal open")
+        browser.close()

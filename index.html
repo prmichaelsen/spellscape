@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=5021265d" />
+  <link rel="stylesheet" href="styles.css?v=4538ab47" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -319,6 +319,19 @@
           <line x1="15" y1="15" x2="21" y2="21"/>
         </svg>
         <span>SB Guide</span>
+      </button>
+      <!-- P9.1: Upgrade path button (shown when deck has cards loaded) -->
+      <button class="btn-ghost browser-ai-btn p9-feature" id="browserUpgradeBtn" hidden
+              title="AI upgrade path" aria-label="AI upgrade path">
+        <!-- Lucide TrendingUp icon -->
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
+          <polyline points="17 6 23 6 23 12"/>
+        </svg>
+        <span>Upgrade</span>
       </button>
       <div class="browser-color-row" id="browserColorRow">
         <button class="color-filter-btn color-w" data-color="w" aria-label="White" title="White">W</button>
@@ -1003,6 +1016,65 @@
     </div>
   </div>
 
+  <!-- P9.1: Upgrade path modal -->
+  <div class="sb-guide-modal" id="upgradeModal" hidden
+       role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle">
+    <div class="gen-deck-sheet">
+      <div class="gen-deck-header">
+        <span class="gen-deck-title" id="upgradeModalTitle">Upgrade Path</span>
+        <button class="bmc-close" id="upgradeClose" aria-label="Close upgrade path">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="gen-deck-body" id="upgradeInputArea">
+        <div>
+          <div class="gen-deck-label">Format</div>
+          <select id="upgradeFmt" class="new-deck-select" style="width:100%;font-size:16px">
+            <option value="">Any format</option>
+            <option value="standard">Standard</option>
+            <option value="pioneer">Pioneer</option>
+            <option value="modern">Modern</option>
+            <option value="commander">Commander</option>
+            <option value="historic">Historic</option>
+            <option value="timeless">Timeless</option>
+          </select>
+        </div>
+        <div>
+          <div class="gen-deck-label">Archetype / strategy (optional)</div>
+          <input id="upgradeArchetype" class="gen-deck-input" type="text"
+                 placeholder="e.g. Aggro, Control, Combo…"
+                 autocomplete="off" autocorrect="off" autocapitalize="off"
+                 maxlength="100" style="font-size:16px">
+        </div>
+        <div>
+          <div class="gen-deck-label">Budget limit (USD, optional)</div>
+          <input id="upgradeBudget" class="gen-deck-input" type="number"
+                 placeholder="e.g. 50 — leave blank for no limit"
+                 min="0" step="1" style="font-size:16px">
+        </div>
+        <div id="upgradeStatus" class="gen-deck-status" hidden></div>
+      </div>
+      <!-- Results area (shown after AI responds) -->
+      <div class="sb-guide-results upgrade-results" id="upgradeResults" hidden>
+        <div id="upgradeSwaps"></div>
+        <div class="sb-guide-notes" id="upgradeNotes" hidden></div>
+        <button class="btn-ghost sb-guide-reset-btn" id="upgradeResetBtn" type="button">
+          Try different parameters
+        </button>
+      </div>
+      <div class="gen-deck-footer" id="upgradeFooter">
+        <button class="btn-ghost" id="upgradeCancel" type="button">Cancel</button>
+        <button class="btn-primary" id="upgradeSubmit" type="button">Get upgrades</button>
+      </div>
+    </div>
+  </div>
+
   <!-- P8: Share deck modal -->
   <div class="share-deck-modal" id="shareDeckModal" hidden
        role="dialog" aria-modal="true" aria-labelledby="shareDeckModalTitle">
@@ -1081,7 +1153,7 @@
   </script>
 
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=6ba75244"></script>
+  <script src="app.js?v=0134091b"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>

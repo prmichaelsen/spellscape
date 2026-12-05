@@ -943,6 +943,9 @@ function renderMainDeck(mainEntries, cardMap) {
   _lastMainEntries = mainEntries;
   _lastCardMap     = cardMap;
 
+  // Sync upgrade path trigger button visibility (P9.1)
+  if (typeof window._upgradeSyncTrigger === 'function') window._upgradeSyncTrigger();
+
   if (PHASE >= 3 && currentLayout === 'list') {
     renderMainDeckList(mainEntries, cardMap);
   } else {
@@ -6102,6 +6105,9 @@ function initP9() {
 
   // ── P9.1: Sideboard guide ────────────────────────────────────────────────
   initSideboardGuide();
+
+  // ── P9.1: Upgrade path ───────────────────────────────────────────────────
+  initUpgradePath();
 }
 
 // ── Safe markdown renderer (P9 AI Chat) ──────────────────────────────────────
@@ -8623,6 +8629,199 @@ function initSideboardGuide() {
   cancelBtn.addEventListener('click', closeModal);
   modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
   submitBtn.addEventListener('click', runGuide);
+  if (resetBtn) resetBtn.addEventListener('click', _resetToInput);
+}
+
+// ── P9.1: Upgrade path ───────────────────────────────────────────────────────
+function initUpgradePath() {
+  const triggerBtn  = document.getElementById('browserUpgradeBtn');
+  const modal       = document.getElementById('upgradeModal');
+  const closeBtn    = document.getElementById('upgradeClose');
+  const cancelBtn   = document.getElementById('upgradeCancel');
+  const submitBtn   = document.getElementById('upgradeSubmit');
+  const fmtEl       = document.getElementById('upgradeFmt');
+  const archetypeEl = document.getElementById('upgradeArchetype');
+  const budgetEl    = document.getElementById('upgradeBudget');
+  const statusEl    = document.getElementById('upgradeStatus');
+  const inputArea   = document.getElementById('upgradeInputArea');
+  const resultsEl   = document.getElementById('upgradeResults');
+  const swapsEl     = document.getElementById('upgradeSwaps');
+  const notesEl     = document.getElementById('upgradeNotes');
+  const resetBtn    = document.getElementById('upgradeResetBtn');
+  const footerEl    = document.getElementById('upgradeFooter');
+
+  if (!modal || !submitBtn) return;
+
+  // Show the trigger button whenever a deck is loaded (main deck non-empty).
+  // Called from renderMainDeck after _lastMainEntries updates.
+  function _syncTriggerVisibility() {
+    if (!triggerBtn) return;
+    const hasDeck = _lastMainEntries && _lastMainEntries.length > 0;
+    triggerBtn.hidden = !hasDeck;
+  }
+
+  // Expose so renderMainDeck can call it.
+  window._upgradeSyncTrigger = _syncTriggerVisibility;
+
+  let _trigger = null;
+
+  function openModal() {
+    _trigger = document.activeElement;
+    // Pre-fill format from the deck format selector if set
+    const deckFmtEl = document.getElementById('formatSelect');
+    if (deckFmtEl && deckFmtEl.value && fmtEl) fmtEl.value = deckFmtEl.value;
+    _resetToInput();
+    _modalStore.openModal('upgradeModal', () => {
+      if (fmtEl) fmtEl.focus();
+    });
+  }
+
+  function closeModal() {
+    _modalStore.closeModal();
+    if (_trigger && _trigger.isConnected) {
+      _trigger.focus();
+      _trigger = null;
+    }
+  }
+
+  function _resetToInput() {
+    if (archetypeEl) archetypeEl.value = '';
+    if (budgetEl)    budgetEl.value    = '';
+    statusEl.hidden = true;
+    statusEl.className = 'gen-deck-status';
+    statusEl.textContent = '';
+    resultsEl.hidden = true;
+    inputArea.hidden = false;
+    footerEl.hidden = false;
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Get upgrades';
+  }
+
+  function _showResults(data) {
+    swapsEl.innerHTML = '';
+
+    if (data.upgrades && data.upgrades.length > 0) {
+      for (const item of data.upgrades) {
+        const row = document.createElement('div');
+        row.className = 'upgrade-swap-row';
+
+        const outEl = document.createElement('div');
+        outEl.className = 'upgrade-swap-out';
+        outEl.textContent = item.out;
+
+        const arrowEl = document.createElement('div');
+        arrowEl.className = 'upgrade-swap-arrow';
+        // Lucide-style right-arrow using SVG
+        arrowEl.innerHTML =
+          '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"' +
+          ' viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+          ' stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"' +
+          ' aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/>' +
+          '<polyline points="12 5 19 12 12 19"/></svg>';
+
+        const inEl = document.createElement('div');
+        inEl.className = 'upgrade-swap-in';
+        inEl.textContent = item.in;
+
+        const metaEl = document.createElement('div');
+        metaEl.className = 'upgrade-swap-meta';
+
+        const reasonEl = document.createElement('span');
+        reasonEl.textContent = item.reason;
+
+        const priceEl = document.createElement('span');
+        priceEl.className = 'upgrade-swap-price';
+        if (item.price_delta_usd != null && item.price_delta_usd > 0) {
+          priceEl.textContent = '+$' + item.price_delta_usd.toFixed(2);
+        } else if (item.price_delta_usd != null && item.price_delta_usd < 0) {
+          priceEl.textContent = '-$' + Math.abs(item.price_delta_usd).toFixed(2);
+          priceEl.style.color = '#f87171'; // cheaper swap — de-emphasize
+        }
+
+        metaEl.append(reasonEl, priceEl);
+        row.append(outEl, arrowEl, inEl, metaEl);
+        swapsEl.appendChild(row);
+      }
+    } else {
+      const empty = document.createElement('div');
+      empty.className = 'sb-guide-notes';
+      empty.textContent = 'No swaps suggested for this deck and budget.';
+      swapsEl.appendChild(empty);
+    }
+
+    if (data.notes) {
+      notesEl.textContent = data.notes;
+      notesEl.hidden = false;
+    } else {
+      notesEl.hidden = true;
+    }
+
+    inputArea.hidden = true;
+    footerEl.hidden = true;
+    resultsEl.hidden = false;
+  }
+
+  async function runUpgrade() {
+    if (!_lastMainEntries || _lastMainEntries.length === 0) {
+      statusEl.textContent = 'Load a deck first.';
+      statusEl.className = 'gen-deck-status error';
+      statusEl.hidden = false;
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Thinking…';
+    statusEl.textContent = 'Analyzing upgrade options…';
+    statusEl.className = 'gen-deck-status';
+    statusEl.hidden = false;
+
+    const deck = (_lastMainEntries || []).slice(0, 80).map(e => ({
+      name:  e.name,
+      count: e.qty ?? e.count ?? 1,
+    }));
+
+    const budgetRaw = budgetEl ? parseFloat(budgetEl.value) : NaN;
+    const budget_usd = !isNaN(budgetRaw) && budgetRaw > 0 ? budgetRaw : undefined;
+
+    let result = null;
+    try {
+      const r = await apiCall('/api/ai/upgrade', {
+        method: 'POST',
+        body: {
+          deck,
+          archetype: archetypeEl ? archetypeEl.value.trim() : '',
+          format:    fmtEl ? fmtEl.value : '',
+          ...(budget_usd !== undefined ? { budget_usd } : {}),
+        },
+      });
+      if (r.ok && r.data?.upgrades) {
+        result = r.data;
+      } else {
+        const msg = r.data?.error || 'Could not generate upgrade suggestions right now.';
+        statusEl.textContent = msg;
+        statusEl.className = 'gen-deck-status error';
+        statusEl.hidden = false;
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Get upgrades';
+        return;
+      }
+    } catch {
+      statusEl.textContent = 'Request failed. Try again.';
+      statusEl.className = 'gen-deck-status error';
+      statusEl.hidden = false;
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Get upgrades';
+      return;
+    }
+
+    _showResults(result);
+  }
+
+  if (triggerBtn) triggerBtn.addEventListener('click', openModal);
+  if (closeBtn)   closeBtn.addEventListener('click', closeModal);
+  if (cancelBtn)  cancelBtn.addEventListener('click', closeModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+  submitBtn.addEventListener('click', runUpgrade);
   if (resetBtn) resetBtn.addEventListener('click', _resetToInput);
 }
 

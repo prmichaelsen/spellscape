@@ -4603,6 +4603,46 @@ html.phase-9 .p9-feature { display: initial; }
   align-self: flex-start;
 }
 
+/* ── Upgrade path results ───────────────────────────────────── */
+.upgrade-swap-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: .85rem;
+}
+.upgrade-swap-row:last-of-type {
+  border-bottom: none;
+}
+.upgrade-swap-out {
+  color: var(--dim);
+  text-decoration: line-through;
+  font-size: .82rem;
+}
+.upgrade-swap-arrow {
+  color: var(--accent, #4a9eff);
+  font-size: .9rem;
+  text-align: center;
+}
+.upgrade-swap-in {
+  color: var(--fg);
+  font-weight: 500;
+}
+.upgrade-swap-meta {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  font-size: .78rem;
+  color: var(--dim);
+  margin-top: 2px;
+}
+.upgrade-swap-price {
+  color: #4ade80;
+  font-weight: 500;
+}
+
 /* ── Share deck modal ───────────────────────────────────────── */
 .share-deck-modal {
   position: fixed;
