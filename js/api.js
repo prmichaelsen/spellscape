@@ -236,8 +236,10 @@ export async function toggleLike(deckId) {
 
 /** Load Standard meta from magic.gg proxy. */
 export async function loadMetaDecks() {
-  const r = await apiCall('/api/meta');
-  return r.archetypes || [];
+  const r = await apiCall('/api/meta/decklists?limit=100');
+  // Returns { snapshot, decklists, total } — reshape to what community view expects
+  if (!r || !r.decklists) return { snapshot: null, decklists: [], total: 0 };
+  return r;
 }
 
 // ── Passkeys ─────────────────────────────────────────────────────────────────

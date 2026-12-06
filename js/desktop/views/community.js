@@ -304,87 +304,131 @@ export class CommunityView {
 
     loading.remove();
 
-    const archetypes = this._metaDecks?.archetypes || this._metaDecks || [];
+    const { snapshot, decklists = [], total = 0 } = this._metaDecks;
 
-    if (!archetypes.length) {
+    if (!decklists.length) {
       const empty = document.createElement('p');
       empty.className   = 'dsv-empty-msg';
-      empty.textContent = 'No meta data available.';
+      empty.textContent = 'No meta decklists available yet. Check back Sunday.';
       this._tabContent.appendChild(empty);
       return;
     }
 
-    // Credit line
+    // Header: credit + date
+    const header = document.createElement('div');
+    header.className = 'dsv-meta-header';
+
+    const dateLabel = this._metaDateLabel(snapshot);
     const credit = document.createElement('p');
     credit.className = 'dsv-meta-credit';
-    credit.innerHTML = 'Archetype data via <a href="https://magic.gg" target="_blank" rel="noopener">magic.gg</a>';
-    this._tabContent.appendChild(credit);
-
-    // Sort archetypes by share desc
-    const sorted = [...archetypes].sort(
-      (a, b) => (b.share ?? b.percentage ?? 0) - (a.share ?? a.percentage ?? 0)
-    );
-
-    // Max share for normalizing bars
-    const maxShare = sorted[0]?.share ?? sorted[0]?.percentage ?? 1;
+    credit.innerHTML =
+      `Standard meta · ${dateLabel} · ${total} decks · ` +
+      `data via <a href="https://magic.gg" target="_blank" rel="noopener">magic.gg</a>`;
+    header.appendChild(credit);
+    this._tabContent.appendChild(header);
 
     const list = document.createElement('div');
     list.className = 'dsv-meta-list';
 
-    for (const arch of sorted) {
-      const share = arch.share ?? arch.percentage ?? 0;
+    for (let i = 0; i < decklists.length; i++) {
+      const deck = decklists[i];
       const item  = document.createElement('div');
       item.className = 'dsv-meta-item';
 
-      // Top row: name + share %
+      // Top row: index + deck name
       const topRow = document.createElement('div');
       topRow.className = 'dsv-meta-item-top';
 
       const nameEl = document.createElement('span');
       nameEl.className   = 'dsv-meta-item-name';
-      nameEl.textContent = arch.name || arch.archetype || '';
+      nameEl.textContent = deck.name || `Deck ${i + 1}`;
 
-      const shareEl = document.createElement('span');
-      shareEl.className   = 'dsv-meta-item-share';
-      shareEl.textContent = share > 0 ? `${(share * 100).toFixed(1)}%` : '';
-
-      topRow.append(nameEl, shareEl);
+      topRow.append(nameEl);
       item.appendChild(topRow);
 
-      // Bar
-      const bar = document.createElement('div');
-      bar.className = 'dsv-meta-bar';
-      const fill = document.createElement('div');
-      fill.className = 'dsv-meta-bar-fill';
-      fill.style.width = maxShare > 0 ? `${(share / maxShare) * 100}%` : '0%';
-      bar.appendChild(fill);
-      item.appendChild(bar);
-
-      // Load sample list button (if archetype has a sample decklist)
-      if (arch.sample_decklist || arch.decklist || arch.sample) {
-        const loadBtn = document.createElement('button');
-        loadBtn.className   = 'btn-ghost dsv-meta-load-btn';
-        loadBtn.textContent = 'Load sample list';
-        loadBtn.addEventListener('click', () => {
-          const text = arch.sample_decklist || arch.decklist || arch.sample;
-          if (!text) return;
-          const parsed = parseDecklist(text);
-          this.shell.setActiveDeck({
-            text,
-            parsed,
-            cardMap: new Map(),
-            name:   arch.name || 'Meta deck',
-            format: arch.format || '',
-          });
-          this.shell._navigate('deck');
-        });
-        item.appendChild(loadBtn);
+      // Key cards row
+      const keyCards = this._metaKeyCards(deck.text || '');
+      if (keyCards.length) {
+        const cardsEl = document.createElement('div');
+        cardsEl.className = 'dsv-meta-item-cards';
+        cardsEl.textContent = keyCards.join(' · ');
+        item.appendChild(cardsEl);
       }
+
+      // Load button
+      const loadBtn = document.createElement('button');
+      loadBtn.className   = 'btn-ghost dsv-meta-load-btn';
+      loadBtn.textContent = 'Load deck';
+      loadBtn.addEventListener('click', () => {
+        const text = deck.text;
+        if (!text) return;
+        const parsed = parseDecklist(text);
+        this.shell.setActiveDeck({
+          text,
+          parsed,
+          cardMap: new Map(),
+          name:   deck.name || `Meta deck ${i + 1}`,
+          format: 'Standard',
+        });
+        this.shell._navigate('deck');
+      });
+      item.appendChild(loadBtn);
 
       list.appendChild(item);
     }
 
     this._tabContent.appendChild(list);
+  }
+
+  /** Extract top 4 non-land card names from Arena deck text. */
+  _metaKeyCards(deckText) {
+    const lines = deckText.split('\n');
+    const cards = [];
+    let inMain = false;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      const up = line.toUpperCase();
+      if (up === 'DECK' || up === 'MAIN') { inMain = true; continue; }
+      if (up === 'SIDEBOARD' || up === 'COMMANDER' || up === 'COMPANION') {
+        inMain = false;
+        continue;
+      }
+      if (!inMain) continue;
+      const m = line.match(/^(\d+)\s+(.+?)(?:\s+\([A-Za-z0-9]+\))?$/);
+      if (!m) continue;
+      const qty  = parseInt(m[1], 10);
+      const name = m[2].trim();
+      const BASIC = /^(Plains|Island|Swamp|Mountain|Forest|Wastes)$/i;
+      if (BASIC.test(name)) continue;
+      cards.push({ qty, name });
+    }
+    cards.sort((a, b) => b.qty - a.qty);
+    return cards.slice(0, 4).map(c => c.name);
+  }
+
+  /** Format a human-readable date label from snapshot metadata. */
+  _metaDateLabel(snapshot) {
+    if (!snapshot) return 'Recent';
+    const src = snapshot.source_url;
+    if (src) {
+      const m = src.match(/decklists[-–](\w+)-(\d+)-(\d{4})(?:[^0-9]|$)/);
+      if (m) {
+        const months = {
+          january:'Jan', february:'Feb', march:'Mar', april:'Apr',
+          may:'May', june:'Jun', july:'Jul', august:'Aug',
+          september:'Sep', october:'Oct', november:'Nov', december:'Dec',
+        };
+        const mon = months[m[1].toLowerCase()] || m[1];
+        return `${mon} ${parseInt(m[2], 10)}, ${m[3]}`;
+      }
+    }
+    if (snapshot.fetched_at) {
+      return new Date(snapshot.fetched_at).toLocaleDateString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric',
+      });
+    }
+    return 'Recent';
   }
 
   // ── Search ────────────────────────────────────────────────────────────────

@@ -1219,11 +1219,18 @@
 
 /* Meta */
 
+.dsv-meta-header {
+  margin-bottom: 12px;
+}
+
 .dsv-meta-credit {
   font-size: .78rem;
   color: var(--muted);
-  margin-bottom: 14px;
+  margin: 0;
 }
+
+.dsv-meta-credit a { color: var(--muted); }
+.dsv-meta-credit a:hover { color: var(--accent); }
 
 .dsv-meta-list {
   display: flex;
@@ -1235,33 +1242,27 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding: 10px 12px;
+  background: var(--elevated);
+  border-radius: 6px;
+  border: 1px solid var(--border);
 }
 
 .dsv-meta-item-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   font-size: .88rem;
 }
 
 .dsv-meta-item-name { font-weight: 500; }
-.dsv-meta-item-share { color: var(--dim); font-size: .78rem; }
 
-.dsv-meta-bar {
-  height: 6px;
-  background: var(--elevated);
-  border-radius: 3px;
-  overflow: hidden;
+.dsv-meta-item-cards {
+  font-size: .76rem;
+  color: var(--dim);
+  line-height: 1.4;
 }
 
-.dsv-meta-bar-fill {
-  height: 100%;
-  background: var(--accent);
-  border-radius: 3px;
-  transition: width .3s;
-}
-
-.dsv-meta-load-btn { font-size: .76rem; margin-top: 2px; }
+.dsv-meta-load-btn { font-size: .76rem; margin-top: 4px; align-self: flex-start; }
 
 /* Search within community */
 
