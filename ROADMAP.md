@@ -242,13 +242,13 @@ Abuse controls enforced server-side:
 
 Backend: `spellscape-meta` Worker (Cron, Sundays 03:00 UTC).
 
-| Feature                                                           | Backend? |
-|-------------------------------------------------------------------|----------|
-| magic.gg weekly snapshot (Cron; polite; respects 429/robots.txt) | **yes**  |
-| Archetypes clustered by shared cards + AI labeling               | **yes**  |
-| Meta view: share % per archetype, sample list load-to-builder    | **yes**  |
-| "data from magic.gg published decklists, week of <date>" credit  | no       |
-| "Popular on Spellscape": most-built archetypes from shared decks | **yes**  |
+| Feature                                                           | Backend? | Status    |
+|-------------------------------------------------------------------|----------|-----------|
+| magic.gg weekly snapshot (Cron; polite; respects 429/robots.txt) | **yes**  | shipped   |
+| Archetypes clustered by shared cards (greedy Jaccard, /api/meta/archetypes) | **yes** | shipped |
+| Meta view: share % per archetype, sample list load-to-builder    | **yes**  | shipped   |
+| "data from magic.gg published decklists, week of <date>" credit  | no       | shipped   |
+| "Popular on Spellscape": most-built archetypes from shared decks | **yes**  | parked    |
 
 ---
 
