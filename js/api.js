@@ -234,11 +234,11 @@ export async function toggleLike(deckId) {
 
 // ── Meta data ────────────────────────────────────────────────────────────────
 
-/** Load Standard meta from magic.gg proxy. */
+/** Load Standard meta archetypes (clustered decklists) from magic.gg proxy. */
 export async function loadMetaDecks() {
-  const r = await apiCall('/api/meta/decklists?limit=100');
-  // Returns { snapshot, decklists, total } — reshape to what community view expects
-  if (!r || !r.decklists) return { snapshot: null, decklists: [], total: 0 };
+  const r = await apiCall('/api/meta/archetypes');
+  // Returns { snapshot, archetypes, total_decklists }
+  if (!r || !r.archetypes) return { snapshot: null, archetypes: [], total_decklists: 0 };
   return r;
 }
 

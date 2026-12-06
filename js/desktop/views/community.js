@@ -304,17 +304,17 @@ export class CommunityView {
 
     loading.remove();
 
-    const { snapshot, decklists = [], total = 0 } = this._metaDecks;
+    const { snapshot, archetypes = [], total_decklists = 0 } = this._metaDecks;
 
-    if (!decklists.length) {
+    if (!archetypes.length) {
       const empty = document.createElement('p');
       empty.className   = 'dsv-empty-msg';
-      empty.textContent = 'No meta decklists available yet. Check back Sunday.';
+      empty.textContent = 'No meta data available yet. Check back Sunday.';
       this._tabContent.appendChild(empty);
       return;
     }
 
-    // Header: credit + date
+    // Header: credit + date + deck count
     const header = document.createElement('div');
     header.className = 'dsv-meta-header';
 
@@ -322,57 +322,81 @@ export class CommunityView {
     const credit = document.createElement('p');
     credit.className = 'dsv-meta-credit';
     credit.innerHTML =
-      `Standard meta · ${dateLabel} · ${total} decks · ` +
+      `Standard · ${dateLabel} · ${total_decklists} decks · ` +
       `data via <a href="https://magic.gg" target="_blank" rel="noopener">magic.gg</a>`;
     header.appendChild(credit);
     this._tabContent.appendChild(header);
 
+    // Max share for normalizing bars
+    const maxShare = archetypes[0]?.share ?? 1;
+
     const list = document.createElement('div');
     list.className = 'dsv-meta-list';
 
-    for (let i = 0; i < decklists.length; i++) {
-      const deck = decklists[i];
+    for (const arch of archetypes) {
+      const share = arch.share ?? 0;
       const item  = document.createElement('div');
       item.className = 'dsv-meta-item';
 
-      // Top row: index + deck name
+      // Top row: archetype name + share %
       const topRow = document.createElement('div');
       topRow.className = 'dsv-meta-item-top';
 
       const nameEl = document.createElement('span');
       nameEl.className   = 'dsv-meta-item-name';
-      nameEl.textContent = deck.name || `Deck ${i + 1}`;
-
-      topRow.append(nameEl);
-      item.appendChild(topRow);
-
-      // Key cards row
-      const keyCards = this._metaKeyCards(deck.text || '');
-      if (keyCards.length) {
-        const cardsEl = document.createElement('div');
-        cardsEl.className = 'dsv-meta-item-cards';
-        cardsEl.textContent = keyCards.join(' · ');
-        item.appendChild(cardsEl);
+      // Format the archetype name: short key cards, truncated if long
+      const keyCards = arch.key_cards || [];
+      nameEl.textContent = keyCards.length
+        ? keyCards.slice(0, 2).join(' / ')
+        : arch.name || 'Unknown';
+      if (keyCards.length > 2) {
+        nameEl.title = arch.name || keyCards.join(' / ');
       }
 
-      // Load button
-      const loadBtn = document.createElement('button');
-      loadBtn.className   = 'btn-ghost dsv-meta-load-btn';
-      loadBtn.textContent = 'Load deck';
-      loadBtn.addEventListener('click', () => {
-        const text = deck.text;
-        if (!text) return;
-        const parsed = parseDecklist(text);
-        this.shell.setActiveDeck({
-          text,
-          parsed,
-          cardMap: new Map(),
-          name:   deck.name || `Meta deck ${i + 1}`,
-          format: 'Standard',
+      const shareEl = document.createElement('span');
+      shareEl.className   = 'dsv-meta-item-share';
+      shareEl.textContent = share > 0 ? `${(share * 100).toFixed(0)}%` : '';
+
+      topRow.append(nameEl, shareEl);
+      item.appendChild(topRow);
+
+      // Share bar
+      const bar = document.createElement('div');
+      bar.className = 'dsv-meta-bar';
+      const fill = document.createElement('div');
+      fill.className = 'dsv-meta-bar-fill';
+      fill.style.width = maxShare > 0 ? `${(share / maxShare) * 100}%` : '0%';
+      bar.appendChild(fill);
+      item.appendChild(bar);
+
+      // Deck count + key cards
+      const subRow = document.createElement('div');
+      subRow.className = 'dsv-meta-item-cards';
+      subRow.textContent =
+        `${arch.deck_count} deck${arch.deck_count === 1 ? '' : 's'}` +
+        (keyCards.length > 2 ? ` · ${keyCards.slice(2).join(', ')}` : '');
+      item.appendChild(subRow);
+
+      // Load sample list button
+      if (arch.sample_decklist) {
+        const loadBtn = document.createElement('button');
+        loadBtn.className   = 'btn-ghost dsv-meta-load-btn';
+        loadBtn.textContent = 'Load sample';
+        loadBtn.addEventListener('click', () => {
+          const text = arch.sample_decklist;
+          if (!text) return;
+          const parsed = parseDecklist(text);
+          this.shell.setActiveDeck({
+            text,
+            parsed,
+            cardMap: new Map(),
+            name:   arch.sample_name || arch.name || 'Meta deck',
+            format: 'Standard',
+          });
+          this.shell._navigate('deck');
         });
-        this.shell._navigate('deck');
-      });
-      item.appendChild(loadBtn);
+        item.appendChild(loadBtn);
+      }
 
       list.appendChild(item);
     }

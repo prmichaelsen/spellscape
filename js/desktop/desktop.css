@@ -1251,10 +1251,26 @@
 .dsv-meta-item-top {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   font-size: .88rem;
 }
 
 .dsv-meta-item-name { font-weight: 500; }
+.dsv-meta-item-share { color: var(--dim); font-size: .78rem; }
+
+.dsv-meta-bar {
+  height: 6px;
+  background: var(--elevated-2, var(--border));
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.dsv-meta-bar-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+  transition: width .3s;
+}
 
 .dsv-meta-item-cards {
   font-size: .76rem;
