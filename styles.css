@@ -5049,4 +5049,96 @@ html.phase-9 .p9-feature { display: initial; }
 }
 .cloud-deck-history:hover { color: var(--accent); }
 
+/* ── Phase 2: Win-rate badges ───────────────────────────────── */
+.history-commit-wl-tally {
+  margin-top: 6px;
+  font-size: .8rem;
+}
+.wl-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 7px; border-radius: 999px;
+  background: color-mix(in srgb, transparent 85%, var(--muted));
+  font-size: .78rem; font-weight: 500;
+}
+.wl-win   { color: #22c55e; }
+.wl-loss  { color: #ef4444; }
+.wl-draw  { color: var(--muted); }
+.wl-pct   { color: var(--muted); font-size: .75rem; }
+
+/* ── Phase 2: Record-game form ──────────────────────────────── */
+.record-game-form {
+  margin-top: 10px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--elevated);
+}
+.record-game-title {
+  font-size: .85rem; font-weight: 600;
+  margin-bottom: 10px; color: var(--text);
+}
+.record-game-outcomes {
+  display: flex; gap: 6px; margin-bottom: 10px;
+}
+.record-outcome-btn {
+  flex: 1; padding: 6px 10px; font-size: .85rem; font-weight: 600;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: none; color: var(--muted); cursor: pointer;
+  transition: all .15s;
+}
+.record-outcome-btn:hover { border-color: var(--accent); color: var(--text); }
+.record-outcome-btn.selected[data-outcome="win"]  {
+  background: color-mix(in srgb, #22c55e 20%, transparent);
+  border-color: #22c55e; color: #22c55e;
+}
+.record-outcome-btn.selected[data-outcome="loss"] {
+  background: color-mix(in srgb, #ef4444 20%, transparent);
+  border-color: #ef4444; color: #ef4444;
+}
+.record-outcome-btn.selected[data-outcome="draw"] {
+  background: color-mix(in srgb, var(--muted) 20%, transparent);
+  border-color: var(--muted); color: var(--text);
+}
+.record-game-opp {
+  width: 100%; padding: 6px 10px; font-size: .85rem;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg); color: var(--text); box-sizing: border-box;
+  margin-bottom: 10px;
+}
+.record-game-opp:focus { outline: none; border-color: var(--accent); }
+.record-game-actions {
+  display: flex; gap: 6px; justify-content: flex-end;
+}
+.record-game-status {
+  margin-top: 6px; font-size: .8rem; color: #ef4444;
+}
+
+/* ── Phase 2: Commit graph ──────────────────────────────────── */
+.history-graph-btn {
+  display: flex; align-items: center; gap: 5px;
+  font-size: .8rem;
+}
+.commit-graph-panel {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.commit-graph-mobile {
+  display: flex; flex-direction: column; gap: 4px;
+}
+.commit-graph-branch-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 0; font-size: .85rem;
+}
+.commit-graph-dot {
+  width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
+}
+.commit-graph-branch-name { flex: 1; font-weight: 500; }
+.commit-graph-commit-count { font-size: .78rem; color: var(--muted); }
+.commit-graph-desktop { display: none; }
+@media (min-width: 640px) {
+  .commit-graph-mobile  { display: none; }
+  .commit-graph-desktop { display: block; }
+}
+.commit-graph-svg {
+  width: 100%; overflow: visible;
+  max-height: 300px;
+}
 

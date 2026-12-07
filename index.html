@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=ef1cbcc8" />
+  <link rel="stylesheet" href="styles.css?v=b8cc72ad" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -1212,6 +1212,17 @@
           </svg>
           Branch
         </button>
+        <button class="btn-ghost history-graph-btn" id="historyGraphBtn"
+                title="Commit graph">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/>
+            <path d="M6 15V9m6-3h6m-6 12H6"/>
+          </svg>
+          Graph
+        </button>
       </div>
       <div class="history-commit-list" id="historyCommitList"></div>
       <div class="history-load-more" id="historyLoadMore" hidden>
@@ -1279,7 +1290,7 @@
   </script>
 
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=2ffd4454"></script>
+  <script src="app.js?v=8d6d10d1"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>

@@ -8999,6 +8999,9 @@ document.addEventListener('DOMContentLoaded', initApp);
     _historyBranch = 'main';
     _historyPage   = 1;
     _expandedCId   = null;
+    // Expose deckId for graph button (Phase 2)
+    const panelEl = document.getElementById('historyPanel');
+    if (panelEl) panelEl.dataset.deckId = deckId;
     _modalStore.openModal('historyPanel', null);
     await loadHistoryPage(true);
     // Also load branch list to get active branch
@@ -9075,13 +9078,35 @@ document.addEventListener('DOMContentLoaded', initApp);
       _expandedCId = c.id;
       row.classList.add('expanded');
       detail.hidden = false;
-      detail.innerHTML = '<span style="color:var(--muted)">Loading diff…</span>';
+      detail.innerHTML = '<span style="color:var(--muted)">Loading…</span>';
       try {
-        const diffRes  = await apiCall(`/api/decks/${_historyDeckId}/commits/${c.id}/diff`);
-        const diff     = await diffRes.json();
+        const [diffRes, resultsRes] = await Promise.all([
+          apiCall(`/api/decks/${_historyDeckId}/commits/${c.id}/diff`),
+          apiCall(`/api/decks/${_historyDeckId}/commits/${c.id}/results`),
+        ]);
+        const diff    = await diffRes.json();
+        const resData = resultsRes.ok ? await resultsRes.json() : null;
+
         detail.innerHTML = renderDiff(diff);
+
+        // Win/loss tally (Phase 2)
+        if (resData && (resData.wins || resData.losses || resData.draws)) {
+          const tally = document.createElement('div');
+          tally.className = 'history-commit-wl-tally';
+          tally.dataset.cid = c.id;
+          tally.innerHTML = _renderWinRateBadge(resData.wins, resData.losses, resData.draws);
+          detail.appendChild(tally);
+        } else {
+          const tally = document.createElement('div');
+          tally.className = 'history-commit-wl-tally';
+          tally.dataset.cid = c.id;
+          detail.appendChild(tally);
+        }
+
         const btnRow = document.createElement('div');
         btnRow.className = 'history-commit-btn-row';
+
+        // Checkout
         const checkoutBtn = document.createElement('button');
         checkoutBtn.className = 'btn-ghost';
         checkoutBtn.textContent = 'Checkout';
@@ -9097,7 +9122,6 @@ document.addEventListener('DOMContentLoaded', initApp);
             });
             if (cr.ok) {
               const cd = await cr.json();
-              // Backend returns the restored decklist in the response
               const text = cd.decklist ?? '';
               if (text) {
                 document.getElementById('decklistInput').value = text;
@@ -9111,10 +9135,21 @@ document.addEventListener('DOMContentLoaded', initApp);
             }
           } catch { checkoutBtn.disabled = false; checkoutBtn.textContent = 'Checkout'; }
         });
-        btnRow.appendChild(checkoutBtn);
+
+        // Record game (Phase 2)
+        const recordBtn = document.createElement('button');
+        recordBtn.className = 'btn-ghost';
+        recordBtn.id = `recordGameBtn-${c.id}`;
+        recordBtn.textContent = 'Record game';
+        recordBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          _openRecordGameForm(_historyDeckId, c.id, detail);
+        });
+
+        btnRow.append(checkoutBtn, recordBtn);
         detail.appendChild(btnRow);
       } catch {
-        detail.innerHTML = '<span style="color:#ef4444">Failed to load diff.</span>';
+        detail.innerHTML = '<span style="color:#ef4444">Failed to load.</span>';
       }
     });
 
@@ -9377,3 +9412,258 @@ document.addEventListener('DOMContentLoaded', initApp);
   // Expose openHistoryPanel so cloud deck rows can call it
   window._openDeckHistory = openHistoryPanel;
 })();
+
+// ── Deck Version History — Phase 2 ───────────────────────────────────────────
+// Win-rate display, record-game form, commit graph, versioned share links.
+
+/** Render a compact W/L/D badge string. */
+function _renderWinRateBadge(wins, losses, draws) {
+  if (!wins && !losses && !draws) return '';
+  const total = wins + losses + draws;
+  const pct   = total ? Math.round((wins / total) * 100) : 0;
+  const parts = [];
+  if (wins)   parts.push(`<span class="wl-win">${wins}W</span>`);
+  if (losses) parts.push(`<span class="wl-loss">${losses}L</span>`);
+  if (draws)  parts.push(`<span class="wl-draw">${draws}D</span>`);
+  return `<span class="wl-badge">${parts.join(' ')} <span class="wl-pct">${pct}%</span></span>`;
+}
+
+/** Open an inline record-game form inside a commit detail element. */
+function _openRecordGameForm(deckId, commitId, detailEl) {
+  // Remove any existing form
+  const existing = detailEl.querySelector('.record-game-form');
+  if (existing) { existing.remove(); return; }
+
+  const form = document.createElement('div');
+  form.className = 'record-game-form';
+  form.setAttribute('role', 'group');
+  form.setAttribute('aria-label', 'Record a game');
+
+  form.innerHTML =
+    '<div class="record-game-title">Record a game</div>' +
+    '<div class="record-game-outcomes">' +
+    '  <button class="record-outcome-btn" data-outcome="win">Win</button>' +
+    '  <button class="record-outcome-btn" data-outcome="loss">Loss</button>' +
+    '  <button class="record-outcome-btn" data-outcome="draw">Draw</button>' +
+    '</div>' +
+    '<input class="record-game-opp" id="recordOppInput-' + commitId + '"' +
+    '  type="text" placeholder="Opponent archetype (optional)"' +
+    '  style="font-size:16px" maxlength="100" />' +
+    '<div class="record-game-actions">' +
+    '  <button class="btn-ghost record-game-cancel">Cancel</button>' +
+    '  <button class="btn-primary record-game-save" disabled>Save</button>' +
+    '</div>' +
+    '<div class="record-game-status" hidden></div>';
+
+  let selectedOutcome = null;
+
+  const outcomeBtns = form.querySelectorAll('.record-outcome-btn');
+  outcomeBtns.forEach(btn => {
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      outcomeBtns.forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedOutcome = btn.dataset.outcome;
+      form.querySelector('.record-game-save').disabled = false;
+    });
+  });
+
+  form.querySelector('.record-game-cancel').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    form.remove();
+  });
+
+  form.querySelector('.record-game-save').addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    if (!selectedOutcome) return;
+    const saveBtn   = form.querySelector('.record-game-save');
+    const statusEl  = form.querySelector('.record-game-status');
+    const oppInput  = form.querySelector('.record-game-opp');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving…';
+    try {
+      const r = await apiCall(`/api/decks/${deckId}/results`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          commitId: commitId,
+          outcome:  selectedOutcome,
+          opponentArchetype: oppInput.value.trim() || undefined,
+        }),
+      });
+      if (r.ok) {
+        const data = await r.json();
+        // Refresh tally
+        const tallyEl = detailEl.querySelector(`.history-commit-wl-tally[data-cid="${commitId}"]`);
+        if (tallyEl) {
+          tallyEl.innerHTML = _renderWinRateBadge(data.wins, data.losses, data.draws);
+        }
+        form.remove();
+      } else {
+        const err = await r.json().catch(() => ({}));
+        statusEl.textContent = err.error ?? 'Failed to save.';
+        statusEl.hidden = false;
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save';
+      }
+    } catch {
+      statusEl.textContent = 'Network error.';
+      statusEl.hidden = false;
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save';
+    }
+  });
+
+  detailEl.appendChild(form);
+  form.querySelector('.record-game-opp')?.focus();
+}
+
+// ── Commit graph ──────────────────────────────────────────────────────────────
+
+/** Build a commit graph SVG for the history panel.
+ *  Accepts an array of commits (all branches) sorted newest-first per branch.
+ *  Returns an SVG element showing branches as vertical lanes with circles. */
+function _buildCommitGraphSvg(commits, branches) {
+  const LANE_W = 36, ROW_H = 32, R = 6, PAD_L = 18, PAD_T = 16;
+
+  // Assign lanes to branches (main first, then alphabetical)
+  const branchNames = ['main', ...branches.filter(b => b !== 'main').sort()];
+  const laneOf = {};
+  branchNames.forEach((b, i) => { laneOf[b] = i; });
+  const lanes = branchNames.length;
+
+  // Build rows: one per commit, ordered by created_at desc across all branches
+  const sorted = [...commits].sort((a, b) => b.createdAt - a.createdAt);
+  const rowOf  = {}; sorted.forEach((c, i) => { rowOf[c.id] = i; });
+
+  const W = PAD_L * 2 + lanes * LANE_W;
+  const H = PAD_T * 2 + sorted.length * ROW_H;
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('width', W);
+  svg.setAttribute('height', H);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('aria-label', 'Commit graph');
+  svg.classList.add('commit-graph-svg');
+  svg.id = 'commitGraph';
+
+  const cx = lane => PAD_L + lane * LANE_W + LANE_W / 2;
+  const cy = row  => PAD_T + row  * ROW_H + ROW_H / 2;
+
+  // Draw parent→child edges
+  for (const c of sorted) {
+    if (!c.parentId) continue;
+    const parentRow = rowOf[c.parentId];
+    if (parentRow === undefined) continue;
+    const lane = laneOf[c.branchName] ?? 0;
+    const pCommit = sorted.find(x => x.id === c.parentId);
+    const pLane   = pCommit ? (laneOf[pCommit.branchName] ?? 0) : lane;
+
+    const line = document.createElementNS(svgNS, 'line');
+    line.setAttribute('x1', cx(lane));
+    line.setAttribute('y1', cy(rowOf[c.id]));
+    line.setAttribute('x2', cx(pLane));
+    line.setAttribute('y2', cy(parentRow));
+    line.setAttribute('stroke', 'var(--border)');
+    line.setAttribute('stroke-width', '2');
+    svg.appendChild(line);
+  }
+
+  // Draw commit circles + tooltips
+  const COLORS = ['#6366f1','#22c55e','#f59e0b','#ec4899','#06b6d4','#8b5cf6'];
+  for (const c of sorted) {
+    const lane = laneOf[c.branchName] ?? 0;
+    const row  = rowOf[c.id];
+    const color = COLORS[lane % COLORS.length];
+
+    const circle = document.createElementNS(svgNS, 'circle');
+    circle.setAttribute('cx', cx(lane));
+    circle.setAttribute('cy', cy(row));
+    circle.setAttribute('r', R);
+    circle.setAttribute('fill', color);
+    circle.setAttribute('stroke', 'var(--bg)');
+    circle.setAttribute('stroke-width', '2');
+
+    const title = document.createElementNS(svgNS, 'title');
+    title.textContent = `${c.shortHash} ${c.branchName}: ${c.message}`;
+    circle.appendChild(title);
+    svg.appendChild(circle);
+  }
+
+  return svg;
+}
+
+/** Open or toggle the graph panel. */
+async function _openCommitGraph(deckId) {
+  const existing = document.getElementById('commitGraphPanel');
+  if (existing) { existing.remove(); return; }
+
+  const historyContent = document.getElementById('historyCommitList')?.parentElement;
+  if (!historyContent) return;
+
+  const panel = document.createElement('div');
+  panel.id = 'commitGraphPanel';
+  panel.className = 'commit-graph-panel';
+  panel.innerHTML = '<div style="padding:12px;color:var(--muted)">Loading graph…</div>';
+  historyContent.insertBefore(panel, historyContent.firstChild);
+
+  try {
+    // Fetch all branches, then commits per branch
+    const brData   = await apiCall(`/api/decks/${deckId}/branches`).then(r => r.json());
+    const branches = (brData.branches ?? []).map(b => b.name);
+    if (branches.length === 0) { panel.innerHTML = '<div style="padding:12px;color:var(--muted)">No history.</div>'; return; }
+
+    // Fetch commits for each branch (page 1, 20 each)
+    const perBranch = await Promise.all(
+      branches.map(b =>
+        apiCall(`/api/decks/${deckId}/commits?branch=${encodeURIComponent(b)}&page=1&pageSize=20`)
+          .then(r => r.json()).then(d => (d.commits ?? []))
+      )
+    );
+    const allCommits = [];
+    const seen = new Set();
+    for (const list of perBranch) {
+      for (const c of list) {
+        if (!seen.has(c.id)) { seen.add(c.id); allCommits.push(c); }
+      }
+    }
+
+    panel.innerHTML = '';
+
+    // Mobile: branch list with commit counts
+    const mobile = document.createElement('div');
+    mobile.className = 'commit-graph-mobile';
+    for (let i = 0; i < branches.length; i++) {
+      const count = perBranch[i].length;
+      const row = document.createElement('div');
+      row.className = 'commit-graph-branch-row';
+      row.innerHTML = `<span class="commit-graph-dot" style="background:${['#6366f1','#22c55e','#f59e0b','#ec4899','#06b6d4','#8b5cf6'][i % 6]}"></span>` +
+        `<span class="commit-graph-branch-name">${branches[i]}</span>` +
+        `<span class="commit-graph-commit-count">${count} commit${count === 1 ? '' : 's'}</span>`;
+      mobile.appendChild(row);
+    }
+    panel.appendChild(mobile);
+
+    // Desktop: SVG dag
+    if (allCommits.length > 0) {
+      const svgEl = _buildCommitGraphSvg(allCommits, branches);
+      svgEl.classList.add('commit-graph-desktop');
+      panel.appendChild(svgEl);
+    }
+  } catch {
+    panel.innerHTML = '<div style="padding:12px;color:#ef4444">Failed to load graph.</div>';
+  }
+}
+
+// Wire up graph button (added in HTML as #historyGraphBtn)
+document.addEventListener('DOMContentLoaded', () => {
+  const graphBtn = document.getElementById('historyGraphBtn');
+  if (graphBtn) {
+    graphBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const deckId = document.getElementById('historyPanel')?.dataset.deckId ?? null;
+      if (deckId) _openCommitGraph(deckId);
+    });
+  }
+});
