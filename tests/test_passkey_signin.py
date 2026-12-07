@@ -161,12 +161,22 @@ def test_passkey_full_flow():
             # Sign in with passkey ────────────────────────────────────────────
             page.click(".dsv-auth-passkey-btn")
 
-            # Wait for either success (signed-in state) or error message
+            # Wait for either success or failure.
+            # Success: the sign-in view is replaced by the signed-in view, so
+            #   the passkey button is REMOVED from the DOM.
+            # Failure: the passkey button stays in the DOM and is re-enabled.
+            # The original `btn && !btn.disabled` always times out on success
+            # because btn is null once the view re-renders.
             page.wait_for_function(
                 """() => {
                     const btn = document.querySelector('.dsv-auth-passkey-btn');
-                    // If button is re-enabled, the flow has completed or failed
-                    return btn && !btn.disabled;
+                    // Success path: view changed to signed-in (button gone)
+                    const signedIn = document.querySelector(
+                        '.dsv-account-signed-in, .dsv-account-profile, .dsv-account-header'
+                    );
+                    // Failure path: button stayed and was re-enabled
+                    const failed = btn && !btn.disabled;
+                    return signedIn || failed;
                 }""",
                 timeout=20_000,
             )
@@ -182,8 +192,13 @@ def test_passkey_full_flow():
                 f"Raw server error shown in passkey sign-in UI: {msg_text!r}"
             )
 
-            # Assert: signed-in state visible (profile rendered)
-            signed_in = page.query_selector('.dsv-account-signed-in, .dsv-account-profile')
+            # Assert: signed-in state visible (profile rendered).
+            # Include .dsv-account-header — the desktop shell signed-in view
+            # renders this class (not .dsv-account-signed-in/.dsv-account-profile),
+            # matching what wait_for_function checks above.
+            signed_in = page.query_selector(
+                '.dsv-account-signed-in, .dsv-account-profile, .dsv-account-header'
+            )
             assert signed_in is not None, (
                 f"Expected signed-in state after passkey auth, but got: {msg_text!r}\n"
                 f"4xx/5xx API responses: {[r for r in captured if r[1] >= 400]}"
