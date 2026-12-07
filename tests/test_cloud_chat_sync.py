@@ -132,7 +132,12 @@ def base_url():
 def _new_page_p9(pw, base_url):
     """Launch a fresh browser context at phase=9."""
     browser = pw.chromium.launch()
-    ctx = browser.new_context(viewport={"width": 390, "height": 844})
+    # Block service workers: sw.js calls window.location.reload() on
+    # controllerchange, which destroys the execution context mid-evaluate.
+    ctx = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        service_workers="block",
+    )
     page = ctx.new_page()
     page.goto(f"{base_url}/?p=9", wait_until="domcontentloaded")
     return browser, page

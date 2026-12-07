@@ -114,7 +114,12 @@ def test_grid_one_column(base_url):
     """generateGridImage is called with numCols=1 when user sets 1 column."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_context(viewport={"width": 375, "height": 812}).new_page()
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
+        page = browser.new_context(
+            viewport={"width": 375, "height": 812},
+            service_workers="block",
+        ).new_page()
 
         page.route(
             "**/api.scryfall.com/cards/collection",
@@ -162,7 +167,12 @@ def test_minus_button_stops_at_one(base_url):
     """The minus button does not decrement below 1."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_context(viewport={"width": 375, "height": 812}).new_page()
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
+        page = browser.new_context(
+            viewport={"width": 375, "height": 812},
+            service_workers="block",
+        ).new_page()
 
         page.route(
             "**/api.scryfall.com/cards/collection",
@@ -216,7 +226,12 @@ def test_input_min_attribute(base_url):
     """The #imgGridCols input's min attribute is '1'."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_context(viewport={"width": 375, "height": 812}).new_page()
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
+        page = browser.new_context(
+            viewport={"width": 375, "height": 812},
+            service_workers="block",
+        ).new_page()
 
         page.route(
             "**/api.scryfall.com/cards/collection",

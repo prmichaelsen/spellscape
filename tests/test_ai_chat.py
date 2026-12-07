@@ -140,7 +140,12 @@ _JS_FONT_CHECK = """
 
 def _new_page(pw, base_url, phase=9, viewport_width=390):
     browser = pw.chromium.launch()
-    ctx = browser.new_context(viewport={"width": viewport_width, "height": 844})
+    # Block service workers: sw.js calls window.location.reload() on
+    # controllerchange, which destroys the execution context mid-evaluate.
+    ctx = browser.new_context(
+        viewport={"width": viewport_width, "height": 844},
+        service_workers="block",
+    )
     page = ctx.new_page()
     page.goto(f"{base_url}/?p={phase}", wait_until="domcontentloaded")
     return browser, page

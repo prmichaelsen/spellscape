@@ -72,8 +72,11 @@ def test_popular_sort_sends_sort_likes_param(base_url):
     """Clicking 'Popular' triggers a request to /api/shared/recent?sort=likes."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
         page = browser.new_context(
-            viewport={"width": 390, "height": 844}
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
         ).new_page()
 
         def _handle_route(route):
@@ -114,8 +117,11 @@ def test_popular_button_becomes_active(base_url):
     """Clicking 'Popular' adds .active to it and removes .active from 'Recent'."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
         page = browser.new_context(
-            viewport={"width": 390, "height": 844}
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
         ).new_page()
 
         def _handle(route):

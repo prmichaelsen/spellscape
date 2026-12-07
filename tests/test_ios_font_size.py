@@ -88,7 +88,12 @@ def check_no_small_inputs(page, label):
 def _new_page(pw, base_url, phase=None):
     """Launch Chromium at 390 × 844 (iPhone 14 viewport) and open the app."""
     browser = pw.chromium.launch()
-    ctx = browser.new_context(viewport={"width": 390, "height": 844})
+    # Block service workers: sw.js calls window.location.reload() on
+    # controllerchange, which destroys the execution context mid-evaluate.
+    ctx = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        service_workers="block",
+    )
     page = ctx.new_page()
     url = base_url + "/"
     if phase is not None:

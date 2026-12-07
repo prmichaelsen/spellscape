@@ -131,7 +131,12 @@ _DECK_TEXT_2 = "4 Shock\n4 Negate\n12 Mountain\n"
 
 def _new_page(pw, base_url, phase=9):
     browser = pw.chromium.launch()
-    ctx = browser.new_context(viewport={"width": 390, "height": 844})
+    # Block service workers: sw.js calls window.location.reload() on
+    # controllerchange, which destroys the execution context mid-evaluate.
+    ctx = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        service_workers="block",
+    )
     page = ctx.new_page()
     page.goto(f"{base_url}/?p={phase}", wait_until="domcontentloaded")
     return browser, page
@@ -564,7 +569,12 @@ def test_chat_survives_reload(base_url):
     """Chat messages and stored card results are restored after page reload."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        ctx = browser.new_context(viewport={"width": 390, "height": 844})
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
+        ctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
         page = ctx.new_page()
         page.goto(f"{base_url}/?p=9", wait_until="domcontentloaded")
 
@@ -661,7 +671,12 @@ def test_two_decks_separate_chats(base_url):
     """Switching decks switches to that deck's separate chat history."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        ctx = browser.new_context(viewport={"width": 390, "height": 844})
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
+        ctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
         page = ctx.new_page()
         page.goto(f"{base_url}/?p=9", wait_until="domcontentloaded")
 
@@ -759,7 +774,12 @@ def test_new_chat_confirmation(base_url):
     """
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        ctx = browser.new_context(viewport={"width": 390, "height": 844})
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
+        ctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
+        )
         page = ctx.new_page()
         page.goto(f"{base_url}/?p=9", wait_until="domcontentloaded")
 

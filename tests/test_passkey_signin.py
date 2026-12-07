@@ -35,7 +35,12 @@ def _unique_username():
 def _open_desktop_page(pw):
     """Launch Chromium at desktop size and open the live Spellscape page."""
     browser = pw.chromium.launch()
-    context = browser.new_context(viewport=DESKTOP_VP)
+    # Block service workers: sw.js calls window.location.reload() on
+    # controllerchange, which destroys the execution context mid-evaluate.
+    context = browser.new_context(
+        viewport=DESKTOP_VP,
+        service_workers="block",
+    )
     page    = context.new_page()
     return browser, context, page
 

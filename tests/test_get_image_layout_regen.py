@@ -129,7 +129,12 @@ def test_layout_toggle_rerenders(base_url):
     """Switching Stacked/Grid calls the right generator each time."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_context(viewport={"width": 375, "height": 812}).new_page()
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
+        page = browser.new_context(
+            viewport={"width": 375, "height": 812},
+            service_workers="block",
+        ).new_page()
 
         # --- Mock Scryfall collection endpoint ---
         page.route(

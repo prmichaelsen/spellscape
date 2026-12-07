@@ -100,8 +100,11 @@ def test_community_decks_render(base_url):
     correct names and usernames."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
         page = browser.new_context(
-            viewport={"width": 390, "height": 844}
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
         ).new_page()
 
         # Intercept the API call before the page loads
@@ -148,8 +151,11 @@ def test_community_decks_click_calls_load(base_url):
     """Clicking a community deck row calls loadSharedDeck(username, slug)."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
         page = browser.new_context(
-            viewport={"width": 390, "height": 844}
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
         ).new_page()
 
         # Register general handler first (checked last — Playwright LIFO order)
@@ -210,8 +216,11 @@ def test_community_decks_empty_stays_hidden(base_url):
     """When /api/shared/recent returns no decks, the section stays hidden."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
         page = browser.new_context(
-            viewport={"width": 390, "height": 844}
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
         ).new_page()
 
         page.route(f"**/{API_HOST}/api/shared/recent", _mock_empty_route)

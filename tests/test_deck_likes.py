@@ -101,8 +101,11 @@ def test_like_badge_shows_when_count_positive(base_url):
     """Community deck row with like_count > 0 shows a like count badge."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
         page = browser.new_context(
-            viewport={"width": 390, "height": 844}
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
         ).new_page()
 
         page.route(f"**/{API_HOST}/api/shared/recent", _mock_recent_with_likes)
@@ -131,8 +134,11 @@ def test_like_badge_absent_when_count_zero(base_url):
     """Community deck row with like_count=0 has no like count badge."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
         page = browser.new_context(
-            viewport={"width": 390, "height": 844}
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
         ).new_page()
 
         page.route(f"**/{API_HOST}/api/shared/recent", _mock_recent_with_likes)
@@ -159,8 +165,11 @@ def test_like_button_in_shared_deck_banner(base_url):
     """
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
         page = browser.new_context(
-            viewport={"width": 390, "height": 844}
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
         ).new_page()
 
         # Suppress all API calls so they don't interfere
@@ -226,8 +235,11 @@ def test_like_button_posts_to_like_endpoint(base_url):
     """Clicking the like button POSTs to /api/shared/:username/:slug/like."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
+        # Block service workers: sw.js calls window.location.reload() on
+        # controllerchange, which destroys the execution context mid-evaluate.
         page = browser.new_context(
-            viewport={"width": 390, "height": 844}
+            viewport={"width": 390, "height": 844},
+            service_workers="block",
         ).new_page()
 
         like_requests = []

@@ -78,7 +78,12 @@ _EXPLAIN_ERROR_RESPONSE = """{
 def _new_page_with_session(pw, base_url, phase=9):
     """Return a page with a mocked signed-in session."""
     browser = pw.chromium.launch()
-    ctx = browser.new_context(viewport={"width": 390, "height": 844})
+    # Block service workers: sw.js calls window.location.reload() on
+    # controllerchange, which destroys the execution context mid-evaluate.
+    ctx = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        service_workers="block",
+    )
     page = ctx.new_page()
 
     # Route the session endpoint BEFORE navigation so maybeRestoreSession()
@@ -110,7 +115,12 @@ def _new_page_with_session(pw, base_url, phase=9):
 def _new_page_no_session(pw, base_url, phase=9):
     """Return a page with no active session (signed out)."""
     browser = pw.chromium.launch()
-    ctx = browser.new_context(viewport={"width": 390, "height": 844})
+    # Block service workers: sw.js calls window.location.reload() on
+    # controllerchange, which destroys the execution context mid-evaluate.
+    ctx = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        service_workers="block",
+    )
     page = ctx.new_page()
 
     # Return 401 for session so _p8User stays null
