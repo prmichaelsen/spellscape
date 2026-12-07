@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=b8cc72ad" />
+  <link rel="stylesheet" href="styles.css?v=5a91d495" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -230,6 +230,21 @@
                   <circle cx="12" cy="12" r="10"/>
                   <polyline points="12 6 12 12 16 14"/>
                 </svg>History
+              </button>
+              <button class="settings-opt" id="quickRecordBtn" title="Record a game result"
+                      style="display:none">
+                <!-- Lucide trophy icon -->
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+                     viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" style="vertical-align:-.15em;margin-right:3px">
+                  <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/>
+                  <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/>
+                  <path d="M4 22h16"/>
+                  <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/>
+                  <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
+                  <path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/>
+                </svg>Record
               </button>
             </div>
           </div>
@@ -1289,8 +1304,46 @@
     }).catch(() => { /* non-fatal — passkeys will show an error if unavailable */ });
   </script>
 
+  <!-- Quick record game modal (P8+) -->
+  <div class="quick-record-modal" id="quickRecordModal" hidden
+       role="dialog" aria-modal="true" aria-labelledby="quickRecordTitle">
+    <div class="quick-record-inner">
+      <div class="quick-record-header">
+        <span id="quickRecordTitle">Record game</span>
+        <button class="modal-close" id="quickRecordClose" aria-label="Close">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="quick-record-body">
+        <div class="quick-record-outcomes">
+          <button class="quick-record-outcome" data-outcome="win"
+                  aria-label="Record win">Win</button>
+          <button class="quick-record-outcome" data-outcome="loss"
+                  aria-label="Record loss">Loss</button>
+          <button class="quick-record-outcome" data-outcome="draw"
+                  aria-label="Record draw">Draw</button>
+        </div>
+        <input class="quick-record-opp" id="quickRecordOpp" type="text"
+               autocomplete="off" autocorrect="off" spellcheck="false"
+               placeholder="Opponent archetype (optional)"
+               style="font-size:16px"/>
+        <div class="quick-record-status" id="quickRecordStatus" hidden></div>
+      </div>
+      <div class="quick-record-footer">
+        <button class="btn-ghost" id="quickRecordCancel">Cancel</button>
+        <button class="btn-primary" id="quickRecordSave" disabled>Save</button>
+      </div>
+    </div>
+  </div>
+
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=8d6d10d1"></script>
+  <script src="app.js?v=f2695193"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>

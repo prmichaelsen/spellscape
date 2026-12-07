@@ -5142,3 +5142,99 @@ html.phase-9 .p9-feature { display: initial; }
   max-height: 300px;
 }
 
+/* ── Quick record game modal ─────────────────────────────────────────────── */
+.quick-record-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.7);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.quick-record-inner {
+  background: var(--surface);
+  border-radius: 14px;
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0,0,0,.4);
+}
+.quick-record-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  font-weight: 700;
+  font-size: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.quick-record-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.quick-record-outcomes {
+  display: flex;
+  gap: 10px;
+}
+.quick-record-outcome {
+  flex: 1;
+  padding: 14px 8px;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+  min-height: 44px;
+}
+.quick-record-outcome:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.quick-record-outcome.selected[data-outcome="win"] {
+  background: color-mix(in srgb, #22c55e 20%, transparent);
+  border-color: #22c55e;
+  color: #22c55e;
+}
+.quick-record-outcome.selected[data-outcome="loss"] {
+  background: color-mix(in srgb, #ef4444 20%, transparent);
+  border-color: #ef4444;
+  color: #ef4444;
+}
+.quick-record-outcome.selected[data-outcome="draw"] {
+  background: color-mix(in srgb, var(--muted) 20%, transparent);
+  border-color: var(--muted);
+  color: var(--text);
+}
+.quick-record-opp {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg, var(--surface));
+  color: var(--text);
+  font-size: 16px; /* prevents iOS autozoom */
+  box-sizing: border-box;
+}
+.quick-record-opp:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.quick-record-status {
+  color: var(--error, #ef4444);
+  font-size: .875rem;
+  text-align: center;
+}
+.quick-record-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+

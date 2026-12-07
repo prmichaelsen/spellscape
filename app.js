@@ -5822,6 +5822,117 @@ function initP8() {
 
   // Restore session on load
   maybeRestoreSession();
+
+  // Wire quick-record button
+  initQuickRecord();
+}
+
+// ── Quick record game (P8+) ───────────────────────────────────────────────────
+/**
+ * Shows/hides the Record button based on whether the user has a cloud deck
+ * loaded and is signed in. Wires up the quick-record modal.
+ */
+function initQuickRecord() {
+  const btn      = document.getElementById('quickRecordBtn');
+  const modal    = document.getElementById('quickRecordModal');
+  const closeBtn = document.getElementById('quickRecordClose');
+  const cancelBtn = document.getElementById('quickRecordCancel');
+  const saveBtn  = document.getElementById('quickRecordSave');
+  const statusEl = document.getElementById('quickRecordStatus');
+  const oppInput = document.getElementById('quickRecordOpp');
+  if (!btn || !modal) return;
+
+  let _selectedOutcome = null;
+
+  // Show the Record button only when a cloud deck is loaded and signed in.
+  function _syncVisibility() {
+    btn.style.display = (_p8User && _currentCloudDeckId) ? '' : 'none';
+  }
+  // Poll visibility on each settings open: re-check at open time is enough.
+  btn.style.display = 'none'; // hidden until a cloud deck loads
+
+  function _openModal() {
+    _selectedOutcome = null;
+    oppInput.value = '';
+    saveBtn.disabled = true;
+    statusEl.hidden = true;
+    statusEl.textContent = '';
+    modal.querySelectorAll('.quick-record-outcome').forEach(b => b.classList.remove('selected'));
+    _syncVisibility();
+    if (!_p8User || !_currentCloudDeckId) return; // guard: nothing to record
+    _modalStore.openModal('quickRecordModal');
+    oppInput.focus();
+  }
+
+  function _closeModal() { _modalStore.closeModal(); }
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    // Close the settings popover first if it is open
+    const panel = document.getElementById('settingsPanel');
+    if (panel && !panel.hidden) panel.hidden = true;
+    _openModal();
+  });
+
+  closeBtn?.addEventListener('click', _closeModal);
+  cancelBtn?.addEventListener('click', _closeModal);
+  modal.addEventListener('click', (e) => { if (e.target === modal) _closeModal(); });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.hidden) _closeModal();
+  });
+
+  modal.querySelectorAll('.quick-record-outcome').forEach(b => {
+    b.addEventListener('click', () => {
+      modal.querySelectorAll('.quick-record-outcome').forEach(x => x.classList.remove('selected'));
+      b.classList.add('selected');
+      _selectedOutcome = b.dataset.outcome;
+      saveBtn.disabled = false;
+    });
+  });
+
+  saveBtn.addEventListener('click', async () => {
+    if (!_selectedOutcome || !_currentCloudDeckId) return;
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving…';
+    statusEl.hidden = true;
+    try {
+      const r = await apiCall(`/api/decks/${_currentCloudDeckId}/results`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          outcome: _selectedOutcome,
+          opponentArchetype: oppInput.value.trim() || undefined,
+        }),
+      });
+      if (r.ok) {
+        _closeModal();
+        const label = _selectedOutcome.charAt(0).toUpperCase() + _selectedOutcome.slice(1);
+        showToast(`${label} recorded`);
+      } else {
+        const err = await r.json().catch(() => ({}));
+        statusEl.textContent = err.error ?? 'Failed to save.';
+        statusEl.hidden = false;
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save';
+      }
+    } catch {
+      statusEl.textContent = 'Network error.';
+      statusEl.hidden = false;
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save';
+    }
+  });
+
+  // Re-sync visibility whenever the deck or session changes.
+  // The existing code already updates _currentCloudDeckId and _p8User;
+  // we hook into the settings panel open event to stay current.
+  const settingsBtn = document.getElementById('settingsBtn');
+  if (settingsBtn) {
+    settingsBtn.addEventListener('click', _syncVisibility, { capture: true });
+  }
+  // Also sync once after session restore completes (a short delay is fine here).
+  setTimeout(_syncVisibility, 1500);
 }
 
 // ── P9: AI recommendations ────────────────────────────────────────────────────
