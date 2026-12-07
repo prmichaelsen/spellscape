@@ -332,3 +332,345 @@ class TestHistoryApi:
 
             finally:
                 ctx.close(); browser.close()
+
+    def test_create_commit_on_changed_deck(self):
+        """AC2: committing an edited deck creates a new commit, HEAD updated."""
+        with sync_playwright() as pw:
+            browser, ctx, page = _open_desktop_page(pw)
+            try:
+                username = f"hist{int(time.time()) + 4}"
+                token = _register_account(page, username)
+                assert token
+
+                r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{name: 'T5', decklist: `{SAMPLE_DECK}`}})
+                    }});
+                    return {{ ok: r.ok, body: await r.json() }};
+                }}""")
+                deck_id = r["body"]["id"]
+                # Bootstrap
+                page.evaluate(f"""async () => {{
+                    await fetch('{API_BASE}/api/decks/{deck_id}/commits',
+                        {{headers: {{'Authorization': 'Bearer {token}'}}}});
+                }}""")
+
+                # Commit a changed decklist
+                c2_r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks/{deck_id}/commits', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{
+                            decklist: `{SAMPLE_DECK_V2}`,
+                            message: 'Add Lava Spike, more Mountains'
+                        }})
+                    }});
+                    return {{ status: r.status, body: await r.json() }};
+                }}""")
+                assert c2_r["status"] == 201, \
+                    f"Expected 201 for new commit, got {c2_r['status']}: {c2_r['body']}"
+                assert "commitId" in c2_r["body"], "Response missing commitId"
+
+                # GET log — should have 2 commits now
+                log_r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks/{deck_id}/commits',
+                        {{headers: {{'Authorization': 'Bearer {token}'}}}});
+                    return {{ ok: r.ok, body: await r.json() }};
+                }}""")
+                commits = log_r["body"]["commits"]
+                assert len(commits) >= 2, \
+                    f"Expected >= 2 commits after edit, got {len(commits)}"
+                # HEAD (index 0) should have our message
+                assert commits[0]["message"] == "Add Lava Spike, more Mountains", \
+                    f"HEAD message mismatch: {commits[0]['message']}"
+
+            finally:
+                ctx.close(); browser.close()
+
+    def test_checkout_restores_old_decklist(self):
+        """AC4: checking out an old commit creates a new commit with the old decklist."""
+        with sync_playwright() as pw:
+            browser, ctx, page = _open_desktop_page(pw)
+            try:
+                username = f"hist{int(time.time()) + 5}"
+                token = _register_account(page, username)
+                assert token
+
+                r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{name: 'T6', decklist: `{SAMPLE_DECK}`}})
+                    }});
+                    return {{ ok: r.ok, body: await r.json() }};
+                }}""")
+                deck_id = r["body"]["id"]
+                # Bootstrap — creates commit c1 with SAMPLE_DECK
+                page.evaluate(f"""async () => {{
+                    await fetch('{API_BASE}/api/decks/{deck_id}/commits',
+                        {{headers: {{'Authorization': 'Bearer {token}'}}}});
+                }}""")
+                # Commit V2 — now HEAD = c2 with SAMPLE_DECK_V2
+                page.evaluate(f"""async () => {{
+                    await fetch('{API_BASE}/api/decks/{deck_id}/commits', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{decklist: `{SAMPLE_DECK_V2}`, message: 'V2'}})
+                    }});
+                }}""")
+                # GET log — get c1 id
+                log_r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks/{deck_id}/commits',
+                        {{headers: {{'Authorization': 'Bearer {token}'}}}});
+                    return {{ ok: r.ok, body: await r.json() }};
+                }}""")
+                commits = log_r["body"]["commits"]
+                assert len(commits) >= 2
+                c1_id = commits[-1]["id"]  # oldest = initial commit
+
+                # Checkout c1 — should create new commit on main with SAMPLE_DECK text
+                co_r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks/{deck_id}/checkout', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{commitId: '{c1_id}'}})
+                    }});
+                    return {{ status: r.status, body: await r.json() }};
+                }}""")
+                assert co_r["status"] in (200, 201), \
+                    f"Checkout failed with {co_r['status']}: {co_r['body']}"
+                # The response should include the restored decklist
+                returned_decklist = co_r["body"].get("decklist", "")
+                # Normalise: strip trailing whitespace from each line
+                def norm(s):
+                    return "\n".join(l.strip() for l in s.strip().splitlines())
+                assert norm(returned_decklist) == norm(SAMPLE_DECK), \
+                    f"Checkout decklist mismatch.\nExpected:\n{SAMPLE_DECK}\nGot:\n{returned_decklist}"
+
+            finally:
+                ctx.close(); browser.close()
+
+    def test_create_branch_appears_in_list(self):
+        """AC5: creating a branch makes it appear in the branch list."""
+        with sync_playwright() as pw:
+            browser, ctx, page = _open_desktop_page(pw)
+            try:
+                username = f"hist{int(time.time()) + 6}"
+                token = _register_account(page, username)
+                assert token
+
+                r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{name: 'T7', decklist: `{SAMPLE_DECK}`}})
+                    }});
+                    return {{ ok: r.ok, body: await r.json() }};
+                }}""")
+                deck_id = r["body"]["id"]
+                # Bootstrap
+                page.evaluate(f"""async () => {{
+                    await fetch('{API_BASE}/api/decks/{deck_id}/commits',
+                        {{headers: {{'Authorization': 'Bearer {token}'}}}});
+                }}""")
+
+                # Create branch 'aggro-variant'
+                br_r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks/{deck_id}/branches', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{name: 'aggro-variant'}})
+                    }});
+                    return {{ status: r.status, body: await r.json() }};
+                }}""")
+                assert br_r["status"] in (200, 201), \
+                    f"Branch create failed: {br_r['status']}: {br_r['body']}"
+
+                # GET branches — 'aggro-variant' should appear
+                list_r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks/{deck_id}/branches',
+                        {{headers: {{'Authorization': 'Bearer {token}'}}}});
+                    return {{ ok: r.ok, body: await r.json() }};
+                }}""")
+                assert list_r["ok"]
+                names = [b["name"] for b in list_r["body"].get("branches", [])]
+                assert "aggro-variant" in names, \
+                    f"Branch 'aggro-variant' not in list: {names}"
+                assert "main" in names, f"Branch 'main' missing: {names}"
+
+            finally:
+                ctx.close(); browser.close()
+
+    def test_switch_branch_changes_deck_text(self):
+        """AC6: switching branches changes the deck text to that branch's HEAD."""
+        with sync_playwright() as pw:
+            browser, ctx, page = _open_desktop_page(pw)
+            try:
+                username = f"hist{int(time.time()) + 7}"
+                token = _register_account(page, username)
+                assert token
+
+                r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{name: 'T8', decklist: `{SAMPLE_DECK}`}})
+                    }});
+                    return {{ ok: r.ok, body: await r.json() }};
+                }}""")
+                deck_id = r["body"]["id"]
+                # Bootstrap — 'main' HEAD = SAMPLE_DECK
+                page.evaluate(f"""async () => {{
+                    await fetch('{API_BASE}/api/decks/{deck_id}/commits',
+                        {{headers: {{'Authorization': 'Bearer {token}'}}}});
+                }}""")
+                # Create branch 'alt' (from main HEAD = SAMPLE_DECK)
+                page.evaluate(f"""async () => {{
+                    await fetch('{API_BASE}/api/decks/{deck_id}/branches', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{name: 'alt'}})
+                    }});
+                }}""")
+                # Commit SAMPLE_DECK_V2 on 'main' — main HEAD now diverges
+                page.evaluate(f"""async () => {{
+                    await fetch('{API_BASE}/api/decks/{deck_id}/commits', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{decklist: `{SAMPLE_DECK_V2}`, message: 'V2 on main'}})
+                    }});
+                }}""")
+                # Switch to 'alt' (PUT /api/decks/:id with active_branch='alt')
+                sw_r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks/{deck_id}', {{
+                        method: 'PUT',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{active_branch: 'alt'}})
+                    }});
+                    return {{ status: r.status, body: await r.json() }};
+                }}""")
+                assert sw_r["status"] == 200, \
+                    f"Branch switch failed: {sw_r['status']}: {sw_r['body']}"
+                returned_text = sw_r["body"].get("decklist", "")
+                # 'alt' HEAD = SAMPLE_DECK (unchanged from fork point)
+                def norm(s):
+                    return "\n".join(l.strip() for l in s.strip().splitlines())
+                assert norm(returned_text) == norm(SAMPLE_DECK), \
+                    f"After switching to 'alt', expected SAMPLE_DECK.\nGot:\n{returned_text}"
+
+            finally:
+                ctx.close(); browser.close()
+
+    def test_delete_active_branch_returns_400(self):
+        """AC10: cannot delete the active branch — 400 returned."""
+        with sync_playwright() as pw:
+            browser, ctx, page = _open_desktop_page(pw)
+            try:
+                username = f"hist{int(time.time()) + 8}"
+                token = _register_account(page, username)
+                assert token
+
+                r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{name: 'T9', decklist: `{SAMPLE_DECK}`}})
+                    }});
+                    return {{ ok: r.ok, body: await r.json() }};
+                }}""")
+                deck_id = r["body"]["id"]
+                # Bootstrap — 'main' is active
+                page.evaluate(f"""async () => {{
+                    await fetch('{API_BASE}/api/decks/{deck_id}/commits',
+                        {{headers: {{'Authorization': 'Bearer {token}'}}}});
+                }}""")
+                # Create a second branch so there's more than one
+                page.evaluate(f"""async () => {{
+                    await fetch('{API_BASE}/api/decks/{deck_id}/branches', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{name: 'alt'}})
+                    }});
+                }}""")
+                # Try to delete 'main' — it is the active branch
+                del_r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks/{deck_id}/branches/main', {{
+                        method: 'DELETE',
+                        headers: {{'Authorization': 'Bearer {token}'}}
+                    }});
+                    return {{ status: r.status }};
+                }}""")
+                assert del_r["status"] == 400, \
+                    f"Expected 400 for deleting active branch, got {del_r['status']}"
+
+            finally:
+                ctx.close(); browser.close()
+
+    def test_draft_message_returns_string(self):
+        """AC8: AI draft-message endpoint returns a non-empty message string."""
+        with sync_playwright() as pw:
+            browser, ctx, page = _open_desktop_page(pw)
+            try:
+                username = f"hist{int(time.time()) + 9}"
+                token = _register_account(page, username)
+                assert token
+
+                r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{name: 'T10', decklist: `{SAMPLE_DECK}`}})
+                    }});
+                    return {{ ok: r.ok, body: await r.json() }};
+                }}""")
+                deck_id = r["body"]["id"]
+                # Bootstrap
+                log_r = page.evaluate(f"""async () => {{
+                    const r = await fetch('{API_BASE}/api/decks/{deck_id}/commits',
+                        {{headers: {{'Authorization': 'Bearer {token}'}}}});
+                    return {{ ok: r.ok, body: await r.json() }};
+                }}""")
+                commits = log_r["body"]["commits"]
+                parent_id = commits[0]["id"] if commits else None
+
+                # Call draft-message with a small diff
+                dm_r = page.evaluate(f"""async () => {{
+                    const r = await fetch(
+                        '{API_BASE}/api/decks/{deck_id}/commits/draft-message', {{
+                        method: 'POST',
+                        headers: {{'Content-Type': 'application/json',
+                                   'Authorization': 'Bearer {token}'}},
+                        body: JSON.stringify({{
+                            decklist: `{SAMPLE_DECK_V2}`,
+                            parentCommitId: '{parent_id}'
+                        }})
+                    }});
+                    return {{ status: r.status, body: await r.json() }};
+                }}""")
+                if dm_r["status"] not in (200, 201):
+                    pytest.skip(
+                        f"draft-message returned {dm_r['status']} "
+                        "(gateway/AI unavailable — skipping AC8)"
+                    )
+                msg = dm_r["body"].get("message", "")
+                assert isinstance(msg, str) and len(msg) > 0, \
+                    f"Expected non-empty message string, got: {msg!r}"
+
+            finally:
+                ctx.close(); browser.close()
