@@ -153,7 +153,9 @@ export async function getSession() {
 /** Sign out. Clears the local bearer token and calls the API. */
 export async function signOut() {
   _clearToken();
-  return apiCall('/api/auth/sign-out', { method: 'POST' });
+  // better-auth /api/auth/sign-out requires a JSON-parseable body — send {}
+  // so the server doesn't reject with "Invalid JSON in request body".
+  return apiCall('/api/auth/sign-out', { method: 'POST', body: '{}' });
 }
 
 /** Sign in with username + password. */

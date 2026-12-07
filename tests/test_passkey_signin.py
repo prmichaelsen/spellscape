@@ -89,20 +89,26 @@ def _navigate_to_account(page, base_url=LIVE_URL):
 
 def _register_account(page, username, password="TestPass123!"):
     """Create a new account via the UI registration flow."""
-    # Click "Create account" link
-    page.get_by_text("Create account").click()
+    # Click the desktop shell's "Create account" switch link.
+    # Use the class-specific selector — get_by_text("Create account") can
+    # match the hidden mobile #accountRegisterBtn too, causing a strict-mode
+    # violation.  The switch link is the only .btn-link with that text.
+    page.locator('.btn-link').filter(has_text='Create account').click()
     page.wait_for_selector('#dsRegUsername', state="visible", timeout=5_000)
     page.fill('#dsRegUsername', username)
     page.fill('#dsRegPassword', password)
-    # Submit registration — passkey registration is auto-offered; virtual auth handles it
-    page.get_by_text("Create account").nth(1).click()
+    # Submit registration — use the form-scoped register button to avoid
+    # matching the hidden mobile #accountRegisterBtn.
+    page.locator('.dsv-auth-form').get_by_role('button', name='Create account').click()
     # Wait for signed-in state: profile header appears
     page.wait_for_selector('.dsv-account-header', timeout=20_000)
 
 
 def _sign_out(page):
     """Click the sign-out button and wait for the sign-in form to reappear."""
-    page.get_by_text("Sign out").click()
+    # Use the desktop shell's sign-out button class to avoid matching the
+    # hidden mobile #accountSignOutBtn.
+    page.locator('.dsv-signout-btn').click()
     # Confirm the browser's native confirm dialog
     page.on("dialog", lambda d: d.accept())
     page.wait_for_selector(".dsv-auth-passkey-btn", state="visible", timeout=8_000)
@@ -147,7 +153,9 @@ def test_passkey_full_flow():
 
             # Sign out ────────────────────────────────────────────────────────
             page.on("dialog", lambda d: d.accept())
-            page.get_by_text("Sign out").click()
+            # Use the desktop shell's sign-out button class to avoid strict-mode
+            # collision with the hidden mobile #accountSignOutBtn.
+            page.locator('.dsv-signout-btn').click()
             page.wait_for_selector(".dsv-auth-passkey-btn", state="visible", timeout=8_000)
 
             # Sign in with passkey ────────────────────────────────────────────
