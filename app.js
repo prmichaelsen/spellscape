@@ -2596,6 +2596,21 @@ function renderCloudDecks() {
       } catch (e) { /* non-fatal */ }
     });
 
+    // History button — only for authenticated users (they have UUIDs for decks)
+    if (_p8User && /^[0-9a-f-]{36}$/.test(deck.id)) {
+      const histBtn = document.createElement('button');
+      histBtn.className = 'cloud-deck-history';
+      histBtn.setAttribute('aria-label', 'View history of ' + deck.name);
+      histBtn.setAttribute('title', 'View history');
+      histBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>';
+      histBtn.addEventListener('click', () => {
+        if (typeof window._openDeckHistory === 'function') {
+          window._openDeckHistory(deck.id);
+        }
+      });
+      row.appendChild(histBtn);
+    }
+
     row.append(btn, delBtn);
     listEl.appendChild(row);
   }
@@ -8916,3 +8931,449 @@ function initUpgradePath() {
 }
 
 document.addEventListener('DOMContentLoaded', initApp);
+
+// ── Deck Version History — Phase 1 ───────────────────────────────────────────
+
+(function initDeckHistory() {
+  // State
+  let _historyDeckId = null;
+  let _historyBranch = 'main';
+  let _historyPage   = 1;
+  let _expandedCId   = null;
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+
+  function fmtDate(epochSecs) {
+    const d = new Date(epochSecs * 1000);
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  function getDiffSummary(decklistA, decklistB) {
+    // Client-side diff for the commit dialog preview
+    const parse = text => {
+      const counts = new Map();
+      let inMain = false;
+      for (const raw of text.split('\n')) {
+        const t = raw.trim();
+        if (!t) continue;
+        const up = t.toUpperCase();
+        if (up === 'DECK' || up === 'MAIN') { inMain = true; continue; }
+        if (up === 'SIDEBOARD' || up === 'COMMANDER') { inMain = false; continue; }
+        if (!inMain) continue;
+        const m = t.match(/^(\d+)\s+(.+?)(?:\s+\([A-Za-z0-9]+\))?(?:\s+\d+)?$/);
+        if (!m) continue;
+        counts.set(m[2].trim(), (counts.get(m[2].trim()) ?? 0) + parseInt(m[1], 10));
+      }
+      return counts;
+    };
+    const a = parse(decklistA || ''), b = parse(decklistB || '');
+    const parts = [];
+    const all = new Set([...a.keys(), ...b.keys()]);
+    for (const name of all) {
+      const qa = a.get(name) ?? 0, qb = b.get(name) ?? 0;
+      if (qa === qb) continue;
+      if (qa === 0) parts.push(`+${qb} ${name}`);
+      else if (qb === 0) parts.push(`-${qa} ${name}`);
+      else parts.push(`${name} ${qa}→${qb}`);
+    }
+    return parts.slice(0, 6).join(', ') + (parts.length > 6 ? `, +${parts.length - 6} more` : '');
+  }
+
+  function renderDiff(diff) {
+    const lines = [];
+    for (const e of (diff.added   ?? [])) lines.push(`<span class="history-commit-diff-added">+${e.count} ${e.name}</span>`);
+    for (const e of (diff.removed ?? [])) lines.push(`<span class="history-commit-diff-removed">-${e.count} ${e.name}</span>`);
+    for (const e of (diff.changed ?? [])) lines.push(`<span class="history-commit-diff-changed">${e.name} ${e.from}→${e.to}</span>`);
+    if (!lines.length) return '<span style="color:var(--muted)">No mainboard changes</span>';
+    return lines.join('<br>');
+  }
+
+  // ── Open history panel ───────────────────────────────────────────────────
+
+  async function openHistoryPanel(deckId) {
+    if (!deckId) {
+      alert('Load a cloud deck first to view its history.');
+      return;
+    }
+    _historyDeckId = deckId;
+    _historyBranch = 'main';
+    _historyPage   = 1;
+    _expandedCId   = null;
+    _modalStore.openModal('historyPanel', null);
+    await loadHistoryPage(true);
+    // Also load branch list to get active branch
+    await refreshBranchRow();
+  }
+
+  async function refreshBranchRow() {
+    try {
+      const data = await apiCall(`/api/decks/${_historyDeckId}/branches`).then(r => r.json());
+      const active = data.activeBranch ?? 'main';
+      _historyBranch = active;
+      const btn = document.getElementById('historyBranchBtn');
+      if (btn) btn.textContent = active;
+    } catch { /* non-fatal */ }
+  }
+
+  async function loadHistoryPage(reset) {
+    const listEl = document.getElementById('historyCommitList');
+    if (!listEl) return;
+    if (reset) { listEl.innerHTML = '<div style="padding:16px;color:var(--muted)">Loading…</div>'; }
+    try {
+      const r    = await apiCall(`/api/decks/${_historyDeckId}/commits?branch=${encodeURIComponent(_historyBranch)}&page=${_historyPage}&pageSize=20`);
+      const data = await r.json();
+      const commits = data.commits ?? [];
+      if (reset) listEl.innerHTML = '';
+      for (const c of commits) {
+        listEl.appendChild(buildCommitRow(c));
+      }
+      if (!commits.length && reset) {
+        listEl.innerHTML = '<div style="padding:16px;color:var(--muted)">No commits yet.</div>';
+      }
+      const loadMoreEl = document.getElementById('historyLoadMore');
+      if (loadMoreEl) loadMoreEl.hidden = commits.length < 20;
+    } catch (e) {
+      if (reset) listEl.innerHTML = `<div style="padding:16px;color:#ef4444">Failed to load history.</div>`;
+    }
+  }
+
+  function buildCommitRow(c) {
+    const row = document.createElement('div');
+    row.className = 'history-commit-row';
+    row.dataset.cid = c.id;
+
+    const top = document.createElement('div');
+    top.className = 'history-commit-top';
+
+    const hashEl = document.createElement('span');
+    hashEl.className = 'history-commit-hash';
+    hashEl.textContent = c.shortHash;
+
+    const msgEl = document.createElement('span');
+    msgEl.className = 'history-commit-msg-text';
+    msgEl.textContent = c.message;
+
+    const dateEl = document.createElement('span');
+    dateEl.className = 'history-commit-date';
+    dateEl.textContent = fmtDate(c.createdAt);
+
+    top.append(hashEl, msgEl, dateEl);
+    row.appendChild(top);
+
+    const detail = document.createElement('div');
+    detail.className = 'history-commit-detail';
+    detail.hidden = true;
+    row.appendChild(detail);
+
+    row.addEventListener('click', async () => {
+      if (_expandedCId === c.id) {
+        _expandedCId = null;
+        detail.hidden = true;
+        row.classList.remove('expanded');
+        return;
+      }
+      _expandedCId = c.id;
+      row.classList.add('expanded');
+      detail.hidden = false;
+      detail.innerHTML = '<span style="color:var(--muted)">Loading diff…</span>';
+      try {
+        const diffRes  = await apiCall(`/api/decks/${_historyDeckId}/commits/${c.id}/diff`);
+        const diff     = await diffRes.json();
+        detail.innerHTML = renderDiff(diff);
+        const btnRow = document.createElement('div');
+        btnRow.className = 'history-commit-btn-row';
+        const checkoutBtn = document.createElement('button');
+        checkoutBtn.className = 'btn-ghost';
+        checkoutBtn.textContent = 'Checkout';
+        checkoutBtn.addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          checkoutBtn.disabled = true;
+          checkoutBtn.textContent = 'Checking out…';
+          try {
+            const cr = await apiCall(`/api/decks/${_historyDeckId}/checkout`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ commitId: c.id }),
+            });
+            if (cr.ok) {
+              const cd = await cr.json();
+              // Backend returns the restored decklist in the response
+              const text = cd.decklist ?? '';
+              if (text) {
+                document.getElementById('decklistInput').value = text;
+                loadDeck(text);
+              }
+              _modalStore.closeModal();
+            } else {
+              const err = await cr.json().catch(() => ({}));
+              checkoutBtn.disabled = false;
+              checkoutBtn.textContent = err.error === 'already at this commit' ? 'Already here' : 'Checkout';
+            }
+          } catch { checkoutBtn.disabled = false; checkoutBtn.textContent = 'Checkout'; }
+        });
+        btnRow.appendChild(checkoutBtn);
+        detail.appendChild(btnRow);
+      } catch {
+        detail.innerHTML = '<span style="color:#ef4444">Failed to load diff.</span>';
+      }
+    });
+
+    return row;
+  }
+
+  // ── Commit dialog ────────────────────────────────────────────────────────
+
+  async function openCommitDialog() {
+    if (!_currentCloudDeckId) {
+      alert('Load a cloud deck first to commit it.');
+      return;
+    }
+    const msgInput  = document.getElementById('commitMessageInput');
+    const statusEl  = document.getElementById('commitStatus');
+    const diffSumEl = document.getElementById('commitDiffSummary');
+    if (msgInput)  msgInput.value = '';
+    if (statusEl)  { statusEl.hidden = true; statusEl.textContent = ''; }
+    if (diffSumEl) diffSumEl.textContent = '';
+
+    // Show a quick diff summary in the dialog
+    try {
+      const r = await apiCall(`/api/decks/${_currentCloudDeckId}/commits?branch=main&page=1&pageSize=1`);
+      const data = await r.json();
+      const head = data.commits?.[0];
+      if (head) {
+        const curText = document.getElementById('decklistInput')?.value ?? '';
+        const summary = getDiffSummary(head.decklist ?? '', curText);
+        if (diffSumEl) diffSumEl.textContent = summary || 'No changes vs HEAD';
+      }
+    } catch { /* non-fatal */ }
+
+    _modalStore.openModal('commitDeckDialog', () => {
+      document.getElementById('commitMessageInput')?.focus();
+    });
+  }
+
+  async function runCommit() {
+    if (!_currentCloudDeckId) return;
+    const msgInput  = document.getElementById('commitMessageInput');
+    const statusEl  = document.getElementById('commitStatus');
+    const confirmBtn = document.getElementById('commitConfirmBtn');
+    const message   = msgInput?.value.trim() ?? '';
+    const decklist  = document.getElementById('decklistInput')?.value ?? '';
+    if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.textContent = 'Committing…'; }
+    if (statusEl)   { statusEl.hidden = true; }
+    try {
+      const r = await apiCall(`/api/decks/${_currentCloudDeckId}/commits`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: message || undefined, decklist }),
+      });
+      if (r.ok) {
+        _modalStore.closeModal();
+      } else {
+        const err = await r.json().catch(() => ({}));
+        if (statusEl) {
+          statusEl.textContent = err.error === 'nothing changed' ? 'Nothing changed.' : (err.error ?? 'Failed');
+          statusEl.hidden = false;
+        }
+      }
+    } catch {
+      if (statusEl) { statusEl.textContent = 'Network error.'; statusEl.hidden = false; }
+    } finally {
+      if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'Commit'; }
+    }
+  }
+
+  async function runAiDraft() {
+    if (!_currentCloudDeckId) return;
+    const btn     = document.getElementById('commitAiDraftBtn');
+    const msgInput = document.getElementById('commitMessageInput');
+    if (btn) { btn.disabled = true; btn.textContent = 'Drafting…'; }
+    try {
+      const decklist = document.getElementById('decklistInput')?.value ?? '';
+      const r = await apiCall(`/api/decks/${_currentCloudDeckId}/commits/draft-message`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decklist }),
+      });
+      const data = await r.json();
+      if (msgInput && data.message) msgInput.value = data.message;
+    } catch { /* non-fatal */ }
+    finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'AI draft'; }
+    }
+  }
+
+  // ── Branch sheet ─────────────────────────────────────────────────────────
+
+  async function openBranchSheet() {
+    if (!_historyDeckId) return;
+    _modalStore.openModal('branchSheet', null);
+    await loadBranchSheet();
+  }
+
+  async function loadBranchSheet() {
+    const listEl = document.getElementById('branchList');
+    if (!listEl || !_historyDeckId) return;
+    listEl.innerHTML = '<div style="padding:16px;color:var(--muted)">Loading…</div>';
+    try {
+      const r    = await apiCall(`/api/decks/${_historyDeckId}/branches`);
+      const data = await r.json();
+      listEl.innerHTML = '';
+      for (const br of (data.branches ?? [])) {
+        const row = document.createElement('div');
+        row.className = 'history-branch-sheet-row';
+
+        const dot = document.createElement('span');
+        dot.className = 'history-branch-active-dot';
+        dot.hidden = !br.isActive;
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'history-branch-sheet-name';
+        nameEl.textContent = br.name;
+
+        const actLabel = document.createElement('span');
+        actLabel.className = 'history-branch-active-label';
+        actLabel.textContent = br.isActive ? 'active' : '';
+
+        row.append(dot, nameEl, actLabel);
+
+        if (!br.isActive) {
+          // Switch to this branch on click
+          row.addEventListener('click', async () => {
+            try {
+              // Switch by updating active_branch on the deck (via PUT /api/decks/:id)
+              const sr = await apiCall(`/api/decks/${_historyDeckId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ active_branch: br.name }),
+              });
+              if (sr.ok) {
+                const sd = await sr.json();
+                // Load the branch HEAD decklist into the editor
+                const text = sd.decklist ?? sd.text ?? '';
+                if (text) {
+                  document.getElementById('decklistInput').value = text;
+                  loadDeck(text);
+                }
+              }
+              _historyBranch = br.name;
+              _historyPage   = 1;
+              _modalStore.closeModal();
+              // Re-open history with new branch
+              _modalStore.openModal('historyPanel', null);
+              await loadHistoryPage(true);
+              await refreshBranchRow();
+            } catch { /* non-fatal */ }
+          });
+
+          // Delete button (not shown for active branch)
+          const delBtn = document.createElement('button');
+          delBtn.className = 'history-branch-del-btn';
+          delBtn.setAttribute('aria-label', 'Delete branch ' + br.name);
+          delBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+          delBtn.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            try {
+              const r = await apiCall(`/api/decks/${_historyDeckId}/branches/${encodeURIComponent(br.name)}`, { method: 'DELETE' });
+              if (r.ok) await loadBranchSheet();
+            } catch { /* non-fatal */ }
+          });
+          row.appendChild(delBtn);
+        }
+        listEl.appendChild(row);
+      }
+    } catch {
+      listEl.innerHTML = '<div style="padding:16px;color:#ef4444">Failed to load branches.</div>';
+    }
+  }
+
+  // ── New branch dialog ────────────────────────────────────────────────────
+
+  function openNewBranchDialog() {
+    const input  = document.getElementById('newBranchNameInput');
+    const status = document.getElementById('newBranchStatus');
+    if (input)  input.value = '';
+    if (status) { status.hidden = true; status.textContent = ''; }
+    _modalStore.openModal('newBranchDialog', () => input?.focus());
+  }
+
+  async function runCreateBranch() {
+    if (!_historyDeckId) return;
+    const input   = document.getElementById('newBranchNameInput');
+    const statusEl = document.getElementById('newBranchStatus');
+    const btn     = document.getElementById('newBranchConfirmBtn');
+    const name    = input?.value.trim() ?? '';
+    if (!name) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Creating…'; }
+    try {
+      const r = await apiCall(`/api/decks/${_historyDeckId}/branches`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      if (r.ok) {
+        _modalStore.closeModal();
+      } else {
+        const err = await r.json().catch(() => ({}));
+        if (statusEl) { statusEl.textContent = err.error ?? 'Failed'; statusEl.hidden = false; }
+      }
+    } catch {
+      if (statusEl) { statusEl.textContent = 'Network error.'; statusEl.hidden = false; }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Create'; }
+    }
+  }
+
+  // ── Wire up after DOMContentLoaded ───────────────────────────────────────
+
+  // Commit button in toolbar
+  const commitBtn = document.getElementById('deckCommitBtn');
+  if (commitBtn) commitBtn.addEventListener('click', openCommitDialog);
+
+  // History button in toolbar
+  const historyBtn = document.getElementById('deckHistoryBtn');
+  if (historyBtn) historyBtn.addEventListener('click', () => openHistoryPanel(_currentCloudDeckId));
+
+  // Commit dialog buttons
+  const commitConfirm = document.getElementById('commitConfirmBtn');
+  const commitCancel  = document.getElementById('commitCancelBtn');
+  const commitClose   = document.getElementById('commitDeckClose');
+  const aiDraftBtn    = document.getElementById('commitAiDraftBtn');
+  const commitDialog  = document.getElementById('commitDeckDialog');
+  if (commitConfirm) commitConfirm.addEventListener('click', runCommit);
+  if (commitCancel)  commitCancel.addEventListener('click', () => _modalStore.closeModal());
+  if (commitClose)   commitClose.addEventListener('click', () => _modalStore.closeModal());
+  if (aiDraftBtn)    aiDraftBtn.addEventListener('click', runAiDraft);
+  if (commitDialog)  commitDialog.addEventListener('click', e => { if (e.target === commitDialog) _modalStore.closeModal(); });
+
+  // History panel buttons
+  const historyClose   = document.getElementById('historyPanelClose');
+  const historyPanel   = document.getElementById('historyPanel');
+  const branchBtn      = document.getElementById('historyBranchBtn');
+  const newBranchBtn   = document.getElementById('historyNewBranchBtn');
+  const loadMoreBtn    = document.getElementById('historyLoadMoreBtn');
+  if (historyClose)   historyClose.addEventListener('click', () => _modalStore.closeModal());
+  if (historyPanel)   historyPanel.addEventListener('click', e => { if (e.target === historyPanel) _modalStore.closeModal(); });
+  if (branchBtn)      branchBtn.addEventListener('click', (e) => { e.stopPropagation(); openBranchSheet(); });
+  if (newBranchBtn)   newBranchBtn.addEventListener('click', (e) => { e.stopPropagation(); openNewBranchDialog(); });
+  if (loadMoreBtn)    loadMoreBtn.addEventListener('click', async () => { _historyPage++; await loadHistoryPage(false); });
+
+  // Branch sheet buttons
+  const branchClose = document.getElementById('branchSheetClose');
+  const branchSheet = document.getElementById('branchSheet');
+  if (branchClose) branchClose.addEventListener('click', () => _modalStore.closeModal());
+  if (branchSheet) branchSheet.addEventListener('click', e => { if (e.target === branchSheet) _modalStore.closeModal(); });
+
+  // New branch dialog buttons
+  const newBranchCancel  = document.getElementById('newBranchCancelBtn');
+  const newBranchConfirm = document.getElementById('newBranchConfirmBtn');
+  const newBranchClose   = document.getElementById('newBranchClose');
+  const newBranchDialog  = document.getElementById('newBranchDialog');
+  if (newBranchCancel)  newBranchCancel.addEventListener('click',  () => _modalStore.closeModal());
+  if (newBranchConfirm) newBranchConfirm.addEventListener('click', runCreateBranch);
+  if (newBranchClose)   newBranchClose.addEventListener('click',   () => _modalStore.closeModal());
+  if (newBranchDialog)  newBranchDialog.addEventListener('click',  e => { if (e.target === newBranchDialog) _modalStore.closeModal(); });
+
+  // Expose openHistoryPanel so cloud deck rows can call it
+  window._openDeckHistory = openHistoryPanel;
+})();

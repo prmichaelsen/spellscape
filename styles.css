@@ -4833,4 +4833,218 @@ html.phase-9 .p9-feature { display: initial; }
 }
 .shared-deck-close-btn:hover { color: var(--text); }
 
+/* ── Deck Version History ──────────────────────────────────────────────────── */
+
+/* Shared modal scaffold (commit dialog, history panel, branch sheet) */
+.history-commit-modal,
+.history-panel,
+.history-branch-sheet,
+.history-new-branch-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.7);
+  z-index: 110;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.history-commit-modal[hidden],
+.history-panel[hidden],
+.history-branch-sheet[hidden],
+.history-new-branch-modal[hidden] { display: none; }
+
+.history-commit-inner,
+.history-new-branch-inner,
+.history-branch-inner {
+  background: var(--surface);
+  border-radius: 20px 20px 0 0;
+  width: 100%;
+  max-width: 540px;
+  padding: 0 0 env(safe-area-inset-bottom, 0);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.history-panel-inner {
+  background: var(--surface);
+  border-radius: 20px 20px 0 0;
+  width: 100%;
+  max-width: 540px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+@media (min-width: 540px) {
+  .history-commit-modal,
+  .history-panel,
+  .history-branch-sheet,
+  .history-new-branch-modal { align-items: center; padding: 16px; }
+  .history-commit-inner,
+  .history-new-branch-inner,
+  .history-branch-inner,
+  .history-panel-inner { border-radius: 14px; max-height: 80vh; }
+}
+
+.history-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  font-weight: 700;
+  font-size: 1rem;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.history-modal-title { font-size: 1rem; font-weight: 700; }
+
+/* Commit dialog body */
+.history-commit-diff-summary {
+  font-size: .8rem;
+  color: var(--muted);
+  padding: 8px 16px 0;
+  min-height: 1.2em;
+}
+.history-commit-label {
+  display: block;
+  font-size: .8rem;
+  color: var(--muted);
+  padding: 8px 16px 4px;
+}
+.history-commit-msg {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 2px;
+  padding: 8px 16px;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1rem;
+  resize: none;
+  outline: none;
+}
+.history-commit-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+}
+.history-ai-draft-btn { font-size: .85rem; }
+.history-commit-status,
+.history-new-branch-status {
+  font-size: .85rem;
+  padding: 4px 16px 10px;
+  color: var(--muted);
+}
+
+/* New branch dialog */
+.history-branch-name-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 16px;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1rem;
+  outline: none;
+}
+
+/* History panel */
+.history-branch-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  font-size: .85rem;
+}
+.history-branch-label { color: var(--muted); }
+.history-branch-name {
+  background: none; border: 1px solid var(--border); border-radius: 6px;
+  color: var(--accent); padding: 2px 8px; font-family: monospace;
+  font-size: .85rem; cursor: pointer;
+}
+.history-branch-name:hover { background: color-mix(in srgb, transparent 85%, var(--accent)); }
+.history-new-branch-btn { font-size: .8rem; gap: 3px; }
+
+.history-commit-list {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.history-load-more { padding: 8px 16px; text-align: center; flex-shrink: 0; }
+
+/* Commit rows */
+.history-commit-row {
+  border-bottom: 1px solid var(--border);
+  padding: 10px 14px;
+  cursor: pointer;
+}
+.history-commit-row:hover { background: var(--elevated); }
+.history-commit-row.expanded { background: var(--elevated); }
+.history-commit-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.history-commit-hash {
+  font-family: monospace; font-size: .8rem; color: var(--accent);
+  flex-shrink: 0;
+}
+.history-commit-msg-text {
+  flex: 1; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+  font-size: .9rem;
+}
+.history-commit-date {
+  font-size: .75rem; color: var(--muted); flex-shrink: 0;
+}
+.history-commit-detail {
+  margin-top: 8px;
+  font-size: .8rem;
+}
+.history-commit-diff-added { color: #22c55e; }
+.history-commit-diff-removed { color: #ef4444; }
+.history-commit-diff-changed { color: var(--muted); }
+.history-commit-btn-row {
+  display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap;
+}
+
+/* Branch sheet list */
+.history-branch-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  font-size: .95rem;
+}
+.history-branch-sheet-row:hover { background: var(--elevated); }
+.history-branch-active-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent); flex-shrink: 0;
+}
+.history-branch-sheet-name { flex: 1; }
+.history-branch-active-label {
+  font-size: .75rem; color: var(--accent); font-weight: 600;
+}
+.history-branch-del-btn {
+  background: none; border: none; color: var(--muted);
+  cursor: pointer; padding: 2px 4px; flex-shrink: 0;
+}
+.history-branch-del-btn:hover { color: #ef4444; }
+
+/* History button in cloud deck rows */
+.cloud-deck-history {
+  background: none; border: none; color: var(--muted); cursor: pointer;
+  padding: 2px 5px; flex-shrink: 0; display: flex; align-items: center;
+}
+.cloud-deck-history:hover { color: var(--accent); }
+
 

@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=a7dbe97a" />
+  <link rel="stylesheet" href="styles.css?v=e56ee824" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -216,11 +216,21 @@
               <button class="settings-opt" id="collectToggle">Off</button>
             </div>
           </div>
-          <!-- P6: cloud deck save -->
+          <!-- P6: cloud deck save + version history -->
           <div class="settings-section p6-feature" id="cloudSaveSection">
             <span class="settings-label">Cloud</span>
             <div class="settings-options">
               <button class="settings-opt" id="cloudSaveBtn">Save deck</button>
+              <button class="settings-opt" id="deckCommitBtn" title="Commit current deck snapshot">Commit</button>
+              <button class="settings-opt" id="deckHistoryBtn" title="View deck version history">
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+                     viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" style="vertical-align:-.15em;margin-right:3px">
+                  <circle cx="12" cy="12" r="10"/>
+                  <polyline points="12 6 12 12 16 14"/>
+                </svg>History
+              </button>
             </div>
           </div>
           <!-- P3: share actions -->
@@ -1144,6 +1154,118 @@
       <div class="my-decks-body" id="myDecksBody"></div>
     </div>
   </div>
+  <!-- Deck version history: Commit dialog -->
+  <div class="history-commit-modal" id="commitDeckDialog" hidden
+       role="dialog" aria-modal="true" aria-labelledby="commitDeckTitle">
+    <div class="history-commit-inner">
+      <div class="history-modal-header">
+        <span class="history-modal-title" id="commitDeckTitle">Commit deck</span>
+        <button class="modal-close" id="commitDeckClose" aria-label="Close">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="history-commit-diff-summary" id="commitDiffSummary"></div>
+      <label class="history-commit-label" for="commitMessageInput">Message</label>
+      <textarea class="history-commit-msg" id="commitMessageInput" rows="2"
+                placeholder="Describe what changed…" autocomplete="off" spellcheck="false"
+                autocapitalize="sentences"></textarea>
+      <div class="history-commit-actions">
+        <button class="btn-ghost history-ai-draft-btn" id="commitAiDraftBtn">AI draft</button>
+        <div style="flex:1"></div>
+        <button class="btn-ghost" id="commitCancelBtn">Cancel</button>
+        <button class="btn-primary" id="commitConfirmBtn">Commit</button>
+      </div>
+      <div class="history-commit-status" id="commitStatus" hidden></div>
+    </div>
+  </div>
+
+  <!-- Deck version history: History panel -->
+  <div class="history-panel" id="historyPanel" hidden
+       role="dialog" aria-modal="true" aria-labelledby="historyPanelTitle">
+    <div class="history-panel-inner">
+      <div class="history-modal-header">
+        <span class="history-modal-title" id="historyPanelTitle">Deck history</span>
+        <button class="modal-close" id="historyPanelClose" aria-label="Close">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="history-branch-row" id="historyBranchRow">
+        <span class="history-branch-label">branch:</span>
+        <button class="history-branch-name" id="historyBranchBtn" title="Switch branch">main</button>
+        <button class="btn-ghost history-new-branch-btn" id="historyNewBranchBtn"
+                title="New branch from HEAD">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          Branch
+        </button>
+      </div>
+      <div class="history-commit-list" id="historyCommitList"></div>
+      <div class="history-load-more" id="historyLoadMore" hidden>
+        <button class="btn-ghost" id="historyLoadMoreBtn">Load more</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Deck version history: Branch sheet -->
+  <div class="history-branch-sheet" id="branchSheet" hidden
+       role="dialog" aria-modal="true" aria-labelledby="branchSheetTitle">
+    <div class="history-branch-inner">
+      <div class="history-modal-header">
+        <span class="history-modal-title" id="branchSheetTitle">Switch branch</span>
+        <button class="modal-close" id="branchSheetClose" aria-label="Close">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="history-branch-list" id="branchList"></div>
+    </div>
+  </div>
+
+  <!-- New branch dialog -->
+  <div class="history-new-branch-modal" id="newBranchDialog" hidden
+       role="dialog" aria-modal="true" aria-labelledby="newBranchTitle">
+    <div class="history-new-branch-inner">
+      <div class="history-modal-header">
+        <span class="history-modal-title" id="newBranchTitle">New branch</span>
+        <button class="modal-close" id="newBranchClose" aria-label="Close">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <label class="history-commit-label" for="newBranchNameInput">Branch name</label>
+      <input class="history-branch-name-input" id="newBranchNameInput" type="text"
+             placeholder="feature-aggro" autocomplete="off" spellcheck="false"/>
+      <div class="history-commit-actions">
+        <div style="flex:1"></div>
+        <button class="btn-ghost" id="newBranchCancelBtn">Cancel</button>
+        <button class="btn-primary" id="newBranchConfirmBtn">Create</button>
+      </div>
+      <div class="history-new-branch-status" id="newBranchStatus" hidden></div>
+    </div>
+  </div>
+
   </div><!-- /#mobileShell -->
 
   <!-- P8: simplewebauthn browser library (loaded as ES module, assigned to window) -->
@@ -1157,7 +1279,7 @@
   </script>
 
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=f0dcdf0a"></script>
+  <script src="app.js?v=2ffd4454"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>
