@@ -1,13 +1,22 @@
 """
 Popover positioning tests — verifies the Popover class keeps popovers
 inside the viewport on iPhone 375x667 regardless of anchor position.
+
+Runs against a local HTTP server so no live server is required.
+Run with:
+  /mnt/ext/reflection/.venv/bin/python -I -m pytest tests/test_popover_positioning.py -v
 """
+import http.server
+import os
 import sys
+import threading
+
 import pytest
 from playwright.sync_api import sync_playwright, Page
 
 VIEWPORT = {"width": 375, "height": 667}
-BASE_URL  = "http://localhost:51583"
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 SAMPLE_DECK = """\
 Deck
@@ -30,30 +39,48 @@ Deck
 """
 
 
-def _viewport_in_bounds(page: Page, selector: str) -> bool:
-    """Return True if the element's bounding rect is fully within the viewport."""
-    rect = page.evaluate(f"""() => {{
-        const el = document.querySelector('{selector}');
-        if (!el) return null;
-        return el.getBoundingClientRect().toJSON();
-    }}""")
-    if rect is None:
-        return False
-    vp_w = page.viewport_size["width"]
-    vp_h = page.viewport_size["height"]
-    left   = rect["left"]
-    top    = rect["top"]
-    right  = rect["x"] + rect["width"]
-    bottom = rect["y"] + rect["height"]
-    return left >= -1 and top >= -1 and right <= vp_w + 1 and bottom <= vp_h + 1
+# ---------------------------------------------------------------------------
+# Local HTTP server fixture
+# ---------------------------------------------------------------------------
+
+def _start_server():
+    """Start a SimpleHTTPServer rooted at REPO_ROOT; return (server, port)."""
+    orig_dir = os.getcwd()
+    os.chdir(REPO_ROOT)
+    server = http.server.HTTPServer(
+        ("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler
+    )
+    os.chdir(orig_dir)
+    port = server.server_address[1]
+
+    # Silence the per-request log lines
+    server.RequestHandlerClass.log_message = lambda *a: None
+
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    return server, port
 
 
-def test_settings_popover_stays_in_viewport():
+@pytest.fixture(scope="module")
+def base_url():
+    server, port = _start_server()
+    yield f"http://127.0.0.1:{port}"
+    server.shutdown()
+
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+
+def test_settings_popover_stays_in_viewport(base_url):
     """Settings popover opened from More menu stays inside 375x667 viewport."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_page(viewport=VIEWPORT)
-        page.goto(BASE_URL, wait_until="networkidle")
+        page = browser.new_page(
+            viewport=VIEWPORT,
+            service_workers="block",
+        )
+        page.goto(base_url, wait_until="networkidle")
 
         # Load a deck so the header is fully rendered
         page.evaluate(f"async () => {{ await loadDeck(`{SAMPLE_DECK}`); }}")
@@ -95,12 +122,15 @@ def test_settings_popover_stays_in_viewport():
         browser.close()
 
 
-def test_color_popover_stays_in_viewport():
+def test_color_popover_stays_in_viewport(base_url):
     """Color identity popover stays inside 375x667 viewport."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_page(viewport=VIEWPORT)
-        page.goto(BASE_URL, wait_until="networkidle")
+        page = browser.new_page(
+            viewport=VIEWPORT,
+            service_workers="block",
+        )
+        page.goto(base_url, wait_until="networkidle")
 
         # Load a deck with lands so the color strip renders
         page.evaluate(f"async () => {{ await loadDeck(`{SAMPLE_DECK}`); }}")
@@ -132,12 +162,15 @@ def test_color_popover_stays_in_viewport():
         browser.close()
 
 
-def test_stats_strip_cleared_on_new_deck():
+def test_stats_strip_cleared_on_new_deck(base_url):
     """Creating a new empty deck clears stats strip (no stale data from prior deck)."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_page(viewport=VIEWPORT)
-        page.goto(BASE_URL, wait_until="networkidle")
+        page = browser.new_page(
+            viewport=VIEWPORT,
+            service_workers="block",
+        )
+        page.goto(base_url, wait_until="networkidle")
 
         # Load a deck with cards so the stats strip is populated.
         # loadDeck is async (awaits Scryfall); use async evaluate so we wait for it.
