@@ -726,7 +726,7 @@ def test_chat_header_in_viewport_on_mobile_open(base_url):
         except Exception:
             browser = pw.chromium.launch()
 
-        ctx = browser.new_context(viewport={"width": 390, "height": 844})
+        ctx = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
         page = ctx.new_page()
 
         page.route("**/api/ai/usage", lambda r: r.fulfill(

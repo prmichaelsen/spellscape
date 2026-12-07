@@ -851,6 +851,8 @@ html.collect-mode .collect-badge { display: flex; }
   transition: border-color .15s, color .15s, background .15s;
   -webkit-tap-highlight-color: transparent;
 }
+/* Commit + History buttons — must stay >= 16px for iOS autozoom */
+#deckCommitBtn, #deckHistoryBtn { font-size: 1rem; }
 .settings-opt:hover { border-color: var(--accent); color: var(--accent2); }
 .settings-opt.active {
   border-color: var(--accent);
