@@ -15,7 +15,8 @@
 'use strict';
 
 import { parseDecklist, serializeDecklist } from '../../parser.js';
-import { fetchAllCards, aiChatSend, getAiUsage }   from '../../api.js';
+import { fetchAllCards, aiChatSend, getAiUsage,
+         saveCloudDeck, updateCloudDeck }            from '../../api.js';
 import { getImageUrl, isLand, getColumnKey,
          COLUMN_KEYS, getColumnLabel, computeStats, manaSymbol }
   from '../../cards.js';
@@ -49,6 +50,10 @@ export class DeckView {
     this._chatMsgs  = [];            // AI chat history
     this._chatEl    = null;          // built once
     this._chatLoading = false;
+    // Cloud deck id of the currently open deck, or null for a fresh import.
+    // Set when a deck is opened from My Decks; preserved on re-import so that
+    // pasting new content updates the same cloud record.
+    this._openDeckSavedId = null;
   }
 
   // ── Entry point ─────────────────────────────────────────────────────────────
@@ -71,6 +76,8 @@ export class DeckView {
     const existing = this.shell.getActiveDeck();
     if (existing) {
       this._cardMap = existing.cardMap;
+      // Restore saved-id tracking so re-import updates the same cloud record.
+      this._openDeckSavedId = existing.savedId || null;
       this._renderDeck(existing);
     }
 
@@ -166,6 +173,9 @@ export class DeckView {
       return;
     }
 
+    // Capture the current savedId before overwriting the active deck.
+    const prevSavedId = this._openDeckSavedId;
+
     try {
       const { cardMap, notFound } = await fetchAllCards(allEntries);
       this._cardMap = cardMap;
@@ -184,14 +194,102 @@ export class DeckView {
         cardMap: this._cardMap,
         name:    parsed.name || 'Untitled',
         format:  this._format,
+        // Preserve cloud id so this deck stays linked to its cloud record.
+        savedId: prevSavedId || null,
       };
 
       this.shell.setActiveDeck(deck);
       this._renderDeck(deck);
+
+      // Handle save-after-import or in-place cloud update.
+      if (prevSavedId) {
+        // Deck was already in the cloud — update it in-place.
+        this._updateCloudDeckInPlace(prevSavedId, text, parsed.name || 'Untitled');
+      } else {
+        // Brand new deck — show save bar for authenticated users.
+        const session = this.shell.getSession();
+        if (session) this._showDsSaveDeckBar(text, parsed);
+      }
     } catch (err) {
       this._importStatus.textContent = 'Error loading cards: ' + err.message;
       this._importStatus.className   = 'dsv-import-status error';
     }
+  }
+
+  // Update existing cloud deck after a re-import, non-blocking.
+  async _updateCloudDeckInPlace(savedId, text, name) {
+    try {
+      await updateCloudDeck(savedId, { decklist: text, name });
+      this._showDsSavedFlash();
+    } catch { /* non-fatal; user can re-save manually */ }
+  }
+
+  // Flash a "Saved" indicator at the top of the deck panel.
+  _showDsSavedFlash() {
+    const bar = this._dsSaveDeckBar;
+    if (!bar) return;
+    bar.innerHTML = '';
+    const msg = document.createElement('span');
+    msg.className   = 'dsv-save-deck-saved';
+    msg.textContent = 'Saved to My Decks';
+    bar.appendChild(msg);
+    bar.hidden = false;
+    setTimeout(() => { bar.hidden = true; }, 2000);
+  }
+
+  // Show save-after-import bar for authenticated users (desktop).
+  _showDsSaveDeckBar(text, parsed) {
+    if (!this._dsSaveDeckBar) {
+      this._dsSaveDeckBar = document.createElement('div');
+      this._dsSaveDeckBar.className = 'dsv-save-deck-bar';
+      // Insert before the deck panel content
+      this._deckPanel.prepend(this._dsSaveDeckBar);
+    }
+    const bar = this._dsSaveDeckBar;
+    bar.innerHTML = '';
+    bar.hidden = false;
+
+    const deckName = parsed?.name || 'Untitled';
+
+    const label = document.createElement('span');
+    label.className   = 'dsv-save-label';
+    label.textContent = 'Save deck:';
+
+    const nameInput = document.createElement('input');
+    nameInput.type        = 'text';
+    nameInput.className   = 'dsv-save-name-input';
+    nameInput.placeholder = 'Deck name';
+    nameInput.value       = deckName;
+    nameInput.setAttribute('aria-label', 'Deck name');
+
+    const saveBtn = document.createElement('button');
+    saveBtn.className   = 'btn-primary dsv-save-btn';
+    saveBtn.textContent = 'Save to My Decks';
+
+    saveBtn.addEventListener('click', async () => {
+      saveBtn.disabled    = true;
+      saveBtn.textContent = 'Saving…';
+      const name = nameInput.value.trim() || deckName;
+      try {
+        const data = await saveCloudDeck({ name, text });
+        if (data?.id) {
+          this._openDeckSavedId = data.id;
+          const activeDeck = this.shell.getActiveDeck();
+          if (activeDeck) { activeDeck.savedId = data.id; }
+          this._showDsSavedFlash();
+          // Refresh My Decks badge
+          this.shell.refreshMyDecksBadge?.((this.shell.getActiveDeck()?.savedId ? 1 : 0));
+        } else {
+          saveBtn.textContent = 'Error — retry';
+          saveBtn.disabled    = false;
+        }
+      } catch {
+        saveBtn.textContent = 'Error — retry';
+        saveBtn.disabled    = false;
+      }
+    });
+
+    bar.append(label, nameInput, saveBtn);
   }
 
   // ── Deck display ───────────────────────────────────────────────────────────
@@ -200,6 +298,10 @@ export class DeckView {
     this._importPanel.hidden = true;
     this._deckPanel.hidden   = false;
     this._deckPanel.innerHTML = '';
+    // Reset save-bar reference on every re-render; re-created on demand.
+    this._dsSaveDeckBar = null;
+    // Sync saved-id from deck object (set when opened from My Decks).
+    this._openDeckSavedId = deck.savedId || null;
 
     const { parsed, name, format } = deck;
     const main      = parsed.main      || [];

@@ -125,6 +125,10 @@ function applyLayout(layout) {
 // When set, this name overrides the parsed deck name in the top bar.
 // Set by initNewDeck(); cleared when user manually loads a named deck.
 let _currentDeckName = null;
+// Local library ID of the deck that is currently open/displayed.
+// Null = no saved entry yet (brand new). Set whenever a deck is opened from
+// My Decks or saved for the first time; cleared when "New deck" is created.
+let _openDeckId = null;
 
 // ── P9: Archetype detection state ────────────────────────────────────────────
 let _archetypePopover    = null;   // Popover instance for archetype summary
@@ -1451,8 +1455,10 @@ function deleteDeckChatHistory(deckId) {
 }
 
 // Save/update a deck in the library after a successful load.
+// openId: existing library entry id to update in-place (null = create new).
 // cardMap: Scryfall card map (used to extract color identity).
-function saveDeckToLibrary(text, decklist, cardMap) {
+// Returns the library entry id (new or existing).
+function saveDeckToLibrary(text, decklist, cardMap, openId) {
   try {
     const name = (_currentDeckName !== null ? _currentDeckName : decklist.name) ||
       (decklist.main[0]
@@ -1477,10 +1483,15 @@ function saveDeckToLibrary(text, decklist, cardMap) {
       (a, b) => (COLOR_SORT[a] ?? 5) - (COLOR_SORT[b] ?? 5)
     );
     const existing = getDeckLibrary();
-    const idx = existing.findIndex(d => d.text === text);
+    // Match by id when updating in-place, otherwise fall back to text match.
+    const idx = openId
+      ? existing.findIndex(d => d.id === openId)
+      : existing.findIndex(d => d.text === text);
+    const prevEntry = idx >= 0 ? existing[idx] : null;
     const entry = {
-      id: (idx >= 0 ? existing[idx].id : null) || ('deck-' + Date.now()),
-      name,
+      id: prevEntry?.id || ('deck-' + Date.now()),
+      // Keep the user-visible name stable on in-place updates.
+      name: prevEntry?.name || name,
       text,
       format: _selectedFormat || '',
       cardCount,
@@ -1490,7 +1501,8 @@ function saveDeckToLibrary(text, decklist, cardMap) {
     if (idx >= 0) existing.splice(idx, 1);
     existing.unshift(entry);
     localStorage.setItem(LIBRARY_KEY, JSON.stringify(existing.slice(0, LIBRARY_MAX)));
-  } catch (e) { /* private browsing or quota */ }
+    return entry.id;
+  } catch (e) { return null; /* private browsing or quota */ }
 }
 
 // ── P2: Recent decks (localStorage) ─────────────────────────────────────────
@@ -1661,8 +1673,14 @@ async function loadDeck(text) {
       if (copyBtn) copyBtn.hidden = false;
       saveRecentDeck(text, decklist);
     }
-    // Always save to My Decks library (not phase-gated)
-    saveDeckToLibrary(text, decklist, cardMap);
+    // Save to My Decks library: update in-place if a saved deck is open,
+    // otherwise show the save-after-import bar so the user can name & save.
+    if (_openDeckId !== null) {
+      _openDeckId = saveDeckToLibrary(text, decklist, cardMap, _openDeckId);
+      _showSaveDeckBar(false /* isNew */);
+    } else {
+      _showSaveDeckBar(true /* isNew */, text, decklist, cardMap);
+    }
 
     pushHash(text);
 
@@ -1673,6 +1691,65 @@ async function loadDeck(text) {
   } finally {
     loadBtn.disabled = false;
   }
+}
+
+// ── Save-deck bar ────────────────────────────────────────────────────────────
+// isNew=true: brand new deck (no library entry yet) — show name + Save button.
+// isNew=false: deck was updated in-place — flash "Saved" briefly then hide.
+function _showSaveDeckBar(isNew, text, decklist, cardMap) {
+  const bar = document.getElementById('saveDeckBar');
+  if (!bar) return;
+  bar.innerHTML = '';
+
+  if (!isNew) {
+    // Flash "Saved" for existing deck update
+    bar.hidden = false;
+    const saved = document.createElement('span');
+    saved.className = 'save-deck-saved';
+    saved.textContent = 'Saved to My Decks';
+    bar.appendChild(saved);
+    setTimeout(() => { bar.hidden = true; }, 2000);
+    return;
+  }
+
+  // Brand new deck — show name input and Save button
+  const deckName = (_currentDeckName !== null ? _currentDeckName : decklist?.name) || '';
+  bar.hidden = false;
+
+  const label = document.createElement('span');
+  label.className = 'save-deck-label';
+  label.textContent = 'Save deck:';
+
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.className = 'save-deck-name-input';
+  nameInput.placeholder = 'Deck name';
+  nameInput.value = deckName;
+  nameInput.setAttribute('aria-label', 'Deck name');
+
+  const saveBtn = document.createElement('button');
+  saveBtn.className = 'btn-primary save-deck-btn';
+  saveBtn.textContent = 'Save to My Decks';
+
+  saveBtn.addEventListener('click', () => {
+    const entered = nameInput.value.trim();
+    if (entered) _currentDeckName = entered;
+    const src = text || document.getElementById('decklistInput')?.value?.trim() || '';
+    if (!src) return;
+    const dl = decklist || parseDecklist(src);
+    _openDeckId = saveDeckToLibrary(src, dl, cardMap || _lastCardMap, null);
+    // Show saved state
+    bar.innerHTML = '';
+    const saved = document.createElement('span');
+    saved.className = 'save-deck-saved';
+    saved.textContent = 'Saved to My Decks';
+    bar.appendChild(saved);
+    setTimeout(() => { bar.hidden = true; }, 2000);
+    // Update deck name in top bar if user entered a name
+    if (entered) updateDeckInfo(dl);
+  });
+
+  bar.append(label, nameInput, saveBtn);
 }
 
 // ── Init ─────────────────────────────────────────────────────────────────────
@@ -2460,6 +2537,9 @@ function renderCloudDecks() {
         // Track this cloud deck so the chat module uses its UUID as the key.
         _currentCloudDeckId   = deck.id;
         _currentCloudDeckText = cached;
+        // Cloud deck open: clear local library tracking so paste triggers
+        // cloud upsert (via saveCurrentDeckToCloud) rather than local entry.
+        _openDeckId = null;
         document.getElementById('decklistInput').value = cached;
         loadDeck(cached);
         return;
@@ -2475,6 +2555,7 @@ function renderCloudDecks() {
           // Track this cloud deck so the chat module uses its UUID as the key.
           _currentCloudDeckId   = deck.id;
           _currentCloudDeckText = data.text;
+          _openDeckId = null;
           document.getElementById('decklistInput').value = data.text;
           loadDeck(data.text);
         }
@@ -2872,10 +2953,14 @@ async function saveCurrentDeckToCloud() {
 
   try {
     const id = await ensureDevice();
+    // If the current deck already has a cloud record, pass its id so the
+    // POST endpoint upserts (ON CONFLICT DO UPDATE) rather than inserting a new row.
+    const payload = { name, text };
+    if (_currentCloudDeckId) payload.id = _currentCloudDeckId;
     const res = await fetch(`${API_BASE}/decks/${id}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, text }),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Save failed');
     const data = await res.json();
@@ -8171,7 +8256,8 @@ function initNewDeck() {
         } catch (_) { /* ignore */ }
       }
 
-      // Set new deck state
+      // Set new deck state — clear open deck id so the new deck starts fresh.
+      _openDeckId      = null;
       _currentDeckName = name;
       _selectedFormat  = fmt;
       try { localStorage.setItem('spellscape-format', fmt); } catch (_) {}
@@ -8196,11 +8282,13 @@ function initNewDeck() {
         _clearArchetype();
       }
 
-      // Show import panel, hide deck layout
+      // Show import panel, hide deck layout and save bar
       const deckLayout  = document.getElementById('deckLayout');
       const importPanel = document.getElementById('importPanel');
+      const saveDeckBar = document.getElementById('saveDeckBar');
       if (deckLayout)  deckLayout.hidden  = true;
       if (importPanel) importPanel.hidden = false;
+      if (saveDeckBar) saveDeckBar.hidden = true;
 
       // Show deck name + "0 Cards" in header immediately
       const info = document.getElementById('deckInfo');
@@ -8351,6 +8439,8 @@ function initMyDecks() {
         closeMyDecks();
         const deckInput = document.getElementById('decklistInput');
         if (deckInput) deckInput.value = deck.text;
+        // Track the open deck by id so paste/reload replaces in-place.
+        _openDeckId = deck.id;
         loadDeck(deck.text);
       });
 

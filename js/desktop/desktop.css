@@ -421,6 +421,31 @@
   scrollbar-color: var(--border) transparent;
 }
 
+/* ── Save-after-import bar (desktop) ──────────────────────────── */
+.dsv-save-deck-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px;
+  background: rgba(155, 93, 229, 0.08);
+  border-bottom: 1px solid rgba(155, 93, 229, 0.2);
+  font-size: .82rem;
+  flex-wrap: wrap;
+}
+.dsv-save-label { color: var(--dim); flex-shrink: 0; }
+.dsv-save-name-input {
+  font-size: 16px;   /* iOS: prevent autozoom */
+  flex: 1;
+  min-width: 120px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--elevated);
+  color: inherit;
+}
+.dsv-save-btn { flex-shrink: 0; padding: 6px 14px; font-size: .82rem; }
+.dsv-save-deck-saved { color: var(--success, #4ade80); font-size: .82rem; }
+
 .dsv-deck-header {
   display: flex;
   align-items: center;

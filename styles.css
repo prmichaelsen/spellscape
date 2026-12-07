@@ -192,6 +192,40 @@ a:hover { text-decoration: underline; }
 .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
 .import-hint { font-size: .72rem; color: var(--muted); }
 
+/* ── Save-after-import bar ──────────────────────────────────── */
+.save-deck-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: rgba(155, 93, 229, 0.08);
+  border-bottom: 1px solid rgba(155, 93, 229, 0.2);
+  font-size: .82rem;
+  flex-wrap: wrap;
+}
+.save-deck-bar .save-deck-label {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.save-deck-bar .save-deck-name-input {
+  font-size: 16px;   /* iOS: prevent autozoom */
+  flex: 1;
+  min-width: 100px;
+  padding: 5px 10px;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: var(--radius);
+  background: rgba(255,255,255,.07);
+  color: inherit;
+}
+.save-deck-bar .save-deck-btn {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  font-size: .82rem;
+}
+.save-deck-bar .save-deck-saved {
+  color: var(--success, #4ade80);
+}
+
 /* ── Status bars ────────────────────────────────────────────── */
 .status-bar {
   padding: 8px 20px;
