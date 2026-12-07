@@ -70,35 +70,29 @@ def _add_virtual_authenticator(page):
     return cdp, result["authenticatorId"]
 
 
-def _register_account(page, username):
-    """Create account via the accounts panel. Returns bearer token."""
-    page.goto(LIVE_URL + "?p=9", wait_until="domcontentloaded")
-    page.wait_for_timeout(600)
+def _register_account(page, username, password="TestPass123!"):
+    """Create a new account via the desktop shell form flow. Returns bearer token."""
+    page.goto(LIVE_URL)
+    # Wait for desktop shell to be FULLY initialised (not just the DOM node)
+    page.wait_for_function("() => !!(window.__desktopShell)", timeout=30_000)
+    # Navigate to Account view
+    page.click('[data-view="account"]')
+    page.wait_for_selector(".dsv-auth-passkey-btn", state="visible", timeout=15_000)
 
-    # Open the Account panel
-    page.evaluate("""() => {
-        const btn = document.getElementById('accountBtn');
-        if (btn) btn.click();
-    }""")
-    page.wait_for_selector("#accountOverlay:not([hidden])", timeout=5000)
+    # Switch to Create Account form
+    page.locator('.btn-link').filter(has_text='Create account').click()
+    page.wait_for_selector('#dsRegUsername', state="visible", timeout=5_000)
+    page.fill('#dsRegUsername', username)
+    page.fill('#dsRegPassword', password)
+    page.locator('.dsv-auth-form').get_by_role('button', name='Create account').click()
+    # Wait for signed-in state
+    page.wait_for_selector('.dsv-account-header', timeout=20_000)
 
-    # Fill username
-    page.fill("#accountUsername", username)
-
-    # Click register passkey
-    page.evaluate("""() => {
-        const btn = document.getElementById('accountRegisterBtn');
-        if (btn) btn.click();
-    }""")
-    page.wait_for_selector(".dsv-account-header", timeout=10000)
-
-    # Get bearer token
-    token = page.evaluate("""() => {
-        try {
-            const data = JSON.parse(localStorage.getItem('spellscape_session') || '{}');
-            return data.token || null;
-        } catch { return null; }
-    }""")
+    # Retrieve the bearer token from localStorage.
+    # The desktop shell's js/api.js stores the token under 'spellscape-bearer'.
+    token = page.evaluate(
+        "() => { try { return localStorage.getItem('spellscape-bearer') || null; } catch { return null; } }"
+    )
     return token
 
 
@@ -161,9 +155,7 @@ class TestHistoryApi:
         with sync_playwright() as pw:
             browser, ctx, page = _open_desktop_page(pw)
             try:
-                _add_virtual_authenticator(page)
                 username = f"hist{int(time.time())}"
-                page.goto(LIVE_URL + "?p=9", wait_until="domcontentloaded")
                 token = _register_account(page, username)
                 assert token, "No token after registration"
 
@@ -200,9 +192,7 @@ class TestHistoryApi:
         with sync_playwright() as pw:
             browser, ctx, page = _open_desktop_page(pw)
             try:
-                _add_virtual_authenticator(page)
                 username = f"hist{int(time.time()) + 1}"
-                page.goto(LIVE_URL + "?p=9", wait_until="domcontentloaded")
                 token = _register_account(page, username)
                 assert token
 
@@ -243,9 +233,7 @@ class TestHistoryApi:
         with sync_playwright() as pw:
             browser, ctx, page = _open_desktop_page(pw)
             try:
-                _add_virtual_authenticator(page)
                 username = f"hist{int(time.time()) + 2}"
-                page.goto(LIVE_URL + "?p=9", wait_until="domcontentloaded")
                 token = _register_account(page, username)
                 assert token
 
@@ -312,9 +300,7 @@ class TestHistoryApi:
         with sync_playwright() as pw:
             browser, ctx, page = _open_desktop_page(pw)
             try:
-                _add_virtual_authenticator(page)
                 username = f"hist{int(time.time()) + 3}"
-                page.goto(LIVE_URL + "?p=9", wait_until="domcontentloaded")
                 token = _register_account(page, username)
                 assert token
 
