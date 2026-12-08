@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=5a91d495" />
+  <link rel="stylesheet" href="styles.css?v=a5dfa4b0" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -1238,7 +1238,20 @@
           </svg>
           Graph
         </button>
+        <button class="btn-ghost history-stats-btn" id="historyStatsBtn"
+                title="Matchup stats">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="20" x2="18" y2="10"/>
+            <line x1="12" y1="20" x2="12" y2="4"/>
+            <line x1="6"  y1="20" x2="6"  y2="14"/>
+          </svg>
+          Stats
+        </button>
       </div>
+      <div class="history-matchups-row" id="historyMatchupsRow" hidden></div>
       <div class="history-commit-list" id="historyCommitList"></div>
       <div class="history-load-more" id="historyLoadMore" hidden>
         <button class="btn-ghost" id="historyLoadMoreBtn">Load more</button>
@@ -1343,7 +1356,7 @@
   </div>
 
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=f2695193"></script>
+  <script src="app.js?v=b0c60273"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>

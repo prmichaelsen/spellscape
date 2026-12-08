@@ -9110,6 +9110,12 @@ document.addEventListener('DOMContentLoaded', initApp);
     _historyBranch = 'main';
     _historyPage   = 1;
     _expandedCId   = null;
+    // Reset matchups state
+    _matchupsVisible = false;
+    const statsBtn = document.getElementById('historyStatsBtn');
+    if (statsBtn) statsBtn.classList.remove('active');
+    const matchupsRow = document.getElementById('historyMatchupsRow');
+    if (matchupsRow) { matchupsRow.hidden = true; matchupsRow.innerHTML = ''; }
     // Expose deckId for graph button (Phase 2)
     const panelEl = document.getElementById('historyPanel');
     if (panelEl) panelEl.dataset.deckId = deckId;
@@ -9775,6 +9781,119 @@ document.addEventListener('DOMContentLoaded', () => {
       e.stopPropagation();
       const deckId = document.getElementById('historyPanel')?.dataset.deckId ?? null;
       if (deckId) _openCommitGraph(deckId);
+    });
+  }
+});
+
+// ── Matchup stats (Phase 2) ──────────────────────────────────────────────────
+
+let _matchupsVisible = false;
+
+/** Render matchup table from /api/decks/:id/matchups response. */
+function _renderMatchupsSection(data) {
+  const row = document.getElementById('historyMatchupsRow');
+  if (!row) return;
+
+  if (!data || (!data.matchups?.length && !data.totals?.wins && !data.totals?.losses)) {
+    row.innerHTML =
+      '<div class="history-matchups-title">Matchups</div>' +
+      '<div class="history-matchups-empty">No games recorded yet.</div>';
+    return;
+  }
+
+  const { matchups, totals } = data;
+  const totalGames = totals.wins + totals.losses + totals.draws;
+
+  let html = '<div class="history-matchups-title">Matchups</div>';
+
+  // Overall totals row
+  html += '<div class="history-matchups-totals">' +
+    '<span style="color:var(--muted);font-size:.8125rem">Overall:</span> ' +
+    _renderWinRateBadge(totals.wins, totals.losses, totals.draws) +
+    `<span style="color:var(--muted);font-size:.75rem">${totalGames} game${totalGames !== 1 ? 's' : ''}</span>` +
+    '</div>';
+
+  // Per-opponent table (only when there's >1 game or named opponents exist)
+  const named = matchups.filter(m => m.opponent);
+  const unnamed = matchups.find(m => !m.opponent);
+
+  if (named.length) {
+    html += '<table class="history-matchups-table"><thead><tr>' +
+      '<th>Opponent</th><th>W</th><th>L</th><th>D</th><th>%</th>' +
+      '</tr></thead><tbody>';
+
+    for (const m of named) {
+      const pct = m.total ? Math.round((m.wins / m.total) * 100) : 0;
+      html += `<tr>` +
+        `<td class="matchup-opponent">${_escHtml(m.opponent)}</td>` +
+        `<td class="matchup-wl wl-win">${m.wins}</td>` +
+        `<td class="matchup-wl wl-loss">${m.losses}</td>` +
+        `<td class="matchup-wl wl-draw">${m.draws}</td>` +
+        `<td class="matchup-pct">${pct}%</td>` +
+        `</tr>`;
+    }
+
+    if (unnamed && unnamed.total) {
+      const pct = Math.round((unnamed.wins / unnamed.total) * 100);
+      html += `<tr>` +
+        `<td class="matchup-opponent unknown">Unknown</td>` +
+        `<td class="matchup-wl wl-win">${unnamed.wins}</td>` +
+        `<td class="matchup-wl wl-loss">${unnamed.losses}</td>` +
+        `<td class="matchup-wl wl-draw">${unnamed.draws}</td>` +
+        `<td class="matchup-pct">${pct}%</td>` +
+        `</tr>`;
+    }
+    html += '</tbody></table>';
+  }
+
+  row.innerHTML = html;
+}
+
+/** Escape HTML special chars for inline rendering. */
+function _escHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** Load matchups from API and render into the stats row. */
+async function _loadAndShowMatchups(deckId) {
+  const row = document.getElementById('historyMatchupsRow');
+  if (!row) return;
+  row.innerHTML = '<div style="padding:8px 0;color:var(--muted);font-size:.875rem">Loading…</div>';
+  row.hidden = false;
+  try {
+    const r = await apiCall(`/api/decks/${deckId}/matchups`);
+    if (r.ok) {
+      const data = await r.json();
+      _renderMatchupsSection(data);
+    } else {
+      row.innerHTML = '<div style="color:#ef4444;font-size:.875rem">Failed to load stats.</div>';
+    }
+  } catch {
+    row.innerHTML = '<div style="color:#ef4444;font-size:.875rem">Failed to load stats.</div>';
+  }
+}
+
+// Wire up Stats button
+document.addEventListener('DOMContentLoaded', () => {
+  const statsBtn = document.getElementById('historyStatsBtn');
+  if (statsBtn) {
+    statsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const deckId = document.getElementById('historyPanel')?.dataset.deckId ?? null;
+      if (!deckId) return;
+      const row = document.getElementById('historyMatchupsRow');
+      if (!row) return;
+      _matchupsVisible = !_matchupsVisible;
+      statsBtn.classList.toggle('active', _matchupsVisible);
+      if (_matchupsVisible) {
+        _loadAndShowMatchups(deckId);
+      } else {
+        row.hidden = true;
+      }
     });
   }
 });

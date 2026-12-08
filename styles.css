@@ -5116,6 +5116,15 @@ html.phase-9 .p9-feature { display: initial; }
   display: flex; align-items: center; gap: 5px;
   font-size: .8rem;
 }
+.history-stats-btn {
+  display: flex; align-items: center; gap: 5px;
+  font-size: .8rem;
+}
+.history-stats-btn.active {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
 .commit-graph-panel {
   padding: 12px 14px;
   border-bottom: 1px solid var(--border);
@@ -5238,3 +5247,56 @@ html.phase-9 .p9-feature { display: initial; }
   border-top: 1px solid var(--border);
 }
 
+
+/* ── Matchup stats panel (Phase 2) ──────────────────────────────────────── */
+.history-matchups-row {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.history-matchups-title {
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.history-matchups-totals {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: .875rem;
+}
+.history-matchups-totals .wl-badge { font-size: .875rem; }
+.history-matchups-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .8125rem;
+}
+.history-matchups-table th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 500;
+  padding: 3px 6px 5px 0;
+  border-bottom: 1px solid var(--border);
+}
+.history-matchups-table th:not(:first-child) { text-align: right; }
+.history-matchups-table td {
+  padding: 5px 6px 5px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+  vertical-align: middle;
+}
+.history-matchups-table td:not(:first-child) { text-align: right; }
+.history-matchups-table tr:last-child td { border-bottom: none; }
+.matchup-opponent { color: var(--text); font-weight: 500; max-width: 150px; }
+.matchup-opponent.unknown { color: var(--muted); font-style: italic; }
+.matchup-wl { font-variant-numeric: tabular-nums; }
+.matchup-pct { color: var(--muted); font-size: .75rem; }
+.history-matchups-empty {
+  color: var(--muted);
+  font-size: .875rem;
+  text-align: center;
+  padding: 8px 0 4px;
+}
