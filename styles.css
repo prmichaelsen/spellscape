@@ -5300,3 +5300,54 @@ html.phase-9 .p9-feature { display: initial; }
   text-align: center;
   padding: 8px 0 4px;
 }
+
+/* ── Matchup stacked-bar chart ───────────────────────────────────────────── */
+.matchup-chart { margin-top: 6px; }
+.matchup-chart-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 1.4fr) 3fr minmax(56px, auto);
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.matchup-chart-label {
+  font-size: .8125rem;
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.matchup-chart-label.unknown { color: var(--muted); font-style: italic; }
+.matchup-chart-bar-wrap {
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--border) 60%, transparent);
+  display: flex;
+}
+.matchup-chart-bar-win  {
+  background: #22c55e;
+  height: 100%;
+  min-width: 0;
+  transition: width .2s;
+}
+.matchup-chart-bar-loss {
+  background: #ef4444;
+  height: 100%;
+  min-width: 0;
+  transition: width .2s;
+}
+.matchup-chart-bar-draw {
+  background: #94a3b8;
+  height: 100%;
+  min-width: 0;
+  transition: width .2s;
+}
+.matchup-chart-stat {
+  font-size: .75rem;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

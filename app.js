@@ -9789,7 +9789,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 let _matchupsVisible = false;
 
-/** Render matchup table from /api/decks/:id/matchups response. */
+/** Render matchup chart from /api/decks/:id/matchups response. */
 function _renderMatchupsSection(data) {
   const row = document.getElementById('historyMatchupsRow');
   if (!row) return;
@@ -9813,40 +9813,47 @@ function _renderMatchupsSection(data) {
     `<span style="color:var(--muted);font-size:.75rem">${totalGames} game${totalGames !== 1 ? 's' : ''}</span>` +
     '</div>';
 
-  // Per-opponent table (only when there's >1 game or named opponents exist)
-  const named = matchups.filter(m => m.opponent);
+  // Per-opponent stacked bar chart
+  const named   = matchups.filter(m => m.opponent);
   const unnamed = matchups.find(m => !m.opponent);
+  const all     = [...named, ...(unnamed && unnamed.total ? [unnamed] : [])];
 
-  if (named.length) {
-    html += '<table class="history-matchups-table"><thead><tr>' +
-      '<th>Opponent</th><th>W</th><th>L</th><th>D</th><th>%</th>' +
-      '</tr></thead><tbody>';
-
-    for (const m of named) {
-      const pct = m.total ? Math.round((m.wins / m.total) * 100) : 0;
-      html += `<tr>` +
-        `<td class="matchup-opponent">${_escHtml(m.opponent)}</td>` +
-        `<td class="matchup-wl wl-win">${m.wins}</td>` +
-        `<td class="matchup-wl wl-loss">${m.losses}</td>` +
-        `<td class="matchup-wl wl-draw">${m.draws}</td>` +
-        `<td class="matchup-pct">${pct}%</td>` +
-        `</tr>`;
+  if (all.length) {
+    html += '<div class="matchup-chart">';
+    for (const m of all) {
+      html += _renderMatchupChartRow(m);
     }
-
-    if (unnamed && unnamed.total) {
-      const pct = Math.round((unnamed.wins / unnamed.total) * 100);
-      html += `<tr>` +
-        `<td class="matchup-opponent unknown">Unknown</td>` +
-        `<td class="matchup-wl wl-win">${unnamed.wins}</td>` +
-        `<td class="matchup-wl wl-loss">${unnamed.losses}</td>` +
-        `<td class="matchup-wl wl-draw">${unnamed.draws}</td>` +
-        `<td class="matchup-pct">${pct}%</td>` +
-        `</tr>`;
-    }
-    html += '</tbody></table>';
+    html += '</div>';
   }
 
   row.innerHTML = html;
+}
+
+/** Render one stacked-bar row for a matchup entry. */
+function _renderMatchupChartRow(m) {
+  const total   = m.total || 0;
+  const pct     = total ? Math.round((m.wins  / total) * 100) : 0;
+  const winPct  = total ? (m.wins   / total) * 100 : 0;
+  const lossPct = total ? (m.losses / total) * 100 : 0;
+  const drawPct = total ? (m.draws  / total) * 100 : 0;
+  const isUnknown = !m.opponent;
+  const label   = isUnknown
+    ? 'Unknown'
+    : _escHtml(m.opponent);
+
+  return (
+    `<div class="matchup-chart-row">` +
+      `<div class="matchup-chart-label${isUnknown ? ' unknown' : ''}">${label}</div>` +
+      `<div class="matchup-chart-bar-wrap">` +
+        `<div class="matchup-chart-bar-win"  style="width:${winPct.toFixed(1)}%"></div>` +
+        `<div class="matchup-chart-bar-loss" style="width:${lossPct.toFixed(1)}%"></div>` +
+        `<div class="matchup-chart-bar-draw" style="width:${drawPct.toFixed(1)}%"></div>` +
+      `</div>` +
+      `<div class="matchup-chart-stat">${pct}%` +
+        `<span style="font-size:.7rem"> ${total}g</span>` +
+      `</div>` +
+    `</div>`
+  );
 }
 
 /** Escape HTML special chars for inline rendering. */
