@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=55a275e6" />
+  <link rel="stylesheet" href="styles.css?v=e1b862e0" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -1260,9 +1260,23 @@
           </svg>
           Perf
         </button>
+        <button class="btn-ghost history-log-btn" id="historyLogBtn"
+                title="Recent match log">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/>
+            <line x1="8" y1="18" x2="21" y2="18"/>
+            <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/>
+            <line x1="3" y1="18" x2="3.01" y2="18"/>
+          </svg>
+          Log
+        </button>
       </div>
       <div class="history-matchups-row" id="historyMatchupsRow" hidden></div>
       <div class="history-perf-row" id="historyPerfRow" hidden></div>
+      <div class="history-log-row" id="historyLogRow" hidden></div>
       <div class="history-commit-list" id="historyCommitList"></div>
       <div class="history-load-more" id="historyLoadMore" hidden>
         <button class="btn-ghost" id="historyLoadMoreBtn">Load more</button>
@@ -1367,7 +1381,7 @@
   </div>
 
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=abdaaa38"></script>
+  <script src="app.js?v=c0f4ffbd"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>

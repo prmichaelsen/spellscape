@@ -9122,6 +9122,12 @@ document.addEventListener('DOMContentLoaded', initApp);
     if (perfBtn) perfBtn.classList.remove('active');
     const perfRow = document.getElementById('historyPerfRow');
     if (perfRow) { perfRow.hidden = true; perfRow.innerHTML = ''; }
+    // Reset log state
+    _logVisible = false;
+    const logBtn = document.getElementById('historyLogBtn');
+    if (logBtn) logBtn.classList.remove('active');
+    const logRow = document.getElementById('historyLogRow');
+    if (logRow) { logRow.hidden = true; logRow.innerHTML = ''; }
     // Expose deckId for graph button (Phase 2)
     const panelEl = document.getElementById('historyPanel');
     if (panelEl) panelEl.dataset.deckId = deckId;
@@ -9999,6 +10005,105 @@ document.addEventListener('DOMContentLoaded', () => {
       perfBtn.classList.toggle('active', _performanceVisible);
       if (_performanceVisible) {
         _loadAndShowPerformance(deckId);
+      } else {
+        row.hidden = true;
+      }
+    });
+  }
+});
+
+// ── Match log (recent games across all commits) ───────────────────────────────
+
+let _logVisible = false;
+
+/** Format a Unix epoch (seconds) to a relative time string. */
+function _relTime(ts) {
+  const delta = Math.floor(Date.now() / 1000) - ts;
+  if (delta < 60)        return 'just now';
+  if (delta < 3600)      return `${Math.floor(delta / 60)}m ago`;
+  if (delta < 86400)     return `${Math.floor(delta / 3600)}h ago`;
+  if (delta < 86400 * 7) return `${Math.floor(delta / 86400)}d ago`;
+  const d = new Date(ts * 1000);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+/** Render match log from /api/decks/:id/results response. */
+function _renderLogSection(data) {
+  const row = document.getElementById('historyLogRow');
+  if (!row) return;
+
+  if (!data?.results?.length) {
+    row.innerHTML =
+      '<div class="history-matchups-title">Match log</div>' +
+      '<div class="history-matchups-empty">No games recorded yet.</div>';
+    return;
+  }
+
+  let html = '<div class="history-matchups-title">Match log</div>';
+  html += '<div class="match-log">';
+  for (const r of data.results) {
+    html += _renderLogEntry(r);
+  }
+  html += '</div>';
+  row.innerHTML = html;
+}
+
+/** Render one match log entry row. */
+function _renderLogEntry(r) {
+  const outcomeClass = r.outcome === 'win'  ? 'log-win'
+                     : r.outcome === 'loss' ? 'log-loss'
+                     :                        'log-draw';
+  const outcomeLabel = r.outcome.charAt(0).toUpperCase() + r.outcome.slice(1);
+  const opponent = r.opponentArchetype
+    ? _escHtml(r.opponentArchetype)
+    : '<span class="log-unknown">Unknown</span>';
+  const msg = r.commitMessage.length > 18
+    ? _escHtml(r.commitMessage.slice(0, 17)) + '…'
+    : _escHtml(r.commitMessage);
+  const ago = _relTime(r.createdAt);
+
+  return (
+    `<div class="log-entry">` +
+      `<span class="log-outcome ${outcomeClass}">${outcomeLabel}</span>` +
+      `<span class="log-opponent">${opponent}</span>` +
+      `<span class="log-meta">${_escHtml(ago)} · ${msg}</span>` +
+    `</div>`
+  );
+}
+
+/** Load match log from API and render into the log row. */
+async function _loadAndShowLog(deckId) {
+  const row = document.getElementById('historyLogRow');
+  if (!row) return;
+  row.innerHTML = '<div style="padding:8px 0;color:var(--muted);font-size:.875rem">Loading…</div>';
+  row.hidden = false;
+  try {
+    const r = await apiCall(`/api/decks/${deckId}/results`);
+    if (r.ok) {
+      const data = await r.json();
+      _renderLogSection(data);
+    } else {
+      row.innerHTML = '<div style="color:#ef4444;font-size:.875rem">Failed to load log.</div>';
+    }
+  } catch {
+    row.innerHTML = '<div style="color:#ef4444;font-size:.875rem">Failed to load log.</div>';
+  }
+}
+
+// Wire up Log button
+document.addEventListener('DOMContentLoaded', () => {
+  const logBtn = document.getElementById('historyLogBtn');
+  if (logBtn) {
+    logBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const deckId = document.getElementById('historyPanel')?.dataset.deckId ?? null;
+      if (!deckId) return;
+      const row = document.getElementById('historyLogRow');
+      if (!row) return;
+      _logVisible = !_logVisible;
+      logBtn.classList.toggle('active', _logVisible);
+      if (_logVisible) {
+        _loadAndShowLog(deckId);
       } else {
         row.hidden = true;
       }

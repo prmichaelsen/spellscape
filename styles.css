@@ -5379,3 +5379,46 @@ html.phase-9 .p9-feature { display: initial; }
   border-radius: 3px;
   background: var(--border);
 }
+
+/* Match log — recent games list ─────────────────────────────────────────── */
+.history-log-row {
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+.match-log {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 0;
+}
+.log-entry {
+  display: grid;
+  grid-template-columns: 46px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: .8125rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 50%, transparent);
+}
+.log-entry:last-child { border-bottom: none; }
+.log-outcome {
+  font-weight: 600;
+  font-size: .75rem;
+  text-align: center;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.log-win  { background: color-mix(in srgb, #22c55e 15%, transparent); color: #22c55e; }
+.log-loss { background: color-mix(in srgb, #ef4444 15%, transparent); color: #ef4444; }
+.log-draw { background: color-mix(in srgb, var(--muted) 20%, transparent); color: var(--muted); }
+.log-opponent {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.log-unknown { color: var(--muted); font-style: italic; }
+.log-meta {
+  color: var(--muted);
+  font-size: .75rem;
+  white-space: nowrap;
+}
