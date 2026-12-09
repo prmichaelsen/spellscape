@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=a8e9e34a" />
+  <link rel="stylesheet" href="styles.css?v=55a275e6" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -1250,8 +1250,19 @@
           </svg>
           Stats
         </button>
+        <button class="btn-ghost history-perf-btn" id="historyPerfBtn"
+                title="Win rate by version">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+          Perf
+        </button>
       </div>
       <div class="history-matchups-row" id="historyMatchupsRow" hidden></div>
+      <div class="history-perf-row" id="historyPerfRow" hidden></div>
       <div class="history-commit-list" id="historyCommitList"></div>
       <div class="history-load-more" id="historyLoadMore" hidden>
         <button class="btn-ghost" id="historyLoadMoreBtn">Load more</button>
@@ -1356,7 +1367,7 @@
   </div>
 
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=d2bf3bcc"></script>
+  <script src="app.js?v=abdaaa38"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>

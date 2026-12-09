@@ -9116,6 +9116,12 @@ document.addEventListener('DOMContentLoaded', initApp);
     if (statsBtn) statsBtn.classList.remove('active');
     const matchupsRow = document.getElementById('historyMatchupsRow');
     if (matchupsRow) { matchupsRow.hidden = true; matchupsRow.innerHTML = ''; }
+    // Reset performance state
+    _performanceVisible = false;
+    const perfBtn = document.getElementById('historyPerfBtn');
+    if (perfBtn) perfBtn.classList.remove('active');
+    const perfRow = document.getElementById('historyPerfRow');
+    if (perfRow) { perfRow.hidden = true; perfRow.innerHTML = ''; }
     // Expose deckId for graph button (Phase 2)
     const panelEl = document.getElementById('historyPanel');
     if (panelEl) panelEl.dataset.deckId = deckId;
@@ -9898,6 +9904,101 @@ document.addEventListener('DOMContentLoaded', () => {
       statsBtn.classList.toggle('active', _matchupsVisible);
       if (_matchupsVisible) {
         _loadAndShowMatchups(deckId);
+      } else {
+        row.hidden = true;
+      }
+    });
+  }
+});
+
+// ── Performance by version (Phase 2+) ────────────────────────────────────────
+
+let _performanceVisible = false;
+
+/** Render performance chart from /api/decks/:id/performance response. */
+function _renderPerformanceSection(data) {
+  const row = document.getElementById('historyPerfRow');
+  if (!row) return;
+
+  if (!data?.commits?.length) {
+    row.innerHTML =
+      '<div class="history-matchups-title">Performance by version</div>' +
+      '<div class="history-matchups-empty">No commits yet.</div>';
+    return;
+  }
+
+  let html = '<div class="history-matchups-title">Performance by version</div>';
+  html += '<div class="perf-chart">';
+  for (const c of data.commits) {
+    html += _renderPerfChartRow(c);
+  }
+  html += '</div>';
+  row.innerHTML = html;
+}
+
+/** Render one performance row for a commit entry. */
+function _renderPerfChartRow(c) {
+  const total   = c.total || 0;
+  const pct     = total ? Math.round((c.wins / total) * 100) : null;
+  const winPct  = total ? (c.wins   / total) * 100 : 0;
+  const lossPct = total ? (c.losses / total) * 100 : 0;
+  const drawPct = total ? (c.draws  / total) * 100 : 0;
+  // Truncate commit message to 22 chars
+  const msg = c.message.length > 22
+    ? _escHtml(c.message.slice(0, 21)) + '…'
+    : _escHtml(c.message);
+  const stat = pct === null
+    ? '<span style="color:var(--muted);font-size:.7rem">no data</span>'
+    : `${pct}%<span style="font-size:.7rem"> ${total}g</span>`;
+
+  return (
+    `<div class="perf-chart-row">` +
+      `<div class="perf-chart-label">${msg}</div>` +
+      `<div class="matchup-chart-bar-wrap">` +
+        (total
+          ? `<div class="matchup-chart-bar-win"  style="width:${winPct.toFixed(1)}%"></div>` +
+            `<div class="matchup-chart-bar-loss" style="width:${lossPct.toFixed(1)}%"></div>` +
+            `<div class="matchup-chart-bar-draw" style="width:${drawPct.toFixed(1)}%"></div>`
+          : `<div class="perf-chart-bar-empty"></div>`) +
+      `</div>` +
+      `<div class="matchup-chart-stat">${stat}</div>` +
+    `</div>`
+  );
+}
+
+/** Load performance from API and render into the perf row. */
+async function _loadAndShowPerformance(deckId) {
+  const row = document.getElementById('historyPerfRow');
+  if (!row) return;
+  row.innerHTML = '<div style="padding:8px 0;color:var(--muted);font-size:.875rem">Loading…</div>';
+  row.hidden = false;
+  try {
+    const r = await apiCall(`/api/decks/${deckId}/performance`);
+    if (r.ok) {
+      const data = await r.json();
+      _renderPerformanceSection(data);
+    } else {
+      row.innerHTML = '<div style="color:#ef4444;font-size:.875rem">Failed to load performance.</div>';
+    }
+  } catch {
+    row.innerHTML = '<div style="color:#ef4444;font-size:.875rem">Failed to load performance.</div>';
+  }
+}
+
+// Wire up Performance button
+document.addEventListener('DOMContentLoaded', () => {
+  const perfBtn = document.getElementById('historyPerfBtn');
+  if (perfBtn) {
+    perfBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const deckId = document.getElementById('historyPanel')?.dataset.deckId ?? null;
+      if (!deckId) return;
+      const row = document.getElementById('historyPerfRow');
+      if (!row) return;
+      _performanceVisible = !_performanceVisible;
+      perfBtn.classList.toggle('active', _performanceVisible);
+      if (_performanceVisible) {
+        _loadAndShowPerformance(deckId);
       } else {
         row.hidden = true;
       }

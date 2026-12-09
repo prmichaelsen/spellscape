@@ -5351,3 +5351,31 @@ html.phase-9 .p9-feature { display: initial; }
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+
+/* ── Performance by version chart ─────────────────────────── */
+.history-perf-row {
+  padding: 10px 16px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.perf-chart { margin-top: 6px; }
+.perf-chart-row {
+  display: grid;
+  grid-template-columns: minmax(70px,1.4fr) 3fr minmax(56px,auto);
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.perf-chart-label {
+  font-size: .75rem;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.perf-chart-bar-empty {
+  flex: 1;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--border);
+}
