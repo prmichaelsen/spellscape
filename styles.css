@@ -4040,6 +4040,94 @@ body.modal-open {
   color: var(--accent);
 }
 
+/* ── Meta community encounters section ──────────────────────────────── */
+.meta-community-section {
+  flex-shrink: 0;
+  overflow-y: auto;
+  max-height: 280px;
+}
+.meta-section-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 0 12px;
+}
+.meta-section-header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 12px 16px 8px;
+}
+.meta-section-title {
+  font-weight: 700;
+  font-size: .95rem;
+  color: var(--text);
+}
+.meta-section-subtitle {
+  font-size: .78rem;
+  color: var(--muted);
+  flex: 1;
+}
+.meta-community-loading {
+  padding: 12px 16px;
+  color: var(--muted);
+  font-size: .84rem;
+}
+.meta-community-list {
+  padding: 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.community-archetype-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.community-arch-name {
+  font-size: .84rem;
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.community-arch-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  grid-column: 1 / -1;
+}
+.community-arch-bar {
+  flex: 1;
+  height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.community-arch-bar-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width .3s;
+}
+.community-arch-stats {
+  font-size: .76rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.community-arch-winrate {
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--text);
+  min-width: 36px;
+  text-align: right;
+}
+
 /* ── New deck modal ─────────────────────────────────────────────────── */
 .new-deck-modal {
   position: fixed;

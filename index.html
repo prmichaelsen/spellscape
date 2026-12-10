@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=e1b862e0" />
+  <link rel="stylesheet" href="styles.css?v=25def644" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -940,6 +940,16 @@
       </div>
       <div class="meta-loading" id="metaLoading">Loading meta decklists...</div>
       <div class="meta-grid" id="metaGrid" hidden></div>
+      <!-- Community archetype encounter stats -->
+      <div class="meta-community-section" id="metaCommunitySection" hidden>
+        <div class="meta-section-divider"></div>
+        <div class="meta-section-header">
+          <span class="meta-section-title">Community Encounters</span>
+          <span class="meta-section-subtitle" id="metaCommunitySubtitle"></span>
+        </div>
+        <div class="meta-community-loading" id="metaCommunityLoading">Loading...</div>
+        <div class="meta-community-list" id="metaCommunityList" hidden></div>
+      </div>
     </div>
   </div>
 
@@ -1381,7 +1391,7 @@
   </div>
 
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=c0f4ffbd"></script>
+  <script src="app.js?v=5403c042"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>

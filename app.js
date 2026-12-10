@@ -8209,6 +8209,84 @@ async function loadMetaDecklists() {
   }
 }
 
+// ── Community encounter archetype stats ───────────────────────────────────────
+
+let _communityArchetypesLoaded = false;
+
+async function loadCommunityArchetypes() {
+  const section  = document.getElementById('metaCommunitySection');
+  const loading  = document.getElementById('metaCommunityLoading');
+  const listEl   = document.getElementById('metaCommunityList');
+  const subtitle = document.getElementById('metaCommunitySubtitle');
+  if (!section) return;
+
+  loading.hidden = false;
+  listEl.hidden  = true;
+  section.hidden = false;
+
+  try {
+    const result = await apiCall('/api/stats/archetypes');
+    if (!result.ok) throw new Error(result.error || 'API error');
+    const data = result.data;
+    loading.hidden = true;
+
+    if (!data.archetypes || data.archetypes.length === 0) {
+      loading.textContent = 'No community encounter data yet.';
+      loading.hidden = false;
+      return;
+    }
+
+    subtitle.textContent = `${data.total_games} recorded game${data.total_games === 1 ? '' : 's'}`;
+    renderCommunityArchetypes(data.archetypes);
+    listEl.hidden = false;
+    _communityArchetypesLoaded = true;
+  } catch (err) {
+    loading.textContent = 'Could not load community stats.';
+    loading.hidden = false;
+  }
+}
+
+function renderCommunityArchetypes(archetypes) {
+  const listEl = document.getElementById('metaCommunityList');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+
+  const maxGames = archetypes[0]?.games ?? 1;
+
+  for (const a of archetypes) {
+    const row = document.createElement('div');
+    row.className = 'community-archetype-row';
+
+    // Top line: name + win rate
+    const name = document.createElement('span');
+    name.className = 'community-arch-name';
+    name.textContent = a.archetype;
+
+    const winrate = document.createElement('span');
+    winrate.className = 'community-arch-winrate';
+    winrate.textContent = `${a.win_rate}%`;
+
+    // Bottom line: bar + game count
+    const barWrap = document.createElement('div');
+    barWrap.className = 'community-arch-bar-wrap';
+
+    const bar = document.createElement('div');
+    bar.className = 'community-arch-bar';
+    const fill = document.createElement('div');
+    fill.className = 'community-arch-bar-fill';
+    fill.style.width = `${Math.round((a.games / maxGames) * 100)}%`;
+    bar.appendChild(fill);
+
+    const stats = document.createElement('span');
+    stats.className = 'community-arch-stats';
+    stats.textContent = `${a.games}g · ${a.wins}W-${a.losses}L-${a.draws}D`;
+
+    barWrap.append(bar, stats);
+    row.append(name, winrate, barWrap);
+    listEl.appendChild(row);
+  }
+}
+
 function openMetaPanel() {
   const overlay = document.getElementById('metaOverlay');
   const btn     = document.getElementById('metaBtn');
@@ -8218,6 +8296,7 @@ function openMetaPanel() {
   if (btn) btn.classList.add('active');
   _modalStore.openModal();
   if (!_metaLoaded) loadMetaDecklists();
+  if (!_communityArchetypesLoaded) loadCommunityArchetypes();
 }
 
 function closeMetaPanel() {
