@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=25def644" />
+  <link rel="stylesheet" href="styles.css?v=d8f08cc4" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -1114,6 +1114,44 @@
     </div>
   </div>
 
+  <!-- P9: AI Deck Coach modal -->
+  <div class="coach-modal" id="coachModal" hidden
+       role="dialog" aria-modal="true" aria-labelledby="coachModalTitle">
+    <div class="gen-deck-sheet">
+      <div class="gen-deck-header">
+        <span class="gen-deck-title" id="coachModalTitle">AI Deck Coach</span>
+        <button class="bmc-close" id="coachClose" aria-label="Close deck coach">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="gen-deck-body" id="coachInputArea">
+        <p class="coach-intro">
+          Coach analyzes your match history and suggests deck improvements
+          for your hardest matchups. Requires 3+ recorded games.
+        </p>
+        <div id="coachStatus" class="gen-deck-status" hidden></div>
+      </div>
+      <div class="coach-results" id="coachResults" hidden>
+        <div class="coach-summary" id="coachSummary"></div>
+        <div class="coach-matchups" id="coachMatchups"></div>
+        <div class="coach-tips" id="coachTips"></div>
+        <button class="btn-ghost sb-guide-reset-btn" id="coachResetBtn" type="button">
+          Ask again
+        </button>
+      </div>
+      <div class="gen-deck-footer" id="coachFooter">
+        <button class="btn-ghost" id="coachCancel" type="button">Cancel</button>
+        <button class="btn-primary" id="coachSubmit" type="button">Get coaching</button>
+      </div>
+    </div>
+  </div>
+
   <!-- P8: Share deck modal -->
   <div class="share-deck-modal" id="shareDeckModal" hidden
        role="dialog" aria-modal="true" aria-labelledby="shareDeckModalTitle">
@@ -1283,6 +1321,18 @@
           </svg>
           Log
         </button>
+        <button class="btn-ghost history-coach-btn" id="historyCoachBtn"
+                title="AI deck coach">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+          Coach
+        </button>
       </div>
       <div class="history-matchups-row" id="historyMatchupsRow" hidden></div>
       <div class="history-perf-row" id="historyPerfRow" hidden></div>
@@ -1391,7 +1441,7 @@
   </div>
 
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=5403c042"></script>
+  <script src="app.js?v=a525e0b6"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>

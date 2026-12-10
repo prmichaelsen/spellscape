@@ -9122,6 +9122,183 @@ function initUpgradePath() {
 
 document.addEventListener('DOMContentLoaded', initApp);
 
+// ── AI Deck Coach ─────────────────────────────────────────────────────────────
+//
+// Triggered from the history panel toolbar ("Coach" button).
+// Sends saved deck ID + format to POST /api/ai/coach and renders
+// matchup-specific advice in the coach modal.
+// Gate: PHASE >= 9 and user signed in and deck is saved to cloud.
+
+function initDeckCoach() {
+  const coachModal  = document.getElementById('coachModal');
+  const coachClose  = document.getElementById('coachClose');
+  const coachCancel = document.getElementById('coachCancel');
+  const coachSubmit = document.getElementById('coachSubmit');
+  const coachStatus = document.getElementById('coachStatus');
+  const coachInputArea = document.getElementById('coachInputArea');
+  const coachResults   = document.getElementById('coachResults');
+  const coachSummaryEl = document.getElementById('coachSummary');
+  const coachMatchups  = document.getElementById('coachMatchups');
+  const coachTipsEl    = document.getElementById('coachTips');
+  const coachResetBtn  = document.getElementById('coachResetBtn');
+  const coachFooter    = document.getElementById('coachFooter');
+
+  if (!coachModal || !coachSubmit) return;
+
+  let _trigger = null;
+  let _coachDeckId = null;
+
+  function openCoachModal(deckId) {
+    _coachDeckId = deckId;
+    _trigger = document.activeElement;
+    _resetCoachToInput();
+    _modalStore.openModal('coachModal', () => { coachSubmit.focus(); });
+  }
+
+  function closeCoachModal() {
+    _modalStore.closeModal();
+    if (_trigger && _trigger.isConnected) { _trigger.focus(); _trigger = null; }
+  }
+
+  function _resetCoachToInput() {
+    coachStatus.hidden = true;
+    coachStatus.className = 'gen-deck-status';
+    coachStatus.textContent = '';
+    coachResults.hidden = true;
+    coachInputArea.hidden = false;
+    if (coachFooter) coachFooter.hidden = false;
+    coachSubmit.disabled = false;
+    coachSubmit.textContent = 'Get coaching';
+  }
+
+  function _showCoachResults(data) {
+    // Summary
+    coachSummaryEl.textContent = data.summary ?? '';
+
+    // Matchup advice
+    coachMatchups.innerHTML = '';
+    for (const m of (data.matchup_advice ?? [])) {
+      const row = document.createElement('div');
+      row.className = 'coach-matchup-row';
+
+      const hdr = document.createElement('div');
+      hdr.className = 'coach-matchup-header';
+
+      const name = document.createElement('div');
+      name.className = 'coach-matchup-name';
+      name.textContent = m.opponent ?? 'Unknown';
+
+      const badge = document.createElement('span');
+      badge.className = 'coach-matchup-badge';
+      const a = String(m.assessment ?? '').toLowerCase();
+      if (a === 'favorable')   badge.classList.add('coach-badge-favorable');
+      else if (a === 'unfavorable') badge.classList.add('coach-badge-unfavorable');
+      else                     badge.classList.add('coach-badge-even');
+      badge.textContent = a.charAt(0).toUpperCase() + a.slice(1) || 'Even';
+
+      const wr = document.createElement('span');
+      wr.className = 'coach-matchup-wr';
+      wr.textContent = typeof m.win_rate === 'number' ? `${m.win_rate}% WR` : '';
+
+      hdr.append(name, badge, wr);
+
+      const tipsEl = document.createElement('div');
+      tipsEl.className = 'coach-matchup-tips';
+      for (const tip of (m.suggestions ?? [])) {
+        const t = document.createElement('div');
+        t.className = 'coach-matchup-tip';
+        t.textContent = tip;
+        tipsEl.appendChild(t);
+      }
+
+      row.append(hdr, tipsEl);
+      coachMatchups.appendChild(row);
+    }
+
+    // General tips
+    coachTipsEl.innerHTML = '';
+    if (data.general_tips && data.general_tips.length > 0) {
+      const title = document.createElement('div');
+      title.className = 'coach-tips-title';
+      title.textContent = 'General tips';
+      coachTipsEl.appendChild(title);
+      for (const tip of data.general_tips) {
+        const t = document.createElement('div');
+        t.className = 'coach-general-tip';
+        t.textContent = tip;
+        coachTipsEl.appendChild(t);
+      }
+    }
+
+    coachInputArea.hidden = true;
+    if (coachFooter) coachFooter.hidden = true;
+    coachResults.hidden = false;
+  }
+
+  async function runCoach() {
+    if (!_coachDeckId) {
+      coachStatus.textContent = 'No saved deck — save a deck first.';
+      coachStatus.className = 'gen-deck-status error';
+      coachStatus.hidden = false;
+      return;
+    }
+
+    const format = document.getElementById('formatSelect')?.value ?? '';
+
+    coachSubmit.disabled = true;
+    coachSubmit.textContent = 'Analyzing…';
+    coachStatus.textContent = 'Fetching your match history and analyzing…';
+    coachStatus.className = 'gen-deck-status info';
+    coachStatus.hidden = false;
+
+    try {
+      const r = await apiCall('/api/ai/coach', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deck_id: _coachDeckId, format }),
+      });
+      const data = await r.json();
+
+      if (!r.ok) {
+        const msg = data?.error ?? `Error ${r.status}`;
+        coachStatus.textContent = msg;
+        coachStatus.className = 'gen-deck-status error';
+        coachStatus.hidden = false;
+        coachSubmit.disabled = false;
+        coachSubmit.textContent = 'Get coaching';
+        return;
+      }
+
+      _showCoachResults(data);
+    } catch (err) {
+      coachStatus.textContent = 'Network error — try again.';
+      coachStatus.className = 'gen-deck-status error';
+      coachStatus.hidden = false;
+      coachSubmit.disabled = false;
+      coachSubmit.textContent = 'Get coaching';
+    }
+  }
+
+  if (coachClose)  coachClose.addEventListener('click', closeCoachModal);
+  if (coachCancel) coachCancel.addEventListener('click', closeCoachModal);
+  coachModal.addEventListener('click', e => { if (e.target === coachModal) closeCoachModal(); });
+  coachSubmit.addEventListener('click', runCoach);
+  if (coachResetBtn) coachResetBtn.addEventListener('click', _resetCoachToInput);
+
+  // Wire up keyboard Escape
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !coachModal.hidden) closeCoachModal();
+  });
+
+  // Expose open function for the history panel button
+  window._openDeckCoach = openCoachModal;
+}
+
+// Initialize coach on DOMContentLoaded (after initP9 runs the allowed check)
+document.addEventListener('DOMContentLoaded', () => {
+  if (PHASE >= 9) initDeckCoach();
+});
+
 // ── Deck Version History — Phase 1 ───────────────────────────────────────────
 
 (function initDeckHistory() {
@@ -10185,6 +10362,21 @@ document.addEventListener('DOMContentLoaded', () => {
         _loadAndShowLog(deckId);
       } else {
         row.hidden = true;
+      }
+    });
+  }
+});
+
+// Wire up Coach button
+document.addEventListener('DOMContentLoaded', () => {
+  const coachBtn = document.getElementById('historyCoachBtn');
+  if (coachBtn) {
+    coachBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const deckId = document.getElementById('historyPanel')?.dataset.deckId ?? null;
+      if (!deckId) return;
+      if (typeof window._openDeckCoach === 'function') {
+        window._openDeckCoach(deckId);
       }
     });
   }

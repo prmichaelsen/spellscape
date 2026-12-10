@@ -5510,3 +5510,133 @@ html.phase-9 .p9-feature { display: initial; }
   font-size: .75rem;
   white-space: nowrap;
 }
+
+/* ── AI Deck Coach modal ────────────────────────────────────────────────── */
+.coach-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 420;
+}
+@media (min-width: 640px) {
+  .coach-modal { align-items: center; }
+}
+.coach-intro {
+  color: var(--muted);
+  font-size: .875rem;
+  line-height: 1.5;
+  margin: 0 0 .5rem;
+}
+.coach-results {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  padding: .75rem 1rem 0;
+  overflow-y: auto;
+  max-height: 60vh;
+}
+.coach-summary {
+  font-size: .9rem;
+  line-height: 1.6;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-left: 3px solid var(--accent);
+  padding: .5rem .75rem;
+  border-radius: 4px;
+}
+.coach-matchups {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+.coach-matchup-row {
+  background: var(--surface-2, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: .5rem .75rem;
+}
+.coach-matchup-header {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .35rem;
+}
+.coach-matchup-name {
+  font-weight: 600;
+  font-size: .875rem;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.coach-matchup-badge {
+  font-size: .7rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.coach-badge-favorable {
+  background: color-mix(in srgb, #22c55e 15%, transparent);
+  color: #22c55e;
+}
+.coach-badge-unfavorable {
+  background: color-mix(in srgb, #ef4444 15%, transparent);
+  color: #ef4444;
+}
+.coach-badge-even {
+  background: color-mix(in srgb, var(--muted) 15%, transparent);
+  color: var(--muted);
+}
+.coach-matchup-wr {
+  font-size: .75rem;
+  color: var(--muted);
+}
+.coach-matchup-tips {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+}
+.coach-matchup-tip {
+  font-size: .8rem;
+  color: var(--fg);
+  padding-left: .75rem;
+  position: relative;
+  line-height: 1.4;
+}
+.coach-matchup-tip::before {
+  content: '•';
+  position: absolute;
+  left: 0;
+  color: var(--accent);
+}
+.coach-tips {
+  border-top: 1px solid var(--border);
+  padding-top: .5rem;
+}
+.coach-tips-title {
+  font-size: .75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--muted);
+  margin-bottom: .35rem;
+}
+.coach-general-tip {
+  font-size: .8rem;
+  color: var(--fg);
+  padding-left: .75rem;
+  position: relative;
+  line-height: 1.4;
+  margin-bottom: .2rem;
+}
+.coach-general-tip::before {
+  content: '•';
+  position: absolute;
+  left: 0;
+  color: var(--accent);
+}
