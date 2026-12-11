@@ -4278,6 +4278,7 @@ body.modal-open {
   #metaBtn         { display: none !important; }
   #settingsWrapper { display: none !important; }
   #searchBtn       { display: none !important; }
+  #drawHandBtn     { display: none !important; }
 }
 
 /* ── My decks modal ────────────────────────────────────────────────────────── */
