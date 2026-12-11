@@ -5640,3 +5640,105 @@ html.phase-9 .p9-feature { display: initial; }
   left: 0;
   color: var(--accent);
 }
+
+/* ── Opening Hand Simulator ─────────────────────────────────────────────── */
+.hand-sim-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.7);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 1100;
+  padding: 0;
+}
+@media (min-width: 600px) {
+  .hand-sim-modal {
+    align-items: center;
+  }
+}
+.hand-sim-inner {
+  background: var(--panel-bg, var(--bg));
+  border-radius: 16px 16px 0 0;
+  width: 100%;
+  max-width: 700px;
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  overflow: hidden;
+}
+@media (min-width: 600px) {
+  .hand-sim-inner {
+    border-radius: 12px;
+    max-height: 80vh;
+  }
+}
+.hand-sim-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .9rem 1rem .7rem;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.hand-sim-title {
+  font-size: .95rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+.hand-sim-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: .8rem .75rem .5rem;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+.hand-sim-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  justify-content: center;
+}
+.hand-card-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .2rem;
+  width: 68px;
+}
+.hand-card {
+  width: 68px;
+  height: 95px;
+  border-radius: 5px;
+  object-fit: cover;
+  display: block;
+  background: var(--card-bg, #222);
+}
+.hand-card-name {
+  font-size: .6rem;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.2;
+  max-width: 68px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hand-sim-count {
+  font-size: .78rem;
+  color: var(--muted);
+  text-align: center;
+  padding: .15rem 0 .1rem;
+}
+.hand-sim-footer {
+  display: flex;
+  gap: .5rem;
+  padding: .75rem 1rem;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.hand-sim-footer .btn-primary,
+.hand-sim-footer .btn-ghost {
+  flex: 1;
+}

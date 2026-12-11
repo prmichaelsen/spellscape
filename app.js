@@ -3,7 +3,7 @@
 // ── Phase detection ──────────────────────────────────────────────────────────
 // ?p=N enables all features from P0 through PN.
 // No parameter → P0 (public default). One constant to raise the default later.
-const DEFAULT_PHASE = 8;
+const DEFAULT_PHASE = 9;
 const PHASE = (() => {
   try {
     const raw = new URLSearchParams(location.search).get('p');
@@ -9297,6 +9297,124 @@ function initDeckCoach() {
 // Initialize coach on DOMContentLoaded (after initP9 runs the allowed check)
 document.addEventListener('DOMContentLoaded', () => {
   if (PHASE >= 9) initDeckCoach();
+});
+
+// ── P9: Opening Hand Simulator ───────────────────────────────────────────────
+
+/**
+ * Draw a random opening hand from the deck entries.
+ * Returns an array of card names (may contain duplicates for multi-copies).
+ * Uses Fisher-Yates shuffle for a fair draw.
+ */
+function drawOpeningHand(entries, handSize) {
+  const deck = [];
+  for (const entry of entries) {
+    for (let i = 0; i < entry.qty; i++) deck.push(entry.name);
+  }
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck.slice(0, Math.min(handSize, deck.length));
+}
+
+function renderHandSim(hand, mulliganCount) {
+  const grid = document.getElementById('handSimCards');
+  if (!grid) return;
+  grid.innerHTML = '';
+
+  if (hand.length === 0) {
+    const empty = document.createElement('p');
+    empty.style.color = 'var(--muted)';
+    empty.style.textAlign = 'center';
+    empty.textContent = 'No deck loaded. Paste a decklist first.';
+    grid.appendChild(empty);
+    return;
+  }
+
+  for (const name of hand) {
+    const card = _liveCardMap?.get(name.toLowerCase());
+    const wrap = document.createElement('div');
+    wrap.className = 'hand-card-wrap';
+
+    const img = document.createElement('img');
+    img.className = 'hand-card';
+    img.alt = name;
+    if (card?.image_uris?.small) {
+      img.src = card.image_uris.small;
+    } else if (card?.card_faces?.[0]?.image_uris?.small) {
+      img.src = card.card_faces[0].image_uris.small;
+    }
+
+    const label = document.createElement('div');
+    label.className = 'hand-card-name';
+    label.textContent = name;
+
+    wrap.append(img, label);
+    grid.appendChild(wrap);
+  }
+
+  const countEl = document.getElementById('handSimCount');
+  if (countEl) {
+    const totalDeck = (_lastMainEntries || []).reduce((s, e) => s + e.qty, 0);
+    const remaining = Math.max(0, totalDeck - hand.length);
+    countEl.textContent = `${remaining} card${remaining !== 1 ? 's' : ''} remaining in library`;
+  }
+}
+
+function initHandSim() {
+  const btn   = document.getElementById('drawHandBtn');
+  const modal = document.getElementById('handSimModal');
+  if (!btn || !modal) return;
+
+  let _mulliganCount = 0;
+
+  function openHandSim() {
+    _mulliganCount = 0;
+    drawAndRender(7);
+    modal.hidden = false;
+  }
+
+  function closeHandSim() {
+    modal.hidden = true;
+  }
+
+  function doMulligan() {
+    _mulliganCount++;
+    const size = Math.max(0, 7 - _mulliganCount);
+    drawAndRender(size);
+  }
+
+  function drawAndRender(size) {
+    const entries = _lastMainEntries || [];
+    const hand = drawOpeningHand(entries, size);
+    renderHandSim(hand, _mulliganCount);
+
+    const title = document.getElementById('handSimTitle');
+    if (title) {
+      title.textContent = _mulliganCount === 0
+        ? 'Opening Hand'
+        : `Mulligan ${_mulliganCount} · ${hand.length} card${hand.length !== 1 ? 's' : ''}`;
+    }
+    const mulliBtn = document.getElementById('handMulliganBtn');
+    if (mulliBtn) {
+      mulliBtn.disabled = size <= 0;
+    }
+  }
+
+  btn.addEventListener('click', openHandSim);
+  document.getElementById('handSimClose')?.addEventListener('click', closeHandSim);
+  document.getElementById('handKeepBtn')?.addEventListener('click', closeHandSim);
+  document.getElementById('handMulliganBtn')?.addEventListener('click', doMulligan);
+  document.getElementById('handNewGameBtn')?.addEventListener('click', openHandSim);
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !modal.hidden) closeHandSim();
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (PHASE >= 9) initHandSim();
 });
 
 // ── Deck Version History — Phase 1 ───────────────────────────────────────────
