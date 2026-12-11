@@ -1,6 +1,10 @@
 """
-Regression guard: at DEFAULT_PHASE (P8), no P9/P10 UI should be visible
+Regression guard: at DEFAULT_PHASE (P9), no P10 UI should be visible
 and no request to /api/ai/* should be made on page load.
+
+P9 features (AI search bar, meta panel, hand simulator, etc.) ARE
+visible at DEFAULT_PHASE=9 — that is intentional since 2026-12-11.
+Only P10+ elements should be hidden.
 
 Run with:
   /mnt/ext/reflection/.venv/bin/python -I -m pytest tests/test_phase_gate.py -v
@@ -37,8 +41,12 @@ def base_url():
     server.shutdown()
 
 
-def test_no_p9_p10_visible_at_default_phase(base_url):
-    """At DEFAULT_PHASE (no ?p= param), no .p9-feature or .p10-feature is visible."""
+def test_no_p10_visible_at_default_phase(base_url):
+    """At DEFAULT_PHASE=9 (no ?p= param), no .p10-feature is visible.
+
+    P9 features are intentionally visible at DEFAULT_PHASE=9 (since
+    2026-12-11). This test now only guards against P10 regressions.
+    """
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 375, "height": 812})
@@ -47,7 +55,7 @@ def test_no_p9_p10_visible_at_default_phase(base_url):
         result = page.evaluate("""
         () => {
             const visible = [];
-            for (const sel of ['.p9-feature', '.p10-feature']) {
+            for (const sel of ['.p10-feature']) {
                 for (const el of document.querySelectorAll(sel)) {
                     // Check visibility: not hidden, not display:none, in viewport
                     if (!el.hidden && el.offsetParent !== null) {
@@ -63,7 +71,7 @@ def test_no_p9_p10_visible_at_default_phase(base_url):
         }
         """)
         assert result == [], (
-            f"Found visible P9/P10 elements at default phase (no ?p= param): {result}"
+            f"Found visible P10 elements at default phase (no ?p= param): {result}"
         )
         browser.close()
 
