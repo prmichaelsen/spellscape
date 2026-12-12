@@ -8399,6 +8399,15 @@ function initMoreMenu() {
     }
   ));
 
+  panel.appendChild(_makeItem('My stats',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+    () => {
+      _morePopover.close();
+      const btn = document.getElementById('myStatsBtn');
+      if (btn) btn.click();
+    }
+  ));
+
   panel.appendChild(_makeItem('Settings',
     '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
     () => {
@@ -9424,6 +9433,169 @@ function initHandSim() {
 
 document.addEventListener('DOMContentLoaded', () => {
   if (PHASE >= 9) initHandSim();
+});
+
+// ── P9: Personal Stats — W/L/D across all decks ───────────────────────────────
+
+function initMyStats() {
+  const btn     = document.getElementById('myStatsBtn');
+  const modal   = document.getElementById('myStatsModal');
+  const closeEl = document.getElementById('myStatsClose');
+  if (!btn || !modal) return;
+
+  let _loaded = false;
+
+  function openMyStats() {
+    modal.hidden = false;
+    if (!_loaded) {
+      _loaded = true;
+      loadMyStats();
+    }
+  }
+
+  function closeMyStats() {
+    modal.hidden = true;
+  }
+
+  btn.addEventListener('click', openMyStats);
+  if (closeEl) closeEl.addEventListener('click', closeMyStats);
+  modal.addEventListener('click', e => {
+    if (e.target === modal) closeMyStats();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !modal.hidden) closeMyStats();
+  });
+
+  // Allow external reload (e.g. after recording a game)
+  window._reloadMyStats = () => { _loaded = false; };
+}
+
+async function loadMyStats() {
+  const loadingEl = document.getElementById('myStatsLoading');
+  const contentEl = document.getElementById('myStatsContent');
+  const emptyEl   = document.getElementById('myStatsEmpty');
+
+  if (loadingEl) loadingEl.hidden = false;
+  if (contentEl) contentEl.hidden = true;
+  if (emptyEl)   emptyEl.hidden   = true;
+
+  if (!_p8User) {
+    if (loadingEl) loadingEl.hidden = true;
+    if (emptyEl) {
+      emptyEl.textContent = 'Sign in to see your personal stats.';
+      emptyEl.hidden = false;
+    }
+    return;
+  }
+
+  const r = await apiCall('/api/stats/personal');
+  if (loadingEl) loadingEl.hidden = true;
+
+  if (!r.ok) {
+    if (emptyEl) {
+      emptyEl.textContent = r.data?.error || 'Could not load stats right now.';
+      emptyEl.hidden = false;
+    }
+    return;
+  }
+
+  const data = r.data;
+  if (!data || data.games === 0) {
+    if (emptyEl) {
+      emptyEl.textContent =
+        'No games recorded yet. Record your first match from the deck history panel.';
+      emptyEl.hidden = false;
+    }
+    return;
+  }
+
+  renderMyStats(data);
+  if (contentEl) contentEl.hidden = false;
+}
+
+function renderMyStats(data) {
+  // ── Overview chips ──────────────────────────────────────────────────────────
+  const overviewEl = document.getElementById('myStatsOverview');
+  if (overviewEl) {
+    overviewEl.innerHTML = '';
+    const chips = [
+      { label: 'Games',  value: data.games,    cls: '' },
+      { label: 'Wins',   value: data.wins,     cls: 'my-stats-chip--win' },
+      { label: 'Losses', value: data.losses,   cls: 'my-stats-chip--loss' },
+      { label: 'Draws',  value: data.draws,    cls: 'my-stats-chip--draw' },
+      { label: 'Win %',  value: data.win_rate + '%', cls: '' },
+    ];
+    for (const c of chips) {
+      const chip = document.createElement('div');
+      chip.className = 'my-stats-chip' + (c.cls ? ' ' + c.cls : '');
+      chip.innerHTML =
+        `<span class="my-stats-chip-value">${c.value}</span>` +
+        `<span class="my-stats-chip-label">${c.label}</span>`;
+      overviewEl.appendChild(chip);
+    }
+  }
+
+  // ── Per-deck rows ──────────────────────────────────────────────────────────
+  const deckListEl = document.getElementById('myStatsDeckList');
+  if (deckListEl) {
+    deckListEl.innerHTML = '';
+    if (data.decks && data.decks.length > 0) {
+      for (const d of data.decks) {
+        const row = document.createElement('div');
+        row.className = 'my-stats-deck-row';
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'my-stats-deck-name';
+        nameSpan.textContent = d.deck_name;
+        const wldSpan = document.createElement('span');
+        wldSpan.className = 'my-stats-deck-wld';
+        wldSpan.textContent = `${d.wins}W ${d.losses}L ${d.draws}D`;
+        const wrSpan = document.createElement('span');
+        wrSpan.className = 'my-stats-deck-wr';
+        wrSpan.textContent = `${d.win_rate}%`;
+        row.appendChild(nameSpan);
+        row.appendChild(wldSpan);
+        row.appendChild(wrSpan);
+        deckListEl.appendChild(row);
+      }
+    } else {
+      deckListEl.textContent = 'No deck data.';
+    }
+    const deckSection = document.getElementById('myStatsDeckSection');
+    if (deckSection) deckSection.hidden = !data.decks?.length;
+  }
+
+  // ── Recent games ──────────────────────────────────────────────────────────
+  const recentListEl = document.getElementById('myStatsRecentList');
+  if (recentListEl) {
+    recentListEl.innerHTML = '';
+    if (data.recent && data.recent.length > 0) {
+      for (const g of data.recent) {
+        const row = document.createElement('div');
+        row.className = 'my-stats-recent-row';
+        const badge = document.createElement('span');
+        badge.className = `my-stats-outcome-badge my-stats-outcome-badge--${g.outcome}`;
+        badge.textContent = g.outcome.charAt(0).toUpperCase() + g.outcome.slice(1);
+        const deckSpan = document.createElement('span');
+        deckSpan.className = 'my-stats-recent-deck';
+        deckSpan.textContent = g.deck_name;
+        const oppSpan = document.createElement('span');
+        oppSpan.className = 'my-stats-recent-opp';
+        oppSpan.textContent = g.opponent_archetype || '';
+        row.appendChild(badge);
+        row.appendChild(deckSpan);
+        row.appendChild(oppSpan);
+        recentListEl.appendChild(row);
+      }
+    } else {
+      recentListEl.textContent = 'No recent games.';
+    }
+    const recentSection = document.getElementById('myStatsRecentSection');
+    if (recentSection) recentSection.hidden = !data.recent?.length;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (PHASE >= 9) initMyStats();
 });
 
 // ── Deck Version History — Phase 1 ───────────────────────────────────────────

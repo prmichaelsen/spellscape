@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=85f4ce3f" />
+  <link rel="stylesheet" href="styles.css?v=c1e048d3" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -131,6 +131,17 @@
           <line x1="4" y1="20" x2="21" y2="3"/>
           <polyline points="21 16 21 21 16 21"/>
           <line x1="15" y1="15" x2="21" y2="21"/>
+        </svg>
+      </button>
+      <!-- P9: personal stats button (shown when signed in) -->
+      <button class="btn-icon p9-feature" id="myStatsBtn" hidden
+              title="My stats" aria-label="My stats">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+          <circle cx="12" cy="7" r="4"/>
         </svg>
       </button>
       <!-- Mobile-only: More overflow menu button -->
@@ -1481,8 +1492,45 @@
     </div>
   </div>
 
+  <!-- Personal Stats modal (p9-feature; shows W/L/D across all decks) -->
+  <div class="my-stats-modal" id="myStatsModal" hidden
+       role="dialog" aria-modal="true" aria-labelledby="myStatsTitle">
+    <div class="my-stats-inner">
+      <div class="my-stats-header">
+        <span class="my-stats-title" id="myStatsTitle">My Stats</span>
+        <button class="btn-icon" id="myStatsClose" aria-label="Close stats">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="my-stats-body">
+        <div class="my-stats-loading" id="myStatsLoading">Loading…</div>
+        <div class="my-stats-content" id="myStatsContent" hidden>
+          <div class="my-stats-overview" id="myStatsOverview"></div>
+          <div class="my-stats-decks-section" id="myStatsDeckSection">
+            <div class="my-stats-section-title">By deck</div>
+            <div class="my-stats-deck-list" id="myStatsDeckList"></div>
+          </div>
+          <div class="my-stats-recent-section" id="myStatsRecentSection">
+            <div class="my-stats-section-title">Recent games</div>
+            <div class="my-stats-recent-list" id="myStatsRecentList"></div>
+          </div>
+        </div>
+        <div class="my-stats-empty" id="myStatsEmpty" hidden>
+          No games recorded yet. Record your first match from the
+          deck history panel.
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=a2572d1a"></script>
+  <script src="app.js?v=0fafd6d1"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>

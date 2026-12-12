@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'spellscape-v8444df90';
+const CACHE_NAME = 'spellscape-v08eff0a8';
 
 // App shell files to cache on install
 const SHELL = [

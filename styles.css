@@ -5743,3 +5743,172 @@ html.phase-9 .p9-feature { display: initial; }
 .hand-sim-footer .btn-ghost {
   flex: 1;
 }
+
+/* ── Personal Stats modal ───────────────────────────────────────────────────── */
+.my-stats-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  background: rgba(0,0,0,.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.my-stats-modal[hidden] { display: none; }
+.my-stats-inner {
+  background: var(--surface);
+  border-radius: 1rem 1rem 0 0;
+  width: 100%;
+  max-width: 600px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+@media (min-width: 600px) {
+  .my-stats-modal {
+    align-items: center;
+  }
+  .my-stats-inner {
+    border-radius: 1rem;
+    max-height: 80vh;
+  }
+}
+.my-stats-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .75rem 1rem .75rem 1.1rem;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.my-stats-title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.my-stats-body {
+  overflow-y: auto;
+  flex: 1;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.my-stats-loading {
+  color: var(--muted);
+  font-size: .88rem;
+  text-align: center;
+  padding: 2rem 0;
+}
+.my-stats-empty {
+  color: var(--muted);
+  font-size: .88rem;
+  text-align: center;
+  padding: 2rem 0;
+  line-height: 1.5;
+}
+/* Overview row: W / L / D / Win% chips */
+.my-stats-overview {
+  display: flex;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+.my-stats-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--surface-raised, #2a2a2a);
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  padding: .5rem .85rem;
+  min-width: 60px;
+  flex: 1;
+}
+.my-stats-chip-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.my-stats-chip-label {
+  font-size: .68rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  margin-top: .15rem;
+}
+.my-stats-chip--win  .my-stats-chip-value { color: #4caf50; }
+.my-stats-chip--loss .my-stats-chip-value { color: #e57373; }
+.my-stats-chip--draw .my-stats-chip-value { color: var(--muted); }
+/* Section titles */
+.my-stats-section-title {
+  font-size: .78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted);
+  margin-bottom: .5rem;
+}
+/* Per-deck rows */
+.my-stats-deck-row {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.my-stats-deck-row:last-child { border-bottom: none; }
+.my-stats-deck-name {
+  flex: 1;
+  font-size: .88rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.my-stats-deck-wld {
+  font-size: .78rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.my-stats-deck-wr {
+  font-size: .78rem;
+  font-weight: 600;
+  min-width: 36px;
+  text-align: right;
+}
+/* Recent game rows */
+.my-stats-recent-row {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .4rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.my-stats-recent-row:last-child { border-bottom: none; }
+.my-stats-outcome-badge {
+  font-size: .7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  border-radius: .25rem;
+  padding: .15rem .4rem;
+  min-width: 32px;
+  text-align: center;
+}
+.my-stats-outcome-badge--win  { background: rgba(76,175,80,.18); color: #4caf50; }
+.my-stats-outcome-badge--loss { background: rgba(229,115,115,.18); color: #e57373; }
+.my-stats-outcome-badge--draw { background: rgba(128,128,128,.18); color: var(--muted); }
+.my-stats-recent-deck {
+  font-size: .82rem;
+  font-weight: 500;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.my-stats-recent-opp {
+  font-size: .75rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 120px;
+}
