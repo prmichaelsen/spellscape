@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=c1e048d3" />
+  <link rel="stylesheet" href="styles.css?v=147498b2" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -1529,8 +1529,41 @@
     </div>
   </div>
 
+  <!-- Draw Odds modal (p9-feature; shows hypergeometric land probabilities) -->
+  <div class="draw-odds-modal" id="drawOddsModal" hidden
+       role="dialog" aria-modal="true" aria-labelledby="drawOddsTitle">
+    <div class="draw-odds-inner">
+      <div class="draw-odds-header">
+        <span class="draw-odds-title" id="drawOddsTitle">Draw Odds</span>
+        <button class="btn-icon" id="drawOddsClose" aria-label="Close draw odds">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="draw-odds-body">
+        <div class="draw-odds-empty" id="drawOddsEmpty" hidden>
+          No deck loaded. Paste a decklist first.
+        </div>
+        <div class="draw-odds-content" id="drawOddsContent" hidden>
+          <div class="draw-odds-summary" id="drawOddsSummary"></div>
+          <div class="draw-odds-section-title">Opening hand (7 cards)</div>
+          <div class="draw-odds-table" id="drawOddsTable"></div>
+          <div class="draw-odds-keepable" id="drawOddsKeepable"></div>
+          <div class="draw-odds-section-title">Expected lands by turn</div>
+          <div class="draw-odds-turns" id="drawOddsTurns"></div>
+          <div class="draw-odds-tip" id="drawOddsTip" hidden></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=0fafd6d1"></script>
+  <script src="app.js?v=dc3e65fa"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>

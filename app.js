@@ -8408,6 +8408,14 @@ function initMoreMenu() {
     }
   ));
 
+  panel.appendChild(_makeItem('Draw odds',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>',
+    () => {
+      _morePopover.close();
+      if (window._openDrawOdds) window._openDrawOdds();
+    }
+  ));
+
   panel.appendChild(_makeItem('Settings',
     '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
     () => {
@@ -9596,6 +9604,193 @@ function renderMyStats(data) {
 
 document.addEventListener('DOMContentLoaded', () => {
   if (PHASE >= 9) initMyStats();
+});
+
+// ── P9: Draw Odds — hypergeometric land probability analysis ──────────────────
+
+// Exact hypergeometric PMF: P(drawing exactly k lands in hand of size n)
+// N = deck size, K = land count, n = hand size, k = target land count
+function _hypergeomPMF(N, K, n, k) {
+  function logFact(x) {
+    if (x <= 1) return 0;
+    let s = 0;
+    for (let i = 2; i <= x; i++) s += Math.log(i);
+    return s;
+  }
+  function logBinom(a, b) {
+    if (b < 0 || b > a) return -Infinity;
+    if (b === 0 || b === a) return 0;
+    return logFact(a) - logFact(b) - logFact(a - b);
+  }
+  if (k < 0 || k > Math.min(K, n) || (n - k) > (N - K)) return 0;
+  return Math.exp(logBinom(K, k) + logBinom(N - K, n - k) - logBinom(N, n));
+}
+
+function _calcDrawOdds(entries) {
+  if (!entries || entries.length === 0) return null;
+  const totalCards = entries.reduce((s, e) => s + e.qty, 0);
+  if (totalCards === 0) return null;
+  let landCards = 0;
+  let totalCmc  = 0;
+  let nonLand   = 0;
+  for (const e of entries) {
+    const card = _liveCardMap?.get(e.name.toLowerCase());
+    if (isLand(card)) {
+      landCards += e.qty;
+    } else {
+      totalCmc += (card?.cmc ?? 0) * e.qty;
+      nonLand  += e.qty;
+    }
+  }
+  const avgCmc = nonLand > 0 ? totalCmc / nonLand : 0;
+
+  // Opening hand distribution (7 cards)
+  const handSize = 7;
+  const dist = [];
+  for (let k = 0; k <= handSize; k++) {
+    dist.push({ k, p: _hypergeomPMF(totalCards, landCards, handSize, k) });
+  }
+
+  // Keepable range: 2–5 lands in opening 7
+  const pKeepable = dist.slice(2, 6).reduce((s, d) => s + d.p, 0);
+
+  // Expected lands by turn (7 cards at turn 1, +1 per turn on the draw)
+  const turns = [1, 2, 3, 4, 5].map(t => ({
+    t,
+    expected: (handSize + t) * (landCards / totalCards),
+  }));
+
+  // Heuristic: typical land count for the deck size
+  const typicalTarget = totalCards >= 90
+    ? Math.round(totalCards * 0.38)   // Commander / 100-card
+    : Math.round(totalCards * 0.40);  // 60-card standard
+
+  return { totalCards, landCards, avgCmc, dist, pKeepable, turns, typicalTarget };
+}
+
+function initDrawOdds() {
+  const modal   = document.getElementById('drawOddsModal');
+  const closeEl = document.getElementById('drawOddsClose');
+  if (!modal) return;
+
+  function openDrawOdds() {
+    modal.hidden = false;
+    renderDrawOdds();
+  }
+  function closeDrawOdds() {
+    modal.hidden = true;
+  }
+
+  if (closeEl) closeEl.addEventListener('click', closeDrawOdds);
+  modal.addEventListener('click', e => {
+    if (e.target === modal) closeDrawOdds();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !modal.hidden) closeDrawOdds();
+  });
+
+  // Exposed for more-menu handler
+  window._openDrawOdds = openDrawOdds;
+}
+
+function renderDrawOdds() {
+  const emptyEl   = document.getElementById('drawOddsEmpty');
+  const contentEl = document.getElementById('drawOddsContent');
+  const summaryEl = document.getElementById('drawOddsSummary');
+  const tableEl   = document.getElementById('drawOddsTable');
+  const keepEl    = document.getElementById('drawOddsKeepable');
+  const turnsEl   = document.getElementById('drawOddsTurns');
+  const tipEl     = document.getElementById('drawOddsTip');
+
+  const data = _calcDrawOdds(_lastMainEntries);
+  if (!data) {
+    if (emptyEl)   emptyEl.hidden   = false;
+    if (contentEl) contentEl.hidden = true;
+    return;
+  }
+  if (emptyEl)   emptyEl.hidden   = true;
+  if (contentEl) contentEl.hidden = false;
+
+  // Summary line
+  if (summaryEl) {
+    const pct = (data.landCards / data.totalCards * 100).toFixed(0);
+    summaryEl.textContent =
+      `${data.landCards} lands in ${data.totalCards} cards (${pct}%)`;
+  }
+
+  // Distribution bar chart
+  if (tableEl) {
+    tableEl.innerHTML = '';
+    const maxP = Math.max(...data.dist.map(d => d.p), 0.001);
+    for (const { k, p } of data.dist) {
+      if (p < 0.001 && k > data.landCards) continue;
+      const isKeep = k >= 2 && k <= 5;
+
+      const row  = document.createElement('div');
+      row.className = 'draw-odds-row' + (isKeep ? ' draw-odds-row--keep' : '');
+
+      const lbl  = document.createElement('span');
+      lbl.className   = 'draw-odds-label';
+      lbl.textContent = `${k} land${k !== 1 ? 's' : ''}`;
+
+      const wrap = document.createElement('div');
+      wrap.className  = 'draw-odds-bar-wrap';
+      const fill = document.createElement('div');
+      fill.className  = 'draw-odds-bar-fill' + (isKeep ? ' draw-odds-bar-fill--keep' : '');
+      fill.style.width = `${(p / maxP * 100).toFixed(1)}%`;
+      wrap.appendChild(fill);
+
+      const pctEl = document.createElement('span');
+      pctEl.className   = 'draw-odds-pct';
+      pctEl.textContent = `${(p * 100).toFixed(1)}%`;
+
+      row.append(lbl, wrap, pctEl);
+      tableEl.appendChild(row);
+    }
+  }
+
+  // Keepable range summary
+  if (keepEl) {
+    keepEl.textContent =
+      `Keepable range (2–5 lands): ${(data.pKeepable * 100).toFixed(1)}%`;
+  }
+
+  // Expected by turn
+  if (turnsEl) {
+    turnsEl.innerHTML = '';
+    for (const { t, expected } of data.turns) {
+      const row = document.createElement('div');
+      row.className = 'draw-odds-turn-row';
+      const lbl = document.createElement('span');
+      lbl.className   = 'draw-odds-turn-label';
+      lbl.textContent = `Turn ${t}`;
+      const val = document.createElement('span');
+      val.className   = 'draw-odds-turn-val';
+      val.textContent = `${expected.toFixed(1)} expected`;
+      row.append(lbl, val);
+      turnsEl.appendChild(row);
+    }
+  }
+
+  // Tip: land count vs typical target
+  if (tipEl) {
+    const delta = data.landCards - data.typicalTarget;
+    if (Math.abs(delta) >= 2) {
+      const adj = delta > 0
+        ? `${Math.abs(delta)} more than`
+        : `${Math.abs(delta)} fewer than`;
+      tipEl.textContent =
+        `Tip: ${data.landCards} lands is ${adj} the typical ` +
+        `${data.typicalTarget} for a ${data.totalCards}-card deck.`;
+      tipEl.hidden = false;
+    } else {
+      tipEl.hidden = true;
+    }
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (PHASE >= 9) initDrawOdds();
 });
 
 // ── Deck Version History — Phase 1 ───────────────────────────────────────────
