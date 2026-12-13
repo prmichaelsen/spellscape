@@ -228,11 +228,11 @@ Abuse controls enforced server-side:
 
 **Goal:** deeper AI integration building on P9's foundation.
 
-| Feature                                                           | Backend? |
-|-------------------------------------------------------------------|----------|
-| "Explain this card / interaction" overlay                        | **yes**  |
-| Sideboard guide vs. pasted opponent list                         | **yes**  |
-| Upgrade path ranked by price impact                              | **yes**  |
+| Feature                                                           | Backend? | Status   |
+|-------------------------------------------------------------------|----------|----------|
+| "Explain this card / interaction" overlay                        | **yes**  | shipped  |
+| Sideboard guide vs. pasted opponent list                         | **yes**  | shipped  |
+| Upgrade path ranked by price impact                              | **yes**  | shipped  |
 
 ---
 
