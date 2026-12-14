@@ -6100,3 +6100,39 @@ html.phase-9 .p9-feature { display: initial; }
   text-align: center;
   padding: 24px 0;
 }
+
+/* ── Other Printings panel ───────────────────────────────────────────────── */
+.pd-prints-section { margin-top: var(--sp2, 10px); }
+.pd-prints-load-btn {
+  font-size: 13px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+  background: transparent;
+  color: var(--dim, var(--muted));
+  cursor: pointer;
+}
+.pd-prints-load-btn:hover { color: var(--fg); }
+.pd-print-entry {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.pd-print-entry:last-of-type { border-bottom: none; }
+.pd-print-cheapest .pd-print-set { font-weight: 600; }
+.pd-print-set { color: var(--fg); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-print-price { color: var(--dim, var(--muted)); white-space: nowrap; }
+.pd-print-budget-badge {
+  margin-left: 4px;
+  padding: 1px 5px;
+  font-size: 10px;
+  border-radius: 3px;
+  background: rgba(0, 180, 80, 0.15);
+  color: #0a0;
+}
+.pd-prints-more { font-size: 11px; color: var(--dim, var(--muted)); margin-top: 2px; }
+.pd-prints-empty { font-size: 12px; color: var(--dim, var(--muted)); font-style: italic; }

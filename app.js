@@ -142,6 +142,8 @@ let _archetypeLastHash   = null;   // deck hash for cache
 let _liveCardMap = new Map();
 // Official rulings cache (card.id → ruling[]) — avoids re-fetching Scryfall
 const _rulingsCache = new Map();
+// Other printings cache (card.name → print[]) — avoids re-fetching Scryfall
+const _printingsCache = new Map();
 // Current selected format for search filtering + illegal-card highlighting
 let _selectedFormat = (() => {
   try { return localStorage.getItem('spellscape-format') || ''; } catch (e) { return ''; }
@@ -486,6 +488,49 @@ function _renderRulings(rulings, container) {
   }
 }
 
+// Renders a list of card printings sorted by price into `container`.
+function _renderPrintings(prints, container) {
+  if (!prints || prints.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'pd-prints-empty';
+    empty.textContent = 'No other printings found.';
+    container.appendChild(empty);
+    return;
+  }
+  const shown = prints.slice(0, 8);
+  shown.forEach((p, i) => {
+    const entry = document.createElement('div');
+    entry.className = 'pd-print-entry' + (i === 0 ? ' pd-print-cheapest' : '');
+    const setEl = document.createElement('div');
+    setEl.className = 'pd-print-set';
+    const year = p.released_at ? p.released_at.slice(0, 4) : '';
+    setEl.textContent = p.set_name + (year ? ' (' + year + ')' : '');
+    const priceEl = document.createElement('div');
+    priceEl.className = 'pd-print-price';
+    const usd = parseFloat(p.prices?.usd ?? '');
+    if (!isNaN(usd)) {
+      priceEl.textContent = '$' + usd.toFixed(2);
+      if (i === 0 && usd < 1) {
+        const badge = document.createElement('span');
+        badge.className = 'pd-print-budget-badge';
+        badge.textContent = 'budget';
+        priceEl.appendChild(badge);
+      }
+    } else {
+      priceEl.textContent = '—';
+    }
+    entry.appendChild(setEl);
+    entry.appendChild(priceEl);
+    container.appendChild(entry);
+  });
+  if (prints.length > 8) {
+    const more = document.createElement('div');
+    more.className = 'pd-prints-more';
+    more.textContent = '+' + (prints.length - 8) + ' more printings';
+    container.appendChild(more);
+  }
+}
+
 // P3: keyword definitions + related tokens panel (async).
 // Replaces oracle-text repeat with definitions for card.keywords and
 // game-term matches in oracle text, plus token images from all_parts.
@@ -742,6 +787,67 @@ async function _renderPreviewAsync(card, panel, aiReasoning, gen) {
           const err = document.createElement('div');
           err.className = 'pd-rulings-empty';
           err.textContent = 'Could not load rulings.';
+          body.appendChild(err);
+        }
+      });
+    }
+  }
+
+  // ── 5. Other Printings (load on demand, Scryfall search, cached by name) ──
+  if (card.name) {
+    const sec = document.createElement('div');
+    sec.className = 'pd-prints-section';
+
+    const hdr = document.createElement('div');
+    hdr.className = 'pd-section-header';
+    hdr.textContent = 'Other Printings';
+    sec.appendChild(hdr);
+
+    const body = document.createElement('div');
+    body.className = 'pd-prints-body';
+    sec.appendChild(body);
+    panel.appendChild(sec);
+
+    if (_printingsCache.has(card.name)) {
+      _renderPrintings(_printingsCache.get(card.name), body);
+    } else {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pd-prints-load-btn';
+      btn.textContent = 'View printings';
+      body.appendChild(btn);
+
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation(); // prevent bubble to previewOverlay's dismiss handler
+        if (_previewGen !== gen) return;
+        btn.disabled = true;
+        btn.textContent = 'Loading…';
+        try {
+          const q = encodeURIComponent('!"' + card.name + '"');
+          const r = await fetch(
+            'https://api.scryfall.com/cards/search?q=' + q +
+            '&unique=prints&order=usd&format=json'
+          );
+          if (_previewGen !== gen) return;
+          if (r.ok) {
+            const j = await r.json();
+            const prints = j.data || [];
+            _printingsCache.set(card.name, prints);
+            body.innerHTML = '';
+            _renderPrintings(prints, body);
+          } else {
+            body.innerHTML = '';
+            const err = document.createElement('div');
+            err.className = 'pd-prints-empty';
+            err.textContent = 'Could not load printings.';
+            body.appendChild(err);
+          }
+        } catch {
+          if (_previewGen !== gen) return;
+          body.innerHTML = '';
+          const err = document.createElement('div');
+          err.className = 'pd-prints-empty';
+          err.textContent = 'Could not load printings.';
           body.appendChild(err);
         }
       });
