@@ -554,6 +554,61 @@ a:hover { text-decoration: underline; }
   font-style: italic;
 }
 
+/* Official Rulings (lazy-loaded on demand) */
+.pd-rulings-section {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.pd-rulings-load-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--dim) 10%, transparent);
+  border: 1px solid var(--border);
+  color: var(--dim);
+  font-size: .75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s;
+  white-space: nowrap;
+}
+.pd-rulings-load-btn:hover {
+  background: color-mix(in srgb, var(--dim) 18%, transparent);
+}
+.pd-rulings-load-btn:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.pd-ruling-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+.pd-ruling-entry:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.pd-ruling-date {
+  font-size: .65rem;
+  font-weight: 700;
+  color: var(--dim);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.pd-ruling-text {
+  font-size: .78rem;
+  color: var(--text);
+  line-height: 1.5;
+}
+.pd-rulings-empty {
+  font-size: .78rem;
+  color: var(--dim);
+  font-style: italic;
+}
+
 /* Desktop: side-by-side card + keyword panel */
 @media (min-width: 768px) {
   .preview-inner {

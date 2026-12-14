@@ -140,6 +140,8 @@ let _archetypeLastHash   = null;   // deck hash for cache
 // ── P7: live state ───────────────────────────────────────────────────────────
 // Cumulative card data — merged from every Scryfall fetch (collection or search)
 let _liveCardMap = new Map();
+// Official rulings cache (card.id → ruling[]) — avoids re-fetching Scryfall
+const _rulingsCache = new Map();
 // Current selected format for search filtering + illegal-card highlighting
 let _selectedFormat = (() => {
   try { return localStorage.getItem('spellscape-format') || ''; } catch (e) { return ''; }
@@ -459,6 +461,31 @@ function hidePreview() {
   }
 }
 
+// Render a fetched rulings array into `container`.
+// Called immediately if cached, or after a Scryfall rulings fetch.
+function _renderRulings(rulings, container) {
+  if (!rulings || rulings.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'pd-rulings-empty';
+    empty.textContent = 'No official rulings.';
+    container.appendChild(empty);
+    return;
+  }
+  for (const r of rulings) {
+    const entry = document.createElement('div');
+    entry.className = 'pd-ruling-entry';
+    const date = document.createElement('div');
+    date.className = 'pd-ruling-date';
+    date.textContent = r.published_at || '';
+    const text = document.createElement('div');
+    text.className = 'pd-ruling-text';
+    text.textContent = r.comment || '';
+    entry.appendChild(date);
+    entry.appendChild(text);
+    container.appendChild(entry);
+  }
+}
+
 // P3: keyword definitions + related tokens panel (async).
 // Replaces oracle-text repeat with definitions for card.keywords and
 // game-term matches in oracle text, plus token images from all_parts.
@@ -660,6 +687,65 @@ async function _renderPreviewAsync(card, panel, aiReasoning, gen) {
         } catch { /* skip failed token */ }
       }
     })();
+  }
+
+  // ── 4. Official Rulings (load on demand, Scryfall API, cached) ────────────
+  if (card.id) {
+    const sec = document.createElement('div');
+    sec.className = 'pd-rulings-section';
+
+    const hdr = document.createElement('div');
+    hdr.className = 'pd-section-header';
+    hdr.textContent = 'Official Rulings';
+    sec.appendChild(hdr);
+
+    const body = document.createElement('div');
+    body.className = 'pd-rulings-body';
+    sec.appendChild(body);
+    panel.appendChild(sec);
+
+    if (_rulingsCache.has(card.id)) {
+      _renderRulings(_rulingsCache.get(card.id), body);
+    } else {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pd-rulings-load-btn';
+      btn.textContent = 'View rulings';
+      body.appendChild(btn);
+
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation(); // prevent closing the preview overlay
+        if (_previewGen !== gen) return;
+        btn.disabled = true;
+        btn.textContent = 'Loading…';
+        try {
+          const r = await fetch(
+            `https://api.scryfall.com/cards/${card.id}/rulings?format=json`
+          );
+          if (_previewGen !== gen) return;
+          if (r.ok) {
+            const j = await r.json();
+            const rulings = j.data || [];
+            _rulingsCache.set(card.id, rulings);
+            body.innerHTML = '';
+            _renderRulings(rulings, body);
+          } else {
+            body.innerHTML = '';
+            const err = document.createElement('div');
+            err.className = 'pd-rulings-empty';
+            err.textContent = 'Could not load rulings.';
+            body.appendChild(err);
+          }
+        } catch {
+          if (_previewGen !== gen) return;
+          body.innerHTML = '';
+          const err = document.createElement('div');
+          err.className = 'pd-rulings-empty';
+          err.textContent = 'Could not load rulings.';
+          body.appendChild(err);
+        }
+      });
+    }
   }
 
   // Show panel only if there's content
