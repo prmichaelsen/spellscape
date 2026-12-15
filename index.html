@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=aa257b30" />
+  <link rel="stylesheet" href="styles.css?v=2ef4ec70" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -1529,6 +1529,34 @@
     </div>
   </div>
 
+  <!-- Price Breakdown modal (p9-feature; cards sorted by cost, tap to preview) -->
+  <div class="price-bd-modal" id="priceBreakdownModal" hidden
+       role="dialog" aria-modal="true" aria-labelledby="priceBdTitle">
+    <div class="price-bd-inner">
+      <div class="price-bd-header">
+        <span class="price-bd-title" id="priceBdTitle">Price Breakdown</span>
+        <button class="btn-icon" id="priceBdClose" aria-label="Close price breakdown">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="price-bd-body">
+        <div class="price-bd-empty" id="priceBdEmpty" hidden>
+          No deck loaded. Paste a decklist first.
+        </div>
+        <div class="price-bd-content" id="priceBdContent" hidden>
+          <div class="price-bd-summary" id="priceBdSummary"></div>
+          <div class="price-bd-list" id="priceBdList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Draw Odds modal (p9-feature; shows hypergeometric land probabilities) -->
   <div class="draw-odds-modal" id="drawOddsModal" hidden
        role="dialog" aria-modal="true" aria-labelledby="drawOddsTitle">
@@ -1563,7 +1591,7 @@
   </div>
 
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=2fb02f27"></script>
+  <script src="app.js?v=b47bc064"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>
