@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/icon-apple-touch.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=2ef4ec70" />
+  <link rel="stylesheet" href="styles.css?v=6cbfbb35" />
   <link rel="stylesheet" href="js/desktop/desktop.css?v=1" />
 </head>
 <body>
@@ -1590,8 +1590,44 @@
     </div>
   </div>
 
+  <!-- Budget Optimizer modal (p9-feature; find cheapest reprints to hit a target budget) -->
+  <div class="budget-opt-modal" id="budgetOptimizerModal" hidden
+       role="dialog" aria-modal="true" aria-labelledby="budgetOptTitle">
+    <div class="budget-opt-inner">
+      <div class="budget-opt-header">
+        <span class="budget-opt-title" id="budgetOptTitle">Budget Optimizer</span>
+        <button class="btn-icon" id="budgetOptClose" aria-label="Close budget optimizer">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+               viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+               aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="budget-opt-body">
+        <div class="budget-opt-input-row">
+          <label class="budget-opt-label" for="budgetOptInput">Target budget</label>
+          <div class="budget-opt-input-wrap">
+            <span class="budget-opt-currency" aria-hidden="true">$</span>
+            <input type="number" id="budgetOptInput" class="budget-opt-input"
+                   min="0" step="0.01" placeholder="50.00"
+                   aria-label="Target budget in dollars" />
+          </div>
+          <button class="budget-opt-find-btn" id="budgetOptFindBtn" type="button">
+            Find savings
+          </button>
+        </div>
+        <div class="budget-opt-status" id="budgetOptStatus" hidden></div>
+        <div class="budget-opt-empty" id="budgetOptEmpty" hidden></div>
+        <div class="budget-opt-results" id="budgetOptResults" hidden></div>
+      </div>
+    </div>
+  </div>
+
   <!-- app.js: mobile shell (runs on < 1024px only; main.js hides #mobileShell on desktop) -->
-  <script src="app.js?v=b47bc064"></script>
+  <script src="app.js?v=d5856aac"></script>
 
   <!-- main.js: entry point; mounts DesktopShell on >= 1024px, leaves mobile shell alone -->
   <script type="module" src="js/main.js?v=1"></script>

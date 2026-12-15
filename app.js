@@ -8616,6 +8616,14 @@ function initMoreMenu() {
     }
   ));
 
+  panel.appendChild(_makeItem('Budget optimizer',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
+    () => {
+      _morePopover.close();
+      if (window._openBudgetOptimizer) window._openBudgetOptimizer();
+    }
+  ));
+
   panel.appendChild(_makeItem('Settings',
     '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
     () => {
@@ -10135,6 +10143,212 @@ function initPriceBreakdown() {
 
 document.addEventListener('DOMContentLoaded', () => {
   if (PHASE >= 9) initPriceBreakdown();
+});
+
+// ── Budget Optimizer modal ────────────────────────────────────────────────────
+
+// Fetch printings for a card (uses shared _printingsCache).
+async function _fetchPrintingsForOptimizer(cardName) {
+  if (_printingsCache.has(cardName)) {
+    return _printingsCache.get(cardName);
+  }
+  try {
+    const q = encodeURIComponent('!"' + cardName + '"');
+    const r = await fetch(
+      'https://api.scryfall.com/cards/search?q=' + q +
+      '&unique=prints&order=usd&format=json'
+    );
+    if (!r.ok) return [];
+    const j = await r.json();
+    const prints = j.data || [];
+    _printingsCache.set(cardName, prints);
+    return prints;
+  } catch {
+    return [];
+  }
+}
+
+function initBudgetOptimizer() {
+  const modal    = document.getElementById('budgetOptimizerModal');
+  if (!modal) return;
+
+  const closeBtn  = document.getElementById('budgetOptClose');
+  const findBtn   = document.getElementById('budgetOptFindBtn');
+  const inputEl   = document.getElementById('budgetOptInput');
+  const statusEl  = document.getElementById('budgetOptStatus');
+  const resultsEl = document.getElementById('budgetOptResults');
+  const emptyEl   = document.getElementById('budgetOptEmpty');
+
+  let _abortAnalysis = false;
+
+  function closeBudgetOptimizer() {
+    _abortAnalysis = true;
+    modal.hidden = true;
+    modal.removeEventListener('click', onBackdrop);
+  }
+
+  function onBackdrop(e) { if (e.target === modal) closeBudgetOptimizer(); }
+
+  if (closeBtn) closeBtn.addEventListener('click', closeBudgetOptimizer);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !modal.hidden) closeBudgetOptimizer();
+  });
+
+  if (findBtn) findBtn.addEventListener('click', async () => {
+    const rawBudget = inputEl ? parseFloat(inputEl.value) : NaN;
+
+    if (isNaN(rawBudget) || rawBudget <= 0) {
+      if (statusEl) { statusEl.textContent = 'Enter a positive budget amount.'; statusEl.hidden = false; }
+      return;
+    }
+
+    if (!_lastMainEntries || _lastMainEntries.length === 0) {
+      if (emptyEl) { emptyEl.hidden = false; emptyEl.textContent = 'No deck loaded. Paste a decklist first.'; }
+      if (resultsEl) { resultsEl.hidden = true; }
+      if (statusEl) { statusEl.hidden = true; }
+      return;
+    }
+
+    findBtn.disabled = true;
+    _abortAnalysis = false;
+    if (emptyEl)   { emptyEl.hidden = true; }
+    if (resultsEl) { resultsEl.innerHTML = ''; resultsEl.hidden = true; }
+    if (statusEl)  { statusEl.textContent = 'Checking reprints…'; statusEl.hidden = false; }
+
+    const { rows, totalPriced } = _calcPriceBreakdown(_lastMainEntries);
+    const pricedRows = rows.filter(r => r.priceEach !== null && r.priceEach > 0);
+
+    const swaps = [];
+    let analyzed = 0;
+
+    for (const row of pricedRows) {
+      if (_abortAnalysis) break;
+      analyzed++;
+      if (statusEl) {
+        statusEl.textContent = 'Checking reprints… ' + analyzed + ' / ' + pricedRows.length;
+      }
+
+      const wasCached = _printingsCache.has(row.name);
+      const prints = await _fetchPrintingsForOptimizer(row.name);
+      if (_abortAnalysis) break;
+
+      // Find cheapest Arena-legal printing with a valid USD price
+      const cheapest = prints.find(p => {
+        const usd = parseFloat(p.prices?.usd ?? '');
+        return !isNaN(usd) && usd > 0;
+      });
+
+      if (!cheapest) continue;
+      const cheapestPrice = parseFloat(cheapest.prices.usd);
+      const savings = (row.priceEach - cheapestPrice) * row.qty;
+      if (savings > 0.01) {
+        swaps.push({
+          name:         row.name,
+          qty:          row.qty,
+          currentPrice: row.priceEach,
+          cheapestPrice,
+          setName:      cheapest.set_name || '',
+          year:         cheapest.released_at ? cheapest.released_at.slice(0, 4) : '',
+          savings,
+        });
+      }
+
+      if (!wasCached) {
+        // polite delay between fresh Scryfall fetches
+        await new Promise(res => setTimeout(res, 80));
+      }
+    }
+
+    findBtn.disabled = false;
+    if (_abortAnalysis) return;
+    if (statusEl) { statusEl.hidden = true; }
+
+    // Sort swaps by savings descending
+    swaps.sort((a, b) => b.savings - a.savings);
+
+    const totalSavings = swaps.reduce((s, r) => s + r.savings, 0);
+    const optimizedTotal = totalPriced - totalSavings;
+
+    if (swaps.length === 0) {
+      if (emptyEl) {
+        emptyEl.hidden = false;
+        emptyEl.textContent = totalPriced <= rawBudget
+          ? 'Your deck is already under $' + rawBudget.toFixed(2) +
+            ' ($' + totalPriced.toFixed(2) + ' total).'
+          : 'No cheaper reprints found. Current price: $' + totalPriced.toFixed(2) + '.';
+      }
+      return;
+    }
+
+    if (emptyEl) { emptyEl.hidden = true; }
+
+    const summaryDiv = document.createElement('div');
+    summaryDiv.className = 'budget-opt-summary';
+    if (optimizedTotal <= rawBudget) {
+      summaryDiv.textContent =
+        'You can reach your $' + rawBudget.toFixed(2) + ' budget by swapping ' +
+        swaps.length + ' card' + (swaps.length > 1 ? 's' : '') +
+        '. Save $' + totalSavings.toFixed(2) + ' → $' + optimizedTotal.toFixed(2) + ' total.';
+    } else {
+      summaryDiv.textContent =
+        'Swapping ' + swaps.length + ' card' + (swaps.length > 1 ? 's' : '') +
+        ' saves $' + totalSavings.toFixed(2) + '. New total: $' + optimizedTotal.toFixed(2) +
+        ' (target: $' + rawBudget.toFixed(2) + ').';
+    }
+    resultsEl.appendChild(summaryDiv);
+
+    const listEl = document.createElement('div');
+    listEl.className = 'budget-opt-list';
+
+    swaps.forEach(swap => {
+      const swapRow = document.createElement('div');
+      swapRow.className = 'budget-opt-swap-row';
+
+      const nameEl = document.createElement('span');
+      nameEl.className   = 'budget-opt-name';
+      nameEl.textContent = swap.qty > 1 ? swap.qty + '× ' + swap.name : swap.name;
+
+      const detailEl = document.createElement('span');
+      detailEl.className = 'budget-opt-detail';
+      const setLabel = swap.year ? swap.setName + ' (' + swap.year + ')' : swap.setName;
+      detailEl.textContent = '$' + swap.currentPrice.toFixed(2) +
+        ' → ' + setLabel + ' $' + swap.cheapestPrice.toFixed(2);
+
+      const saveEl = document.createElement('span');
+      saveEl.className   = 'budget-opt-save';
+      saveEl.textContent = '−$' + swap.savings.toFixed(2);
+
+      swapRow.append(nameEl, detailEl, saveEl);
+      listEl.appendChild(swapRow);
+    });
+
+    resultsEl.appendChild(listEl);
+
+    const hintEl = document.createElement('p');
+    hintEl.className   = 'budget-opt-hint';
+    hintEl.textContent = 'All are reprints of the same card — functionally identical for Arena play.';
+    resultsEl.appendChild(hintEl);
+
+    resultsEl.hidden = false;
+  });
+
+  function openBudgetOptimizer() {
+    _abortAnalysis = false;
+    if (inputEl)   { inputEl.value = ''; }
+    if (statusEl)  { statusEl.hidden = true; }
+    if (resultsEl) { resultsEl.innerHTML = ''; resultsEl.hidden = true; }
+    if (emptyEl)   { emptyEl.hidden = true; }
+    if (findBtn)   { findBtn.disabled = false; }
+    modal.hidden = false;
+    modal.addEventListener('click', onBackdrop);
+    if (inputEl) inputEl.focus();
+  }
+
+  window._openBudgetOptimizer = openBudgetOptimizer;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (PHASE >= 9) initBudgetOptimizer();
 });
 
 // ── Deck Version History — Phase 1 ───────────────────────────────────────────

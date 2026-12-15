@@ -289,3 +289,16 @@ def test_p9_upgrade_modal_open(base_url):
         page.wait_for_selector("#upgradeModal", state="visible", timeout=3000)
         check_no_small_inputs(page, "P9 upgrade path modal open")
         browser.close()
+
+
+def test_p9_budget_optimizer_modal_open(base_url):
+    """Budget optimizer modal: budget input must be >= 16px (iOS Safari autozoom guard)."""
+    with sync_playwright() as pw:
+        browser, page = _new_page(pw, base_url, phase=9)
+        page.evaluate("""() => {
+            const modal = document.getElementById('budgetOptimizerModal');
+            if (modal) modal.removeAttribute('hidden');
+        }""")
+        page.wait_for_selector("#budgetOptimizerModal", state="visible", timeout=3000)
+        check_no_small_inputs(page, "P9 budget optimizer modal open")
+        browser.close()
