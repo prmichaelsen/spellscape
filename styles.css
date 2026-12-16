@@ -6356,6 +6356,18 @@ html.phase-9 .p9-feature { display: initial; }
   color: var(--muted);
   font-style: italic;
 }
+.budget-opt-retry-btn {
+  background: var(--accent, #7c5cbf);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+  margin-left: 6px;
+  font-size: 1rem; /* >= 16px — iOS Safari autozoom rule */
+  font-style: normal;
+  font-weight: 600;
+  cursor: pointer;
+}
 .budget-opt-empty {
   font-size: .85rem;
   color: var(--muted);

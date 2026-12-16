@@ -248,3 +248,35 @@ def test_PRB8_hung_request_shows_loading_and_can_be_dismissed(base_url):
                 ".innerHTML") == ""
         finally:
             browser.close()
+
+
+def test_PRB9_timeout_shows_error_and_retry_recovers(base_url):
+    """PRB9: A search that never answers times out, shows 'Could not load
+    printings.' with a Retry button, and Retry loads them once Scryfall
+    answers."""
+    hang = {"on": True}
+    held = []
+
+    def maybe_hang(route):
+        if hang["on"]:
+            held.append(route)
+        else:
+            _json(route, 200, {"data": PRINTS})
+
+    with sync_playwright() as pw:
+        browser, page = _page(pw, base_url, maybe_hang)
+        try:
+            page.evaluate("() => { window._SCRYFALL_TIMEOUT_MS = 300; }")
+            open_preview(page, CARD)
+            page.click(BTN)
+            page.wait_for_selector(f"{BODY} .pd-prints-empty", timeout=5_000)
+            assert text(page, f"{BODY} .pd-prints-empty") == \
+                "Could not load printings."
+            assert text(page, BTN) == "Retry"
+            hang["on"] = False
+            page.click(BTN)
+            page.wait_for_selector(f"{BODY} .pd-print-entry")
+            assert len(page.query_selector_all(
+                "#previewDetails .pd-print-entry")) == len(PRINTS)
+        finally:
+            browser.close()

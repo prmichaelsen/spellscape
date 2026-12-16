@@ -283,3 +283,38 @@ def test_BOB8_hung_request_can_be_cancelled_and_modal_reused(base_url):
             assert "swapping 2 cards" in text(page, ".budget-opt-summary")
         finally:
             browser.close()
+
+
+def test_BOB9_timeout_shows_error_and_retry_recovers(base_url):
+    """BOB9: A printings request that never answers times out; the status
+    reads 'Could not load printings for <card>.' with a Retry button, the
+    Find button is usable again, and Retry completes the search."""
+    hang = {"on": True}
+    held = []
+
+    def maybe_hang(route):
+        if hang["on"]:
+            held.append(route)
+        else:
+            _scryfall_search(route)
+
+    with sync_playwright() as pw:
+        browser, page = _page(
+            pw, base_url,
+            routes=[("**/api.scryfall.com/cards/search*", maybe_hang)])
+        try:
+            page.evaluate("() => { window._SCRYFALL_TIMEOUT_MS = 300; }")
+            _open(page)
+            _find(page, 100)
+            page.wait_for_selector("#budgetOptStatus .budget-opt-retry-btn",
+                                   timeout=5_000)
+            assert text(page, "#budgetOptStatus").startswith(
+                "Could not load printings for ")
+            assert not page.evaluate(
+                "() => document.getElementById('budgetOptFindBtn').disabled")
+            hang["on"] = False
+            page.click("#budgetOptStatus .budget-opt-retry-btn")
+            _wait_results(page)
+            assert "swapping 2 cards" in text(page, ".budget-opt-summary")
+        finally:
+            browser.close()

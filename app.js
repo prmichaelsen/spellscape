@@ -752,43 +752,19 @@ async function _renderPreviewAsync(card, panel, aiReasoning, gen) {
     if (_rulingsCache.has(card.id)) {
       _renderRulings(_rulingsCache.get(card.id), body);
     } else {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'pd-rulings-load-btn';
-      btn.textContent = 'View rulings';
-      body.appendChild(btn);
-
-      btn.addEventListener('click', async (e) => {
-        e.stopPropagation(); // prevent closing the preview overlay
-        if (_previewGen !== gen) return;
-        btn.disabled = true;
-        btn.textContent = 'Loading…';
-        try {
-          const r = await fetch(
-            `https://api.scryfall.com/cards/${card.id}/rulings?format=json`
-          );
-          if (_previewGen !== gen) return;
-          if (r.ok) {
-            const j = await r.json();
-            const rulings = j.data || [];
-            _rulingsCache.set(card.id, rulings);
-            body.innerHTML = '';
-            _renderRulings(rulings, body);
-          } else {
-            body.innerHTML = '';
-            const err = document.createElement('div');
-            err.className = 'pd-rulings-empty';
-            err.textContent = 'Could not load rulings.';
-            body.appendChild(err);
-          }
-        } catch {
-          if (_previewGen !== gen) return;
+      _mountScryfallLoader({
+        body,
+        btnClass: 'pd-rulings-load-btn',
+        errClass: 'pd-rulings-empty',
+        label: 'View rulings',
+        noun: 'rulings',
+        url: `https://api.scryfall.com/cards/${card.id}/rulings?format=json`,
+        isStale: () => _previewGen !== gen,
+        onLoaded: (rulings) => {
+          _rulingsCache.set(card.id, rulings);
           body.innerHTML = '';
-          const err = document.createElement('div');
-          err.className = 'pd-rulings-empty';
-          err.textContent = 'Could not load rulings.';
-          body.appendChild(err);
-        }
+          _renderRulings(rulings, body);
+        },
       });
     }
   }
@@ -811,45 +787,21 @@ async function _renderPreviewAsync(card, panel, aiReasoning, gen) {
     if (_printingsCache.has(card.name)) {
       _renderPrintings(_printingsCache.get(card.name), body);
     } else {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'pd-prints-load-btn';
-      btn.textContent = 'View printings';
-      body.appendChild(btn);
-
-      btn.addEventListener('click', async (e) => {
-        e.stopPropagation(); // prevent bubble to previewOverlay's dismiss handler
-        if (_previewGen !== gen) return;
-        btn.disabled = true;
-        btn.textContent = 'Loading…';
-        try {
-          const q = encodeURIComponent('!"' + card.name + '"');
-          const r = await fetch(
-            'https://api.scryfall.com/cards/search?q=' + q +
-            '&unique=prints&order=usd&format=json'
-          );
-          if (_previewGen !== gen) return;
-          if (r.ok) {
-            const j = await r.json();
-            const prints = j.data || [];
-            _printingsCache.set(card.name, prints);
-            body.innerHTML = '';
-            _renderPrintings(prints, body);
-          } else {
-            body.innerHTML = '';
-            const err = document.createElement('div');
-            err.className = 'pd-prints-empty';
-            err.textContent = 'Could not load printings.';
-            body.appendChild(err);
-          }
-        } catch {
-          if (_previewGen !== gen) return;
+      const q = encodeURIComponent('!"' + card.name + '"');
+      _mountScryfallLoader({
+        body,
+        btnClass: 'pd-prints-load-btn',
+        errClass: 'pd-prints-empty',
+        label: 'View printings',
+        noun: 'printings',
+        url: 'https://api.scryfall.com/cards/search?q=' + q +
+             '&unique=prints&order=usd&format=json',
+        isStale: () => _previewGen !== gen,
+        onLoaded: (prints) => {
+          _printingsCache.set(card.name, prints);
           body.innerHTML = '';
-          const err = document.createElement('div');
-          err.className = 'pd-prints-empty';
-          err.textContent = 'Could not load printings.';
-          body.appendChild(err);
-        }
+          _renderPrintings(prints, body);
+        },
       });
     }
   }
@@ -10147,25 +10099,78 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ── Budget Optimizer modal ────────────────────────────────────────────────────
 
-// Fetch printings for a card (uses shared _printingsCache).
+// ── Scryfall waits: timeout + Retry (every network wait can end) ─────────────
+// Used by Rulings, Other Printings and the Budget Optimizer. window.
+// _SCRYFALL_TIMEOUT_MS overrides the 10s default (tests set it small).
+function _scryfallTimeoutMs() {
+  return window._SCRYFALL_TIMEOUT_MS || 10000;
+}
+
+// GET `url` as JSON. Rejects on timeout, network failure or non-2xx.
+async function _fetchScryfallJson(url) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), _scryfallTimeoutMs());
+  try {
+    const r = await fetch(url, { signal: ctrl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Load-on-demand button inside `body`. Click loads `url`; on success
+// onLoaded(data[]) paints the result. On timeout/failure the body shows
+// "Could not load <noun>." and a Retry button. isStale() true = the user
+// left, so nothing is painted.
+function _mountScryfallLoader({ body, btnClass, errClass, label, noun, url,
+                                onLoaded, isStale }) {
+  function mount(failed) {
+    body.innerHTML = '';
+    if (failed) {
+      const err = document.createElement('div');
+      err.className = errClass;
+      err.textContent = 'Could not load ' + noun + '.';
+      body.appendChild(err);
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = btnClass;
+    btn.textContent = failed ? 'Retry' : label;
+    body.appendChild(btn);
+
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation(); // don't dismiss the preview overlay
+      if (isStale()) return;
+      btn.disabled = true;
+      btn.textContent = 'Loading…';
+      try {
+        const j = await _fetchScryfallJson(url);
+        if (isStale()) return;
+        onLoaded(j.data || []);
+      } catch {
+        if (isStale()) return;
+        mount(true);
+      }
+    });
+  }
+  mount(false);
+}
+
+// Fetch printings for a card (uses shared _printingsCache). Throws on
+// timeout or failure so the caller can offer Retry.
 async function _fetchPrintingsForOptimizer(cardName) {
   if (_printingsCache.has(cardName)) {
     return _printingsCache.get(cardName);
   }
-  try {
-    const q = encodeURIComponent('!"' + cardName + '"');
-    const r = await fetch(
-      'https://api.scryfall.com/cards/search?q=' + q +
-      '&unique=prints&order=usd&format=json'
-    );
-    if (!r.ok) return [];
-    const j = await r.json();
-    const prints = j.data || [];
-    _printingsCache.set(cardName, prints);
-    return prints;
-  } catch {
-    return [];
-  }
+  const q = encodeURIComponent('!"' + cardName + '"');
+  const j = await _fetchScryfallJson(
+    'https://api.scryfall.com/cards/search?q=' + q +
+    '&unique=prints&order=usd&format=json'
+  );
+  const prints = j.data || [];
+  _printingsCache.set(cardName, prints);
+  return prints;
 }
 
 function initBudgetOptimizer() {
@@ -10180,9 +10185,11 @@ function initBudgetOptimizer() {
   const emptyEl   = document.getElementById('budgetOptEmpty');
 
   let _abortAnalysis = false;
+  let _runId = 0;   // bumped on every search/open/close: stale loops exit
 
   function closeBudgetOptimizer() {
     _abortAnalysis = true;
+    _runId++;
     modal.hidden = true;
     modal.removeEventListener('click', onBackdrop);
   }
@@ -10211,6 +10218,7 @@ function initBudgetOptimizer() {
 
     findBtn.disabled = true;
     _abortAnalysis = false;
+    const runId = ++_runId;
     if (emptyEl)   { emptyEl.hidden = true; }
     if (resultsEl) { resultsEl.innerHTML = ''; resultsEl.hidden = true; }
     if (statusEl)  { statusEl.textContent = 'Checking reprints…'; statusEl.hidden = false; }
@@ -10222,15 +10230,32 @@ function initBudgetOptimizer() {
     let analyzed = 0;
 
     for (const row of pricedRows) {
-      if (_abortAnalysis) break;
+      if (_abortAnalysis || runId !== _runId) break;
       analyzed++;
       if (statusEl) {
         statusEl.textContent = 'Checking reprints… ' + analyzed + ' / ' + pricedRows.length;
       }
 
       const wasCached = _printingsCache.has(row.name);
-      const prints = await _fetchPrintingsForOptimizer(row.name);
-      if (_abortAnalysis) break;
+      let prints;
+      try {
+        prints = await _fetchPrintingsForOptimizer(row.name);
+      } catch {
+        if (_abortAnalysis || runId !== _runId) return;
+        findBtn.disabled = false;
+        if (statusEl) {
+          statusEl.textContent = 'Could not load printings for ' + row.name + '. ';
+          const retry = document.createElement('button');
+          retry.type = 'button';
+          retry.className = 'budget-opt-retry-btn';
+          retry.textContent = 'Retry';
+          retry.addEventListener('click', () => findBtn.click());
+          statusEl.appendChild(retry);
+          statusEl.hidden = false;
+        }
+        return;
+      }
+      if (_abortAnalysis || runId !== _runId) break;
 
       // Find cheapest Arena-legal printing with a valid USD price
       const cheapest = prints.find(p => {
@@ -10259,8 +10284,8 @@ function initBudgetOptimizer() {
       }
     }
 
+    if (_abortAnalysis || runId !== _runId) return;
     findBtn.disabled = false;
-    if (_abortAnalysis) return;
     if (statusEl) { statusEl.hidden = true; }
 
     // Sort swaps by savings descending
@@ -10334,6 +10359,7 @@ function initBudgetOptimizer() {
 
   function openBudgetOptimizer() {
     _abortAnalysis = false;
+    _runId++;
     if (inputEl)   { inputEl.value = ''; }
     if (statusEl)  { statusEl.hidden = true; }
     if (resultsEl) { resultsEl.innerHTML = ''; resultsEl.hidden = true; }
