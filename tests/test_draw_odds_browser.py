@@ -10,18 +10,13 @@ Run with:
   /mnt/ext/reflection/.venv/bin/python -I -m pytest \
       tests/test_draw_odds_browser.py -v
 """
-import http.server
 import math
-import os
-import pathlib
 import re
-import threading
 
 import pytest
 from playwright.sync_api import sync_playwright
 
-PROJECT   = pathlib.Path(__file__).parent.parent
-REPO_ROOT = str(PROJECT)
+from browser_harness import start_server, make_page, load_deck, text as _text
 
 DECK_SIZE = 60
 LANDS     = 24
@@ -47,45 +42,22 @@ def _pmf(k, n=7, N=DECK_SIZE, K=LANDS):
     return math.comb(K, k) * math.comb(N - K, n - k) / math.comb(N, n)
 
 
-def _start_server():
-    orig = os.getcwd()
-    os.chdir(REPO_ROOT)
-    server = http.server.HTTPServer(
-        ("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler
-    )
-    os.chdir(orig)
-    server.RequestHandlerClass.log_message = lambda *a: None
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server, server.server_address[1]
-
-
 @pytest.fixture(scope="module")
 def base_url():
-    server, port = _start_server()
+    server, port = start_server()
     yield f"http://127.0.0.1:{port}"
     server.shutdown()
 
 
 def _make_page(pw, base_url, with_deck=True):
-    browser = pw.chromium.launch()
-    ctx = browser.new_context(viewport={"width": 390, "height": 844},
-                              service_workers="block")
-    page = ctx.new_page()
-    page.goto(base_url + "/?p=9", wait_until="domcontentloaded")
-    page.wait_for_function(
-        "() => typeof window._openDrawOdds === 'function'", timeout=10_000)
+    browser, page = make_page(pw, base_url, "_openDrawOdds")
     if with_deck:
-        page.evaluate("""(entries) => {
-            for (const e of entries) {
-                _liveCardMap.set(e.name.toLowerCase(), {
-                    name: e.name,
-                    type_line: e.name === 'Mountain' ? 'Basic Land — Mountain'
-                                                     : 'Instant',
-                    cmc: e.name === 'Mountain' ? 0 : 1,
-                });
-            }
-            renderMainDeck(entries, _liveCardMap);
-        }""", _ENTRIES)
+        load_deck(page, [
+            {"name": e["name"], "qty": e["qty"],
+             "type_line": ("Basic Land — Mountain" if e["name"] == "Mountain"
+                           else "Instant"),
+             "cmc": 0 if e["name"] == "Mountain" else 1}
+            for e in _ENTRIES])
     return browser, page
 
 
@@ -94,11 +66,6 @@ def _open(page):
     page.wait_for_function(
         "() => !document.getElementById('drawOddsModal').hidden",
         timeout=5_000)
-
-
-def _text(page, sel):
-    return page.evaluate(
-        "(s) => document.querySelector(s).textContent", sel)
 
 
 def test_DOB1_summary_counts_lands(base_url):
