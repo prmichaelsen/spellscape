@@ -5504,21 +5504,24 @@ function _clearAuthToken() {
   try { localStorage.removeItem(_AUTH_TOKEN_KEY); } catch (e) {}
 }
 
-// Helper: call API, return { ok, data, error }
-// Automatically attaches Authorization: Bearer if a token is in localStorage,
+// Helper: call API, return { ok, status, data, error, json() }
+// json() resolves to the parsed body, or { error } when there was none.
+// Pass `body` as an object or an already-stringified string. Automatically attaches Authorization: Bearer if a token is in localStorage,
 // and auto-captures the set-auth-token header or token body field on sign-in.
 async function apiCall(path, opts = {}) {
   try {
     const token = _getAuthToken();
     const res = await fetch(API_BASE + path, {
       credentials: 'include',
+      ...opts,
+      // After ...opts, so a caller's headers add to the token, not replace it.
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
         ...(opts.headers || {}),
       },
-      ...opts,
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      body: !opts.body ? undefined
+        : typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body),
     });
     // Capture token from better-auth sign-in/register response header
     const headerToken = res.headers.get('set-auth-token');
@@ -5529,11 +5532,16 @@ async function apiCall(path, opts = {}) {
     // Capture token from passkey-authenticate response body
     if (data?.token) _saveAuthToken(data.token);
 
-    if (res.ok) return { ok: true, data };
-    return { ok: false, error: data?.error || data?.message || res.statusText };
+    if (res.ok) return _apiResult(true, res.status, data, null);
+    return _apiResult(false, res.status, data,
+      data?.error || data?.message || res.statusText);
   } catch (e) {
-    return { ok: false, error: e.message || 'Network error' };
+    return _apiResult(false, 0, null, e.message || 'Network error');
   }
+}
+
+function _apiResult(ok, status, data, error) {
+  return { ok, status, data, error, json: async () => data ?? { error } };
 }
 
 // Show/hide the three account views
@@ -10487,6 +10495,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (reset) { listEl.innerHTML = '<div style="padding:16px;color:var(--muted)">Loading…</div>'; }
     try {
       const r    = await apiCall(`/api/decks/${_historyDeckId}/commits?branch=${encodeURIComponent(_historyBranch)}&page=${_historyPage}&pageSize=20`);
+      if (!r.ok) throw new Error(r.error);
       const data = await r.json();
       const commits = data.commits ?? [];
       if (reset) listEl.innerHTML = '';
@@ -10547,6 +10556,7 @@ document.addEventListener('DOMContentLoaded', () => {
           apiCall(`/api/decks/${_historyDeckId}/commits/${c.id}/diff`),
           apiCall(`/api/decks/${_historyDeckId}/commits/${c.id}/results`),
         ]);
+        if (!diffRes.ok) throw new Error(diffRes.error);
         const diff    = await diffRes.json();
         const resData = resultsRes.ok ? await resultsRes.json() : null;
 
@@ -10715,6 +10725,7 @@ document.addEventListener('DOMContentLoaded', () => {
     listEl.innerHTML = '<div style="padding:16px;color:var(--muted)">Loading…</div>';
     try {
       const r    = await apiCall(`/api/decks/${_historyDeckId}/branches`);
+      if (!r.ok) throw new Error(r.error);
       const data = await r.json();
       listEl.innerHTML = '';
       for (const br of (data.branches ?? [])) {

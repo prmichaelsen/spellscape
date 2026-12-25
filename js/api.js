@@ -109,12 +109,13 @@ export async function apiCall(path, opts = {}) {
   const token = _getToken();
   const res = await fetch(API_BASE + path, {
     credentials: 'include',
+    ...opts,
+    // After ...opts, so a caller's headers add to the token, not replace it.
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
       ...(opts.headers || {}),
     },
-    ...opts,
     body: opts.body ? (typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body))
                     : undefined,
   });
