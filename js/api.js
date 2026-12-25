@@ -11,10 +11,10 @@
 export const API_BASE = 'https://spellscape-api.michaelsenpatrick.workers.dev';
 
 // ── Bearer token (iOS ITP / cross-site cookie fallback) ──────────────────────
-const BEARER_KEY = 'spellscape-bearer';
-function _getToken()   { try { return localStorage.getItem(BEARER_KEY); }   catch { return null; } }
-function _saveToken(t) { try { localStorage.setItem(BEARER_KEY, t); }        catch {} }
-function _clearToken() { try { localStorage.removeItem(BEARER_KEY); }        catch {} }
+// Stored by app.js (window.authToken) so both layouts share one sign-in.
+function _getToken()   { return window.authToken.get(); }
+function _saveToken(t) { window.authToken.save(t); }
+function _clearToken() { window.authToken.clear(); }
 
 // ── Scryfall ─────────────────────────────────────────────────────────────────
 const SCRYFALL_COLLECTION = 'https://api.scryfall.com/cards/collection';
@@ -197,10 +197,10 @@ export async function loadCloudDecks() {
 }
 
 /** Save a deck to the cloud. */
-export async function saveCloudDeck(deck) {
+export async function saveCloudDeck({ text, ...deck }) {
   return apiCall('/api/decks', {
     method: 'POST',
-    body:   deck,
+    body:   { decklist: text, ...deck },
   });
 }
 
@@ -219,20 +219,30 @@ export async function deleteCloudDeck(id) {
 
 // ── Community decks ──────────────────────────────────────────────────────────
 
-/** Load community decks (popular or recent). */
-export async function loadCommunityDecks(sort = 'recent', page = 1) {
-  const r = await apiCall(`/api/community/decks?sort=${sort}&page=${page}`);
-  return { decks: r.decks || [], total: r.total || 0 };
+/** Public decks, newest or most liked first. `query` filters by name or author. */
+export async function loadCommunityDecks(sort = 'recent', query = '') {
+  const r = await apiCall(`/api/shared/recent${sort === 'popular' ? '?sort=likes' : ''}`);
+  if (r.error) throw new Error(r.error);
+  const q = query.trim().toLowerCase();
+  return (r.decks || [])
+    .map(d => ({ ...d, author: d.username }))
+    .filter(d => !q || `${d.name} ${d.author}`.toLowerCase().includes(q));
 }
 
-/** Load a single shared deck by slug. */
-export async function loadSharedDeck(slug) {
-  return apiCall(`/api/community/decks/${slug}`);
+const sharedPath = (username, slug) =>
+  `/api/shared/${encodeURIComponent(username)}/${encodeURIComponent(slug)}`;
+
+/** Load a single shared deck: { deck: { name, text, ... } }. */
+export async function loadSharedDeck(username, slug) {
+  return apiCall(sharedPath(username, slug));
 }
 
-/** Like/unlike a deck. */
-export async function toggleLike(deckId) {
-  return apiCall(`/api/community/decks/${deckId}/like`, { method: 'POST' });
+/** Like/unlike a public deck. Returns { liked, like_count }. */
+export async function toggleLike(username, slug) {
+  return apiCall(`${sharedPath(username, slug)}/like`, {
+    method: 'POST',
+    body:   { device_id: await window.ensureDevice() },
+  });
 }
 
 // ── Meta data ────────────────────────────────────────────────────────────────
@@ -249,7 +259,8 @@ export async function loadMetaDecks() {
 
 export async function listPasskeys() {
   const r = await apiCall('/api/passkey/list');
-  return r.data?.passkeys || [];
+  if (r.error) throw new Error(r.error);
+  return r.passkeys || [];
 }
 
 export async function deletePasskey(id) {
@@ -310,17 +321,4 @@ export async function aiGenerateDeck(description, format) {
 /** AI usage for current billing period. */
 export async function getAiUsage() {
   return apiCall('/api/ai/usage');
-}
-
-// ── Share deck ───────────────────────────────────────────────────────────────
-
-export async function shareDeck(slug, deckId) {
-  return apiCall(`/api/community/share`, {
-    method: 'POST',
-    body:   { slug, deck_id: deckId },
-  });
-}
-
-export async function makePrivate(slug) {
-  return apiCall(`/api/community/decks/${slug}`, { method: 'DELETE' });
 }

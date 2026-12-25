@@ -107,7 +107,7 @@ export class CommunityView {
 
     let data;
     try {
-      data = await loadCommunityDecks(sort, 1);
+      data = await loadCommunityDecks(sort);
     } catch (err) {
       loading.textContent = 'Error loading community decks: ' + err.message;
       return;
@@ -115,7 +115,7 @@ export class CommunityView {
 
     loading.remove();
 
-    const decks = data.decks || data;
+    const decks = data;
     if (!decks.length) {
       const empty = document.createElement('p');
       empty.className   = 'dsv-empty-msg';
@@ -132,34 +132,6 @@ export class CommunityView {
     }
 
     this._tabContent.appendChild(grid);
-
-    // Pagination / load more
-    if (data.hasMore || (data.total && decks.length < data.total)) {
-      let page = 1;
-      const moreBtn = document.createElement('button');
-      moreBtn.className   = 'btn-ghost dsv-load-more';
-      moreBtn.textContent = 'Load more';
-      moreBtn.addEventListener('click', async () => {
-        page++;
-        moreBtn.disabled = true;
-        moreBtn.textContent = 'Loading…';
-        try {
-          const more = await loadCommunityDecks(sort, page);
-          const moreDecks = more.decks || more;
-          for (const d of moreDecks) grid.appendChild(this._makeDeckCard(d));
-          if (!more.hasMore && (!more.total || grid.children.length >= more.total)) {
-            moreBtn.remove();
-          } else {
-            moreBtn.disabled = false;
-            moreBtn.textContent = 'Load more';
-          }
-        } catch {
-          moreBtn.textContent = 'Load more';
-          moreBtn.disabled = false;
-        }
-      });
-      this._tabContent.appendChild(moreBtn);
-    }
   }
 
   _makeDeckCard(deck) {
@@ -226,20 +198,19 @@ export class CommunityView {
 
     likeBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      const session = this.shell.getSession();
-      if (!session) {
-        alert('Sign in to like decks.');
-        return;
-      }
+      likeBtn.disabled = true;
       try {
-        const r = await toggleLike(deck.id);
-        deck.like_count = r.likes ?? (deck.like_count || 0);
-        deck.liked_by_user = !deck.liked_by_user;
-        likeBtn.querySelector('.dsv-like-count').textContent = deck.like_count;
-        const isLiked = deck.liked_by_user;
-        likeBtn.querySelector('svg').setAttribute('fill', isLiked ? 'currentColor' : 'none');
-        likeBtn.classList.toggle('liked', isLiked);
-      } catch { /* silent */ }
+        const r = await toggleLike(deck.username, deck.slug);
+        if (r.error) return;
+        deck.like_count = r.like_count;
+        deck.liked_by_user = r.liked;
+        likeBtn.querySelector('.dsv-like-count').textContent = r.like_count;
+        likeBtn.querySelector('svg').setAttribute('fill', r.liked ? 'currentColor' : 'none');
+        likeBtn.classList.toggle('liked', r.liked);
+      } catch { /* the button stays as it was */
+      } finally {
+        likeBtn.disabled = false;
+      }
     });
 
     const openBtn = document.createElement('button');
@@ -267,8 +238,8 @@ export class CommunityView {
 
     if (!text && slug) {
       try {
-        const full = await loadSharedDeck(slug);
-        text = full.decklist || full.text || '';
+        const full = await loadSharedDeck(deck.username, slug);
+        text = full.deck?.text || '';
       } catch { return; }
     }
 
@@ -483,9 +454,8 @@ export class CommunityView {
       const loading = this._makeLoading('Searching…');
       results.appendChild(loading);
       try {
-        const data = await loadCommunityDecks('popular', 1, q);
+        const decks = await loadCommunityDecks('popular', q);
         loading.remove();
-        const decks = data.decks || data;
         if (!decks.length) {
           const empty = document.createElement('p');
           empty.className   = 'dsv-empty-msg';

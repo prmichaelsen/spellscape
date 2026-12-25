@@ -9,10 +9,8 @@ import json
 import pytest
 from playwright.sync_api import sync_playwright
 
-from browser_harness import make_page, start_server
+from browser_harness import COMMIT, DECK, FakeApi, make_page, start_server
 
-DECK = "11111111-1111-4111-8111-111111111111"
-COMMIT = "22222222-2222-4222-8222-222222222222"
 
 
 @pytest.fixture(scope="module")
@@ -22,51 +20,9 @@ def base_url():
     server.shutdown()
 
 
-class Api:
-    """Fake spellscape-api. Records requests; `fail` makes every call a 500."""
-
-    def __init__(self):
-        self.requests = []
-        self.fail = False
-
-    def __call__(self, route):
-        req = route.request
-        headers = {
-            "Access-Control-Allow-Origin": req.headers.get("origin", "*"),
-            "Access-Control-Allow-Credentials": "true",
-            "Access-Control-Allow-Headers": "Content-Type, Authorization",
-            "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE",
-        }
-        if req.method == "OPTIONS":
-            return route.fulfill(status=204, headers=headers)
-        path = req.url.split(".workers.dev", 1)[1].split("?")[0]
-        self.requests.append(
-            (req.method, path, req.post_data, req.headers.get("authorization")))
-        status, body = 200, {}
-        if self.fail:
-            status, body = 500, {"error": "boom"}
-        elif path.endswith("/commits") and req.method == "GET":
-            body = {"commits": [{"id": COMMIT, "shortHash": "2222222",
-                                 "message": "Initial commit",
-                                 "createdAt": 1700000000,
-                                 "decklist": "Deck\n4 Opt"}]}
-        elif path.endswith("/commits"):
-            status, body = 409, {"error": "nothing changed"}
-        elif path.endswith("/results") and req.method == "POST":
-            status, body = 201, {"wins": 1, "losses": 0, "draws": 0}
-        elif path.endswith("/diff"):
-            body = {"added": [{"name": "Opt", "count": 4}],
-                    "removed": [], "changed": []}
-        elif path.endswith("/branches"):
-            body = {"activeBranch": "main",
-                    "branches": [{"name": "main", "isActive": True}]}
-        route.fulfill(status=status, headers=headers,
-                      content_type="application/json", body=json.dumps(body))
-
-
 @pytest.fixture
 def app(base_url):
-    api = Api()
+    api = FakeApi()
     with sync_playwright() as pw:
         browser, page = make_page(pw, base_url, "_openDeckHistory",
                                   routes=[("**/*.workers.dev/**", api)])

@@ -73,7 +73,7 @@ def _register_account(page, username, password="TestPass123!"):
     page.locator('.dsv-auth-form').get_by_role('button', name='Create account').click()
     page.wait_for_selector('.dsv-account-header', timeout=20_000)
     token = page.evaluate(
-        "() => { try { return localStorage.getItem('spellscape-bearer') || null;"
+        "() => { try { return localStorage.getItem('spellscape-auth-token') || null;"
         " } catch { return null; } }"
     )
     return token

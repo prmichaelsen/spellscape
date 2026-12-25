@@ -89,9 +89,9 @@ def _register_account(page, username, password="TestPass123!"):
     page.wait_for_selector('.dsv-account-header', timeout=20_000)
 
     # Retrieve the bearer token from localStorage.
-    # The desktop shell's js/api.js stores the token under 'spellscape-bearer'.
+    # Both layouts store the token under 'spellscape-auth-token'.
     token = page.evaluate(
-        "() => { try { return localStorage.getItem('spellscape-bearer') || null; } catch { return null; } }"
+        "() => { try { return localStorage.getItem('spellscape-auth-token') || null; } catch { return null; } }"
     )
     return token
 

@@ -5100,8 +5100,23 @@ html.phase-9 .p9-feature { display: initial; }
 }
 
 /* History panel */
+.modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.modal-close:hover { background: var(--elevated); }
+
 .history-branch-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 8px 14px;

@@ -62,6 +62,13 @@ export class DeckView {
     this._root = document.createElement('div');
     this._root.className = 'dsv-deck';
 
+    window._setDeckHost({
+      deckId: () => this.shell.getActiveDeck()?.savedId ?? null,
+      text:   () => this.shell.getActiveDeck()?.text ?? '',
+      format: () => this._format,
+      apply:  text => this.loadFromText(text),
+    });
+
     // Import panel (shown when no deck loaded)
     this._importPanel = this._buildImportPanel();
     this._root.appendChild(this._importPanel);
@@ -188,11 +195,12 @@ export class DeckView {
         this._importStatus.textContent = '';
       }
 
+      const keptName = prevSavedId ? this.shell.getActiveDeck()?.name : null;
       const deck = {
         text:    text,
         parsed:  parsed,
         cardMap: this._cardMap,
-        name:    parsed.name || 'Untitled',
+        name:    parsed.name || keptName || 'Untitled',
         format:  this._format,
         // Preserve cloud id so this deck stays linked to its cloud record.
         savedId: prevSavedId || null,
@@ -204,7 +212,7 @@ export class DeckView {
       // Handle save-after-import or in-place cloud update.
       if (prevSavedId) {
         // Deck was already in the cloud — update it in-place.
-        this._updateCloudDeckInPlace(prevSavedId, text, parsed.name || 'Untitled');
+        this._updateCloudDeckInPlace(prevSavedId, text, parsed.name);
       } else {
         // Brand new deck — show save bar for authenticated users.
         const session = this.shell.getSession();
@@ -219,7 +227,7 @@ export class DeckView {
   // Update existing cloud deck after a re-import, non-blocking.
   async _updateCloudDeckInPlace(savedId, text, name) {
     try {
-      await updateCloudDeck(savedId, { decklist: text, name });
+      await updateCloudDeck(savedId, { decklist: text, ...(name && { name }) });
       this._showDsSavedFlash();
     } catch { /* non-fatal; user can re-save manually */ }
   }
@@ -276,6 +284,7 @@ export class DeckView {
           this._openDeckSavedId = data.id;
           const activeDeck = this.shell.getActiveDeck();
           if (activeDeck) { activeDeck.savedId = data.id; }
+          this._addHistoryButtons();
           this._showDsSavedFlash();
           // Refresh My Decks badge
           this.shell.refreshMyDecksBadge?.((this.shell.getActiveDeck()?.savedId ? 1 : 0));
@@ -379,6 +388,8 @@ export class DeckView {
     });
 
     actions.append(statsBtn, exportBtn, this._chatToggleBtn, editBtn);
+    this._actionsEl = actions;
+    if (deck.savedId) this._addHistoryButtons();
     header.append(titleWrap, actions);
 
     // ── Filter bar ────────────────────────────────────────────────────────
@@ -402,6 +413,24 @@ export class DeckView {
 
     this._deckPanel.append(header, filterBar, colsWrap);
     if (sbSection) this._deckPanel.appendChild(sbSection);
+  }
+
+  // Version history needs a saved deck. The dialogs are app.js's, shared with
+  // the phone layout.
+  _addHistoryButtons() {
+    const svg = paths => `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"
+      viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+    const commitBtn = this._makeActionBtn('Commit', svg(
+      '<circle cx="12" cy="12" r="3"/><line x1="3" y1="12" x2="9" y2="12"/>' +
+      '<line x1="15" y1="12" x2="21" y2="12"/>'));
+    commitBtn.addEventListener('click', () => window._openDeckCommit());
+    const historyBtn = this._makeActionBtn('History', svg(
+      '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>' +
+      '<path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>'));
+    historyBtn.addEventListener('click',
+      () => window._openDeckHistory(this.shell.getActiveDeck().savedId));
+    this._actionsEl.append(commitBtn, historyBtn);
   }
 
   _makeActionBtn(label, iconSvg) {
@@ -717,7 +746,7 @@ export class DeckView {
 
     // Regenerate deck text
     deck.text = serializeDecklist(deck.parsed);
-    deck.name = deck.parsed.name || 'Untitled';
+    deck.name = deck.parsed.name || deck.name || 'Untitled';
     this.shell.setActiveDeck(deck);
     this._renderDeck(deck);
   }

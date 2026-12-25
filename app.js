@@ -2639,6 +2639,19 @@ let _cloudPushTimer = null;
 let _currentCloudDeckId   = null;
 let _currentCloudDeckText = null;
 
+// The showing layout tells version history which deck is open. These defaults
+// are the phone layout's; the desktop deck view replaces them.
+let _deckHost = {
+  deckId: () => _currentCloudDeckId,
+  text:   () => document.getElementById('decklistInput')?.value ?? '',
+  format: () => document.getElementById('formatSelect')?.value ?? '',
+  apply:  text => {
+    document.getElementById('decklistInput').value = text;
+    loadDeck(text);
+  },
+};
+window._setDeckHost = host => { _deckHost = host; };
+
 // async (cloudDeckId: string) => void
 // Uploads the current in-memory chat to D1 under cloudDeckId, then deletes
 // the old key when it differs. Populated by initP9.
@@ -3003,11 +3016,9 @@ async function loadSharedDeck(username, slug) {
 async function toggleSharedDeckLike(likeBtn, countSpan) {
   if (!_sharedDeckContext) return;
   const { username, slug } = _sharedDeckContext;
-  const deviceId = getDeviceId();
-  if (!deviceId) return; // must have a device_id to like
-
   likeBtn.disabled = true;
   try {
+    const deviceId = getDeviceId() || await ensureDevice();
     const r = await apiCall(
       `/api/shared/${encodeURIComponent(username)}/${encodeURIComponent(slug)}/like`,
       { method: 'POST', body: { device_id: deviceId } }
@@ -5506,15 +5517,30 @@ let _p8User = null; // { id, username } or null
 // Authorization: Bearer on API calls instead of relying on third-party cookies.
 const _AUTH_TOKEN_KEY = 'spellscape-auth-token';
 
+// The desktop modules once kept the token under this key.
+const _LEGACY_TOKEN_KEY = 'spellscape-bearer';
+
 function _getAuthToken() {
-  try { return localStorage.getItem(_AUTH_TOKEN_KEY) || null; } catch (e) { return null; }
+  try {
+    const legacy = localStorage.getItem(_LEGACY_TOKEN_KEY);
+    if (legacy) {
+      if (!localStorage.getItem(_AUTH_TOKEN_KEY)) localStorage.setItem(_AUTH_TOKEN_KEY, legacy);
+      localStorage.removeItem(_LEGACY_TOKEN_KEY);
+    }
+    return localStorage.getItem(_AUTH_TOKEN_KEY) || null;
+  } catch (e) { return null; }
 }
 function _saveAuthToken(token) {
   try { if (token) localStorage.setItem(_AUTH_TOKEN_KEY, token); } catch (e) {}
 }
 function _clearAuthToken() {
-  try { localStorage.removeItem(_AUTH_TOKEN_KEY); } catch (e) {}
+  try {
+    localStorage.removeItem(_AUTH_TOKEN_KEY);
+    localStorage.removeItem(_LEGACY_TOKEN_KEY);
+  } catch (e) {}
 }
+// Both layouts read and write the session token through this.
+window.authToken = { get: _getAuthToken, save: _saveAuthToken, clear: _clearAuthToken };
 
 // Helper: call API, return { ok, status, data, error, json() }
 // json() resolves to the parsed body, or { error } when there was none.
@@ -9449,7 +9475,7 @@ function initDeckCoach() {
       return;
     }
 
-    const format = document.getElementById('formatSelect')?.value ?? '';
+    const format = _deckHost.format();
 
     coachSubmit.disabled = true;
     coachSubmit.textContent = 'Analyzing…';
@@ -10608,11 +10634,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (cr.ok) {
               const cd = await cr.json();
               const text = cd.decklist ?? '';
-              if (text) {
-                document.getElementById('decklistInput').value = text;
-                loadDeck(text);
-              }
               _modalStore.closeModal();
+              if (text) _deckHost.apply(text);
             } else {
               const err = await cr.json().catch(() => ({}));
               checkoutBtn.disabled = false;
@@ -10644,7 +10667,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ── Commit dialog ────────────────────────────────────────────────────────
 
   async function openCommitDialog() {
-    if (!_currentCloudDeckId) {
+    if (!_deckHost.deckId()) {
       alert('Load a cloud deck first to commit it.');
       return;
     }
@@ -10657,11 +10680,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Show a quick diff summary in the dialog
     try {
-      const r = await apiCall(`/api/decks/${_currentCloudDeckId}/commits?branch=main&page=1&pageSize=1`);
+      const r = await apiCall(`/api/decks/${_deckHost.deckId()}/commits?branch=main&page=1&pageSize=1`);
       const data = await r.json();
       const head = data.commits?.[0];
       if (head) {
-        const curText = document.getElementById('decklistInput')?.value ?? '';
+        const curText = _deckHost.text();
         const summary = getDiffSummary(head.decklist ?? '', curText);
         if (diffSumEl) diffSumEl.textContent = summary || 'No changes vs HEAD';
       }
@@ -10673,16 +10696,16 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function runCommit() {
-    if (!_currentCloudDeckId) return;
+    if (!_deckHost.deckId()) return;
     const msgInput  = document.getElementById('commitMessageInput');
     const statusEl  = document.getElementById('commitStatus');
     const confirmBtn = document.getElementById('commitConfirmBtn');
     const message   = msgInput?.value.trim() ?? '';
-    const decklist  = document.getElementById('decklistInput')?.value ?? '';
+    const decklist  = _deckHost.text();
     if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.textContent = 'Committing…'; }
     if (statusEl)   { statusEl.hidden = true; }
     try {
-      const r = await apiCall(`/api/decks/${_currentCloudDeckId}/commits`, {
+      const r = await apiCall(`/api/decks/${_deckHost.deckId()}/commits`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: message || undefined, decklist }),
@@ -10704,13 +10727,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function runAiDraft() {
-    if (!_currentCloudDeckId) return;
+    if (!_deckHost.deckId()) return;
     const btn     = document.getElementById('commitAiDraftBtn');
     const msgInput = document.getElementById('commitMessageInput');
     if (btn) { btn.disabled = true; btn.textContent = 'Drafting…'; }
     try {
-      const decklist = document.getElementById('decklistInput')?.value ?? '';
-      const r = await apiCall(`/api/decks/${_currentCloudDeckId}/commits/draft-message`, {
+      const decklist = _deckHost.text();
+      const r = await apiCall(`/api/decks/${_deckHost.deckId()}/commits/draft-message`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ decklist }),
@@ -10772,10 +10795,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const sd = await sr.json();
                 // Load the branch HEAD decklist into the editor
                 const text = sd.decklist ?? sd.text ?? '';
-                if (text) {
-                  document.getElementById('decklistInput').value = text;
-                  loadDeck(text);
-                }
+                if (text) _deckHost.apply(text);
               }
               _historyBranch = br.name;
               _historyPage   = 1;
@@ -10853,7 +10873,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // History button in toolbar
   const historyBtn = document.getElementById('deckHistoryBtn');
-  if (historyBtn) historyBtn.addEventListener('click', () => openHistoryPanel(_currentCloudDeckId));
+  if (historyBtn) historyBtn.addEventListener('click', () => openHistoryPanel(_deckHost.deckId()));
 
   // Commit dialog buttons
   const commitConfirm = document.getElementById('commitConfirmBtn');
@@ -10897,6 +10917,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Expose openHistoryPanel so cloud deck rows can call it
   window._openDeckHistory = openHistoryPanel;
+  window._openDeckCommit  = openCommitDialog;
 })();
 
 // ── Deck Version History — Phase 2 ───────────────────────────────────────────

@@ -312,11 +312,7 @@ export class AccountView {
         try {
           await window._simpleWebAuthnReady;
           if (window.startRegistration) {
-            const opts = await getPasskeyRegisterOptions();
-            if (!opts.error) {
-              const cred = await window.startRegistration({ optionsJSON: opts.options });
-              await verifyPasskeyRegister(cred);
-            }
+            await this._registerPasskey();
           }
         } catch (_) { /* passkey registration is optional */ }
       }
@@ -561,17 +557,22 @@ export class AccountView {
     return row;
   }
 
+  async _registerPasskey() {
+    await window._simpleWebAuthnReady;
+    const opts = await getPasskeyRegisterOptions();
+    if (opts.error) throw new Error(opts.error);
+    const cred = await window.startRegistration({ optionsJSON: opts.options });
+    const r = await verifyPasskeyRegister(cred);
+    if (r.error) throw new Error(r.error);
+  }
+
   async _addPasskey() {
     if (!window.PublicKeyCredential) {
       alert('Your browser does not support passkeys.');
       return;
     }
     try {
-      const opts = await getPasskeyRegisterOptions();
-      const cred = await navigator.credentials.create({
-        publicKey: opts,
-      });
-      await verifyPasskeyRegister(cred);
+      await this._registerPasskey();
       await this._loadPasskeys();
     } catch (err) {
       if (err.name !== 'NotAllowedError') {
