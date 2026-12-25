@@ -125,3 +125,13 @@ def test_record_a_game_updates_the_tally(app):
     assert "1" in page.locator(".history-commit-wl-tally").inner_text()
     body = [r for r in api.requests if r[0] == "POST"][-1][2]
     assert json.loads(body)["outcome"] == "win"
+
+
+def test_hung_request_ends_and_history_can_be_closed(app):
+    page, _ = app
+    page.route("**/*.workers.dev/api/decks/**", lambda route: None)  # never answers
+    page.evaluate("() => { window._NET_TIMEOUT_MS = 500; }")
+    open_history(page)
+    page.get_by_text("Failed to load history.").wait_for(timeout=5000)
+    page.locator("#historyPanelClose").click()
+    page.locator("#historyCommitList").wait_for(state="hidden", timeout=5000)

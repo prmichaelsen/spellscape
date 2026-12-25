@@ -176,7 +176,7 @@ export class AccountView {
         if (this._regUsername.value.trim() !== v) return;
         try {
           const { API_BASE } = await import('../../api.js');
-          const res = await fetch(`${API_BASE}/api/auth/is-username-available`, {
+          const res = await window.netFetch(`${API_BASE}/api/auth/is-username-available`, {
             method:  'POST',
             headers: { 'Content-Type': 'application/json' },
             body:    JSON.stringify({ username: v }),

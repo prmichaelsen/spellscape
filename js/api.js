@@ -46,7 +46,7 @@ export async function fetchAllCards(entries) {
 
   for (let i = 0; i < identifiers.length; i += 75) {
     const batch = identifiers.slice(i, i + 75);
-    const res   = await fetch(SCRYFALL_COLLECTION, {
+    const res   = await window.netFetch(SCRYFALL_COLLECTION, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({ identifiers: batch }),
@@ -84,7 +84,7 @@ export async function fetchAllCards(entries) {
  */
 export async function searchScryfall(query, pageUrl) {
   const url = pageUrl || `${SCRYFALL_SEARCH}?q=${encodeURIComponent(query)}&order=edhrec&unique=cards`;
-  const res = await fetch(url);
+  const res = await window.netFetch(url);
   if (!res.ok) {
     if (res.status === 404) return { cards: [], total: 0, nextUrl: null };
     throw new Error(`Scryfall search ${res.status}`);
@@ -107,7 +107,7 @@ export async function searchScryfall(query, pageUrl) {
  */
 export async function apiCall(path, opts = {}) {
   const token = _getToken();
-  const res = await fetch(API_BASE + path, {
+  const res = await window.netFetch(API_BASE + path, {
     credentials: 'include',
     ...opts,
     // After ...opts, so a caller's headers add to the token, not replace it.

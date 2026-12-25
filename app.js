@@ -151,11 +151,23 @@ let _selectedFormat = (() => {
 // Pagination URL for browser search
 let _browserNextPage = null;
 
+// ── Network deadline: every request ends ─────────────────────────────────────
+// fetch() with an abort after 15s, or 120s for AI generation. The signal also
+// covers reading the body. js/ modules use this through window.netFetch.
+// window._NET_TIMEOUT_MS overrides the deadline (tests set it small).
+function netFetch(url, opts = {}) {
+  const slow = /\/api\/ai\/(?!usage|chat-history)|\/commits\/draft-message/.test(url);
+  const ctrl = new AbortController();
+  setTimeout(() => ctrl.abort(new DOMException('Request timed out', 'TimeoutError')),
+    window._NET_TIMEOUT_MS || (slow ? 120000 : 15000));
+  return fetch(url, { signal: ctrl.signal, ...opts });
+}
+
 // ── Scryfall ─────────────────────────────────────────────────────────────────
 const SCRYFALL_COLLECTION = 'https://api.scryfall.com/cards/collection';
 
 async function scryfallCollectionFetch(identifiers) {
-  const res = await fetch(SCRYFALL_COLLECTION, {
+  const res = await netFetch(SCRYFALL_COLLECTION, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ identifiers }),
@@ -364,7 +376,7 @@ let _kwData = null;
 async function loadKeywords() {
   if (_kwData) return _kwData;
   try {
-    const r = await fetch('data/keywords.json');
+    const r = await netFetch('data/keywords.json');
     _kwData = await r.json();
   } catch {
     _kwData = {};
@@ -716,7 +728,7 @@ async function _renderPreviewAsync(card, panel, aiReasoning, gen) {
       for (const part of tokenParts) {
         if (_previewGen !== gen) return;
         try {
-          const r = await fetch(part.uri + '?format=json');
+          const r = await netFetch(part.uri + '?format=json');
           if (!r.ok || _previewGen !== gen) continue;
           const tc = await r.json();
           if (_previewGen !== gen) return;
@@ -2211,7 +2223,7 @@ function initP5() {
 
   async function runSearch(q) {
     try {
-      const res = await fetch(
+      const res = await netFetch(
         'https://api.scryfall.com/cards/autocomplete?q=' +
         encodeURIComponent(q)
       );
@@ -2246,7 +2258,7 @@ function initP5() {
     closeSearch();
     // Fetch the full card and open the preview overlay
     try {
-      const res = await fetch(
+      const res = await netFetch(
         'https://api.scryfall.com/cards/named?exact=' +
         encodeURIComponent(name)
       );
@@ -2575,7 +2587,7 @@ function getDeviceId() {
 async function ensureDevice() {
   const existing = getDeviceId();
   const body = existing ? JSON.stringify({ device_id: existing }) : '{}';
-  const res = await fetch(`${API_BASE}/devices`, {
+  const res = await netFetch(`${API_BASE}/devices`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body,
@@ -2593,7 +2605,7 @@ async function pushCollectionToCloud(deviceId) {
     // Keys are lowercase; find original-case names from the cache
     return k;
   });
-  await fetch(`${API_BASE}/collection/${deviceId}`, {
+  await netFetch(`${API_BASE}/collection/${deviceId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ cards }),
@@ -2602,7 +2614,7 @@ async function pushCollectionToCloud(deviceId) {
 
 // Pull cloud collection and merge into local (additive merge)
 async function pullCollectionFromCloud(deviceId) {
-  const res = await fetch(`${API_BASE}/collection/${deviceId}`);
+  const res = await netFetch(`${API_BASE}/collection/${deviceId}`);
   if (!res.ok) return;
   const data = await res.json();
   const col = getCollection();
@@ -2651,7 +2663,7 @@ let _cloudDecks = [];
 async function loadCloudDecks() {
   try {
     const id = await ensureDevice();
-    const res = await fetch(`${API_BASE}/decks/${id}`);
+    const res = await netFetch(`${API_BASE}/decks/${id}`);
     if (!res.ok) return;
     const data = await res.json();
     _cloudDecks = data.decks || [];
@@ -2691,7 +2703,7 @@ function renderCloudDecks() {
       // Fall back to fetching full deck from Worker
       try {
         const id  = await ensureDevice();
-        const res = await fetch(`${API_BASE}/decks/${id}/${deck.id}`);
+        const res = await netFetch(`${API_BASE}/decks/${id}/${deck.id}`);
         if (!res.ok) return;
         const data = await res.json();
         if (data.text) {
@@ -2729,7 +2741,7 @@ function renderCloudDecks() {
       const id = getDeviceId();
       if (!id) return;
       try {
-        await fetch(`${API_BASE}/decks/${id}/${deck.id}`, { method: 'DELETE' });
+        await netFetch(`${API_BASE}/decks/${id}/${deck.id}`, { method: 'DELETE' });
         // Delete server-side chat history for this deck (best-effort).
         apiCall(`/api/ai/chat-history/${deck.id}`, { method: 'DELETE' }).catch(() => {});
         // Delete local chat history for this deck.
@@ -3116,7 +3128,7 @@ async function saveCurrentDeckToCloud() {
     // POST endpoint upserts (ON CONFLICT DO UPDATE) rather than inserting a new row.
     const payload = { name, text };
     if (_currentCloudDeckId) payload.id = _currentCloudDeckId;
-    const res = await fetch(`${API_BASE}/decks/${id}`, {
+    const res = await netFetch(`${API_BASE}/decks/${id}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -3707,7 +3719,7 @@ async function runBrowserSearch(url) {
   if (nextBtn) nextBtn.hidden = true;
 
   try {
-    const res = await fetch(url);
+    const res = await netFetch(url);
     const data = await res.json();
 
     statusEl.hidden = true;
@@ -4896,7 +4908,7 @@ async function _fetchSubtypeOptions() {
       'battle-types': 'battle',
     };
     const results = await Promise.all(
-      kinds.map(k => fetch(`https://api.scryfall.com/catalog/${k}`).then(r => r.json()))
+      kinds.map(k => netFetch(`https://api.scryfall.com/catalog/${k}`).then(r => r.json()))
     );
     const opts = [];
     for (let i = 0; i < kinds.length; i++) {
@@ -4920,7 +4932,7 @@ async function _fetchSetOptions() {
     if (cached && Date.now() - cached.ts < _CATALOG_TTL_MS) return cached.data;
   } catch (e) { /* ignore */ }
   try {
-    const res = await fetch('https://api.scryfall.com/sets');
+    const res = await netFetch('https://api.scryfall.com/sets');
     const data = await res.json();
     const SKIP_TYPES = new Set(['token','memorabilia','minigame','alchemy','funny','promo']);
     const sets = (data.data || [])
@@ -5379,7 +5391,7 @@ async function fetchNextBrowserPage(url) {
   statusEl.textContent = 'Loading…';
   statusEl.hidden = false;
   try {
-    const res = await fetch(url);
+    const res = await netFetch(url);
     const data = await res.json();
     statusEl.hidden = true;
     if (!res.ok || !data.data) return null;
@@ -5511,7 +5523,7 @@ function _clearAuthToken() {
 async function apiCall(path, opts = {}) {
   try {
     const token = _getAuthToken();
-    const res = await fetch(API_BASE + path, {
+    const res = await netFetch(API_BASE + path, {
       credentials: 'include',
       ...opts,
       // After ...opts, so a caller's headers add to the token, not replace it.
@@ -5895,7 +5907,7 @@ function initP8() {
       _availTimer = setTimeout(async () => {
         if (regInput.value.trim() !== v) return;
         try {
-          const res = await fetch(`${API_BASE}/api/auth/is-username-available`, {
+          const res = await netFetch(`${API_BASE}/api/auth/is-username-available`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ username: v }),
